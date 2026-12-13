@@ -4,7 +4,7 @@ import LagCaptureCore
 public enum Replay {
     public static func info(
         for url: URL, source: TimingSource, originalDate: Date? = nil,
-        device: String? = nil
+        device: String? = nil, liveCapture: LiveCapture? = nil
     ) async throws -> RecordingInfo {
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         guard let track = try await asset.loadTracks(withMediaType: .video).first,
@@ -23,7 +23,7 @@ public enum Replay {
             source: source, recordedAt: originalDate ?? date, width: Int(dimensions.width),
             height: Int(dimensions.height), fps: Double(fps), duration: duration,
             codec: String(decoding: letters, as: UTF8.self), transform: transform, device: device,
-            stabilizationEnabled: source == .liveCamera ? false : nil)
+            stabilizationEnabled: source == .liveCamera ? false : nil, liveCapture: liveCapture)
     }
 
     public static func image(for url: URL, at seconds: Double) async throws -> CGImage {

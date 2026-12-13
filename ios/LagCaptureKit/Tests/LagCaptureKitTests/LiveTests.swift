@@ -1,0 +1,143 @@
+import Foundation
+import LagCaptureFixtures
+import Testing
+
+@testable import LagCaptureCore
+@testable import LagCaptureMedia
+
+@Test func formatSelectionAndLockLimits() {
+    let full = CaptureFormat(width: 1920, height: 1080, fps: 120)
+    let fallback = CaptureFormat(width: 1280, height: 720, fps: 240)
+    let selected = CaptureFormat.supported { $0.fps == 120 || $0 == fallback }
+    #expect(selected == [fallback, full])
+    #expect(CaptureFormat.supported { _ in false }.isEmpty)
+    #expect(full.exposure(metered: 0.008, minimum: 0.0001, maximum: 0.03) == 1.0 / 480)
+    #expect(full.exposure(metered: 0.0001, minimum: 0.0002, maximum: 0.03) == 0.0002)
+    #expect(fallback.exposure(metered: 1, minimum: 0.005, maximum: 1) <= 1.0 / 240)
+    let rect = FrameRegion(x: 960, y: 540, width: 960, height: 540)
+    let regions = FrameRegions(input: rect, response: rect)
+    let smaller = regions.rescaled(from: full, to: fallback)
+    #expect(smaller.input == FrameRegion(x: 640, y: 360, width: 640, height: 360))
+    #expect(smaller.rescaled(from: fallback, to: full) == regions)
+}
+
+@Test func samplesRespectStrideAndOwnPixels() {
+    var bytes = [UInt8](repeating: 0, count: 2048 * 1080)
+    bytes[2048 + 1] = 87
+    let small = FrameRegion(x: 1, y: 1, width: 2, height: 2)
+    let large = FrameRegion(x: 0, y: 0, width: 1920, height: 1080)
+    let copy = bytes.withUnsafeBytes { small.samples(base: $0.baseAddress!, stride: 2048) }
+    bytes[2048 + 1] = 0
+    #expect(copy == [87, 0, 0, 0])
+    let sampled = bytes.withUnsafeBytes { large.samples(base: $0.baseAddress!, stride: 2048) }
+    #expect(sampled.count <= 80 * 80)
+}
+
+@Test @MainActor func setupMeasuresRestAndWarnsWithoutBlocking() async throws {
+    let regions = FrameRegions(
+        input: FrameRegion(x: 0, y: 20, width: 2, height: 1),
+        response: FrameRegion(x: 0, y: 1000, width: 2, height: 1))
+    let feed = LiveFeed(regions: regions)
+    for i in 0...6 {
+        let even = i.isMultiple(of: 2)
+        feed.send(
+            .init(
+                time: Double(i) / 10, input: even ? [20, 240] : [240, 20],
+                response: even ? [60, 60] : [80, 80], recording: false))
+    }
+    feed.finish()
+    var result = LivePreview()
+    await feed.monitor(format: .diagnostic, settings: .init(), locked: true) { result = $0 }
+    let check = try #require(result.setup)
+    #expect(check.samples == 6)
+    #expect(check.input.noise == 220)
+    #expect(check.input.contrast == 110)
+    #expect(check.input.clippedFraction == 0.5)
+    #expect(check.response.flicker == 20)
+    #expect(check.response.noise == 0 && check.response.contrast == 0)
+    #expect(check.unstableResponse && check.heightWarning)
+    #expect(check.warnings.count == 6)
+    #expect(result.count == 0)
+    let lock = CameraLock(
+        exposureSeconds: 0.001, iso: 320, lensPosition: 0.6,
+        redGain: 1.1, greenGain: 1, blueGain: 1.3)
+    let capture = LiveCapture(
+        format: .diagnostic, lock: lock, setup: check,
+        cameraDrops: 2, writerStalls: 1, previewDrops: 10, maxCallbackMS: 0.8)
+    let info = RecordingInfo(
+        source: .liveCamera, recordedAt: Date(), width: 1920, height: 1080,
+        fps: 240, duration: 5, codec: "hvc1", transform: .identity,
+        device: "Test", stabilizationEnabled: false, liveCapture: capture)
+    #expect(try JSONDecoder().decode(RecordingInfo.self, from: JSONEncoder().encode(info)) == info)
+}
+
+@Test func stalledPreviewDoesNotTruncateMovie() async throws {
+    let url = URL.temporaryDirectory.appending(path: "\(UUID()).mov")
+    defer { try? FileManager.default.removeItem(at: url) }
+    let scenario = Scenario(fps: 240, seed: 0, pattern: CalibrationPattern())
+    let feed = LiveFeed(regions: scenario.regions)
+    var drops = 0
+    // Do not start a consumer. The writer must complete with the preview queue full.
+    try await FixtureWriter.write(scenario, to: url) { frame in
+        if feed.send(
+            .init(
+                time: frame.stamp.presentationTime, input: frame.input,
+                response: frame.response, recording: true))
+        {
+            drops += 1
+        }
+    }
+    feed.finish()
+    #expect(drops == scenario.frameCount - 8)
+    var settings = DetectionSettings()
+    settings.actuationPoint = scenario.actuationPoint
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = RunStore(root: root)
+    let lock = CameraLock(
+        exposureSeconds: 0.001, iso: 100, lensPosition: 0.5,
+        redGain: 1.5, greenGain: 1, blueGain: 1.2)
+    let capture = LiveCapture(
+        format: CaptureFormat(width: 512, height: 288, fps: 240), lock: lock,
+        setup: nil, cameraDrops: 0, writerStalls: 0, previewDrops: drops, maxCallbackMS: 0.1)
+    let movie = SavedCapture(
+        url: url, date: Date(), device: "Test", capture: capture,
+        regions: scenario.regions, settings: settings, details: RunDetails())
+    var invalid = settings
+    invalid.actuationPoint = 0
+    let bad = SavedCapture(
+        url: url, date: movie.date, device: "Test", capture: capture,
+        regions: scenario.regions, settings: invalid, details: RunDetails())
+    await #expect(throws: AnalysisError.invalidSettings) { try await bad.analyze(in: store, appVersion: "1") }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
+    #expect(FileManager.default.fileExists(atPath: url.path))
+    let run = try await movie.analyze(in: store, appVersion: "1")
+    let final = run.analysis
+    let restored = try #require(try await RunStore(root: root).library().first?.run)
+    #expect(restored.recording.liveCapture == capture)
+    #expect(restored.recording.source == .liveCamera)
+    let recorded = root.appending(path: run.id + ".lagrun/recording.mov")
+    let reopened = try await Replay.analyze(
+        recorded, nominalFPS: restored.recording.fps,
+        regions: restored.analysis.regions, settings: restored.analysis.settings)
+    #expect(final == reopened)
+    #expect(final.frameCount == scenario.frameCount && final.gapCount == 0)
+    #expect(final.summary.measurements == 2)
+    #expect(abs(try #require(final.summary.statistics).median - 0.05) < 0.0001)
+}
+
+@Test(arguments: [CaptureEffect.clean, .missingResponse, .droppedFrame])
+func previewPairsCompletedPressesOnce(effect: CaptureEffect) async throws {
+    let scenario = Scenario(fps: 120, seed: 3)
+    let frames = try SyntheticFrames(scenario, effect: effect)
+    var detector = ButtonDetector(settings: .init())
+    var outcomes: [Press] = []
+    for try await frame in frames {
+        detector.consume(frame)
+        if let press = detector.nextPreviewPress() { outcomes.append(press) }
+    }
+    let analysis = try await Analysis.run(frames)
+    #expect(outcomes == analysis.presses)
+    #expect(outcomes.count == 2)
+    #expect(detector.nextPreviewPress() == nil)
+}

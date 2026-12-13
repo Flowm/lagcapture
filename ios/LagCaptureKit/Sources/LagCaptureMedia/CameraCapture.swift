@@ -2,10 +2,12 @@
     import AVFoundation
     import Foundation
     import QuartzCore
+    import LagCaptureCore
 
     public struct CaptureMetrics: Sendable {
         public fileprivate(set) var frames = 0
         public fileprivate(set) var cameraDrops = 0
+        public fileprivate(set) var previewDrops = 0
         public fileprivate(set) var writerStalls = 0
         public fileprivate(set) var maxCallbackMS = 0.0
         public fileprivate(set) var elapsed = 0.0
@@ -14,11 +16,11 @@
         public fileprivate(set) var rightChange = 0.0
     }
 
-    /// A single diagnostic recording. All mutable AVFoundation state, including
+    /// A single preview and recording. All mutable AVFoundation state, including
     /// the delegate callbacks and teardown, is confined to the same serial queue.
-    public final class CameraDiagnostic: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
-        private let queue = DispatchQueue(label: "LagCapture.camera", qos: .userInitiated)
-        private let session = AVCaptureSession()
+    public final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+        let queue = DispatchQueue(label: "LagCapture.camera", qos: .userInitiated)
+        let session = AVCaptureSession()
         private let output = AVCaptureVideoDataOutput()
         private var writer: AVAssetWriter?
         private var receiver: AVAssetWriterInput.SampleBufferReceiver?
@@ -28,6 +30,35 @@
         private var lastUpdate = -1.0
         private var left = RegionProbe()
         private var right = RegionProbe()
+
+        let format: CaptureFormat
+        private var feed: LiveFeed?
+        private var white: UInt8 = 235
+
+        public init(format: CaptureFormat = .diagnostic) {
+            self.format = format
+            super.init()
+        }
+
+        public func monitor(_ next: LiveFeed) {
+            queue.async { [self] in
+                feed?.finish()
+                guard session.isRunning else {
+                    next.finish()
+                    return
+                }
+                feed = next
+            }
+        }
+
+        public func shutdown() async {
+            await withCheckedContinuation { continuation in
+                queue.async {
+                    self.finish()
+                    continuation.resume()
+                }
+            }
+        }
 
         public static var hasCamera: Bool {
             AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) != nil
@@ -93,33 +124,9 @@
         }
 
         private func configure() throws {
-            guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
-                let format = device.formats.first(where: { format in
-                    let size = format.formatDescription.dimensions
-                    return size.width == 1920 && size.height == 1080
-                        && format.videoSupportedFrameRateRanges.contains {
-                            $0.minFrameRate <= 240 && $0.maxFrameRate >= 240
-                        }
-                })
-            else {
-                throw DiagnosticError.unavailable(
-                    "This check requires an iPhone with a rear camera that supports 1080p at 240 fps.")
-            }
-
             session.beginConfiguration()
             defer { session.commitConfiguration() }
-            let input = try AVCaptureDeviceInput(device: device)
-            guard session.canAddInput(input) else {
-                throw DiagnosticError.unavailable("Cannot attach the rear camera.")
-            }
-            session.addInput(input)
-            session.sessionPreset = .inputPriority
-            try device.lockForConfiguration()
-            device.activeFormat = format
-            let period = CMTime(value: 1, timescale: 240)
-            device.activeVideoMinFrameDuration = period
-            device.activeVideoMaxFrameDuration = period
-            device.unlockForConfiguration()
+            try attachCamera()
 
             guard session.canAddOutput(output) else {
                 throw DiagnosticError.unavailable("Video output is unavailable.")
@@ -131,6 +138,9 @@
             guard let pixelFormat = formats.first(where: output.availableVideoPixelFormatTypes.contains) else {
                 throw DiagnosticError.unavailable("The camera cannot deliver 8-bit 420 YUV video.")
             }
+            white = pixelFormat == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange ? 255 : 235
+            output.automaticallyConfiguresOutputBufferDimensions = false
+            output.deliversPreviewSizedOutputBuffers = false
             output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: pixelFormat]
             output.alwaysDiscardsLateVideoFrames = true
             output.setSampleBufferDelegate(self, queue: queue)
@@ -138,6 +148,7 @@
                 throw DiagnosticError.unavailable("The video output has no camera connection.")
             }
             if connection.isVideoStabilizationSupported { connection.preferredVideoStabilizationMode = .off }
+            if connection.isVideoRotationAngleSupported(0) { connection.videoRotationAngle = 0 }
             NotificationCenter.default.addObserver(
                 self, selector: #selector(interrupted), name: AVCaptureSession.wasInterruptedNotification,
                 object: session)
@@ -149,8 +160,8 @@
         private func prepareWriter(_ url: URL) throws {
             let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
             let settings: [String: Any] = [
-                AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: 1920, AVVideoHeightKey: 1080,
-                AVVideoCompressionPropertiesKey: [AVVideoExpectedSourceFrameRateKey: 240],
+                AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: format.width, AVVideoHeightKey: format.height,
+                AVVideoCompressionPropertiesKey: [AVVideoExpectedSourceFrameRateKey: format.fps],
             ]
             let video = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
             video.mediaTimeScale = 60_000
@@ -171,28 +182,21 @@
         public func captureOutput(
             _ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection
         ) {
-            guard let writer, let receiver, let updates else { return }
+            guard feed != nil || updates != nil else { return }
             let start = CACurrentMediaTime()
             let time = sampleBuffer.presentationTimeStamp
-            if firstTime == nil {
-                writer.startSession(atSourceTime: time)
-                firstTime = time
-            }
             do {
-                guard let image = sampleBuffer.imageBuffer,
-                    CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess
-                else {
-                    throw DiagnosticError.unavailable("Cannot read the camera's brightness channel.")
-                }
                 do {
-                    defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
-                    guard let base = CVPixelBufferGetBaseAddressOfPlane(image, 0),
-                        CVPixelBufferGetWidthOfPlane(image, 0) == 1920, CVPixelBufferGetHeightOfPlane(image, 0) == 1080
-                    else { throw DiagnosticError.unavailable("Expected a 1920 × 1080 brightness channel.") }
-                    let stride = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
-                    let row = base.advanced(by: (540 - 64) * stride)
-                    metrics.leftChange = left.change(at: row.advanced(by: 480 - 64), stride: stride)
-                    metrics.rightChange = right.change(at: row.advanced(by: 1440 - 64), stride: stride)
+                    try sample(sampleBuffer, time: time.seconds)
+                } catch {
+                    // A preview read failure must not discard a writable camera sample.
+                    guard feed != nil else { throw error }
+                    if updates != nil { metrics.previewDrops += 1 }
+                }
+                guard let writer, let receiver, let updates else { return }
+                if firstTime == nil {
+                    writer.startSession(atSourceTime: time)
+                    firstTime = time
                 }
                 // AVCapture supplies a ready, immutable sample. The read lock has been
                 // released and appendImmediately runs on this same delegate queue.
@@ -213,6 +217,36 @@
             }
         }
 
+        private func sample(_ buffer: CMSampleBuffer, time: Double) throws {
+            guard let image = buffer.imageBuffer, CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess
+            else {
+                throw DiagnosticError.unavailable("Cannot read the camera's brightness channel.")
+            }
+            defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
+            guard let base = CVPixelBufferGetBaseAddressOfPlane(image, 0),
+                CVPixelBufferGetWidthOfPlane(image, 0) == format.width,
+                CVPixelBufferGetHeightOfPlane(image, 0) == format.height
+            else { throw DiagnosticError.unavailable("Camera dimensions changed during capture.") }
+            let stride = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
+            if let feed {
+                let regions = feed.regions
+                guard regions.input.fits(width: format.width, height: format.height),
+                    regions.response.fits(width: format.width, height: format.height)
+                else { return }
+                let recording = updates != nil
+                let dropped = feed.send(
+                    .init(
+                        time: time, input: regions.input.samples(base: base, stride: stride),
+                        response: regions.response.samples(base: base, stride: stride), recording: recording,
+                        white: white))
+                if dropped && recording { metrics.previewDrops += 1 }
+            } else if format == .diagnostic {
+                let row = base.advanced(by: (540 - 64) * stride)
+                metrics.leftChange = left.change(at: row.advanced(by: 480 - 64), stride: stride)
+                metrics.rightChange = right.change(at: row.advanced(by: 1440 - 64), stride: stride)
+            }
+        }
+
         @objc private func interrupted() {
             queue.async {
                 self.finish(interrupted: true)
@@ -222,6 +256,8 @@
         private func finish(_ error: Error? = nil, interrupted: Bool = false) {
             let updates = self.updates
             self.updates = nil
+            feed?.finish()
+            feed = nil
             NotificationCenter.default.removeObserver(self)
             output.setSampleBufferDelegate(nil, queue: nil)
             if session.isRunning { session.stopRunning() }

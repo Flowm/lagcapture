@@ -183,25 +183,33 @@ in milestone 1.
 
 ## 5. Complete Live Mode
 
-- [ ] Offer supported 240/120/60 fps formats at 1080p, falling back to
+- [x] Offer supported 240/120/60 fps formats at 1080p, falling back to
   720p where required. Restore the previous regions and settings. Add pinch
   zoom and signal meters. Lock exposure, focus and white balance after metering.
   Aim for exposure well below one frame period and cap it at that period.
-- [ ] Run the nonblocking Setup Check for noise, flicker, contrast and
+- [x] Run the nonblocking Setup Check for noise, flicker, contrast and
   clipping. Warn about an unstable Response Region and large differences in
   region height. Save the check and device, format, orientation, lock values,
   stabilization, Timing Source and app version.
-- [ ] Reduce regions in the capture callback and pass only owned data to a
+- [x] Reduce regions in the capture callback and pass only owned data to a
   bounded Live Preview queue. Never retain camera buffers for Analysis or
   wait for the UI. Show each Press Outcome with a reason when applicable
   and let users mute the sound. Add an optional visual guide and metronome
   alternating one second of pressing with one second of rest, off by default.
-- [ ] On stop, finish writing, run the Replay Analysis and replace the
+- [x] On stop, finish writing, run the Replay Analysis and replace the
   Live Preview. Preserve the Recording if Analysis fails so the user can retry.
 
-**Exit check.** Repeat step 1 on hardware. Deliberately slow the Live Preview
-and verify the writer keeps up. Reopening the Recording in Replay Mode must
-reproduce the final numbers even when the preview differed.
+The [Live tests](../ios/LagCaptureKit/Tests/LagCaptureKitTests/LiveTests.swift)
+exercise format fallback, bounded sampling, Setup Check warnings, live
+pairing, stalled preview, retry and deterministic Replay. The simulator
+runs Lock through Review with an injected calibration movie and restores
+the selected Actuation Point after relaunch.
+
+**Exit check on hardware remains open.** Follow the
+[Live Mode checks](../README.md#setup-check-and-timing) on an iPhone.
+Deliberately slow the Live Preview and verify the writer keeps up.
+Reopening the Recording in Replay Mode must reproduce the final numbers
+even when the preview differed.
 
 ## 6. Finish Review, Compare and sharing
 

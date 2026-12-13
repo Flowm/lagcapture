@@ -26,7 +26,7 @@ final class Diagnostics {
     private(set) var timing: FrameTiming?
     private(set) var source = ""
     var problem: String?
-    private var camera: CameraDiagnostic?
+    private var camera: CameraCapture?
 
     func record() async {
         guard phase == .idle else { return }
@@ -35,18 +35,18 @@ final class Diagnostics {
             phase = .idle
             camera = nil
         }
-        guard CameraDiagnostic.hasCamera else {
+        guard CameraCapture.hasCamera else {
             problem = "This test needs a rear camera on an iPhone. You can still inspect a video."
             return
         }
-        guard await CameraDiagnostic.requestAccess() else {
+        guard await CameraCapture.requestAccess() else {
             problem = "Allow camera access in Settings to record video."
             return
         }
         let idleTimerWasDisabled = UIApplication.shared.isIdleTimerDisabled
         UIApplication.shared.isIdleTimerDisabled = true
         defer { UIApplication.shared.isIdleTimerDisabled = idleTimerWasDisabled }
-        let camera = CameraDiagnostic()
+        let camera = CameraCapture()
         self.camera = camera
         let url = URL.documentsDirectory.appending(path: "Camera-\(UUID()).mov")
         clearResults()

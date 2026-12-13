@@ -50,11 +50,60 @@ Runs are stored under **On My iPhone › LagCapture › Runs**. Each
 A run appears after Analysis finishes. Cancelling an import leaves the
 original untouched. Swipe a run to delete its whole folder.
 
-**New Live Run** currently uses the 1080p/240 fps rear camera on supported
-iPhones. Place the regions on the preview, record, then check the saved
-video in the same editor before choosing **Analyze**. If you cancel, the
-camera movie stays in Files. Format selection, Lock, Setup Check and live
-measurements are planned for milestone 5.
+## Record a Live Run
+
+1. Choose **New Live Run**. Select a supported rate of 240, 120 or 60 fps.
+   The rear camera uses 1080p where available and 720p otherwise. The last
+   run supplies the starting regions, Actuation Point and Sensitivity. Live
+   camera time always starts at 1×.
+2. Use the camera's native landscape orientation. The preview and movie
+   share the same unrotated coordinates. Frame the button and screen at
+   similar heights. Drag and resize the regions, pinch to inspect placement
+   and adjust each Sensitivity. The
+   meters show mean absolute brightness change from the first frame after
+   placement, in 8-bit luma units.
+3. Keep the scene still and tap **Lock**. The app meters the scene, locks
+   focus and white balance, and targets an exposure of at most a quarter
+   frame when the camera permits it. Exposure cannot exceed one frame.
+   The **Setup Check** samples half a second of Rest. Warnings are advisory.
+   Tap **Unlock** to reframe or meter again.
+4. Choose **Start recording**. Rest for a second, press for a second, release
+   for a second and repeat. The optional **Rhythm guide** starts with Rest
+   and alternates low and high tones. Each completed Press gets a provisional
+   outcome and a feedback tone. The speaker button mutes both. LagCapture
+   records video without microphone audio.
+5. Choose **Stop recording**. The app writes the last frames, runs Replay
+   on the saved HEVC movie and opens **Review** with the final results.
+   If analysis fails or you cancel, choose **Retry Analysis**. The original
+   movie remains under **On My iPhone › LagCapture** until the run is saved.
+
+### Setup Check and timing
+
+Setup warnings use initial thresholds that still need testing on iPhone
+recordings. Noise is mean absolute frame-to-frame change after subtracting
+the change in average brightness. Flicker is the range of frame averages.
+Contrast is average spatial standard deviation. Warnings appear for noise
+above 4, flicker above 8, contrast below 6, or over 5% of pixels within two
+levels of white or brighter. A change at the Response detection threshold
+or a vertical separation over a quarter of the frame also triggers a warning.
+
+The Live Preview samples up to 80 × 80 pixels per region and queues at most
+eight frames. A slow detector loses preview frames. Review reports camera
+drops, writer stalls, preview drops and gaps in the saved movie separately.
+Final Analysis reads all pixels in both regions from that movie.
+
+The Debug simulator test uses the calibration movie as its camera and
+always passes the entire fixture to Replay on Stop. The Mac tests also
+write a movie while the preview queue has no consumer, retry a failed
+Analysis and compare the reopened movie with the saved results.
+
+For the hardware check, repeat the [throughput check](#first-milestone-checks)
+in **New Live Run**. In a Debug build, add the launch arguments
+`-LAGCAPTURE_PREVIEW_DELAY_MS 25` to delay only the detector consumer.
+Compare saved frame counts, gaps, writer stalls and preview drops with an
+undelayed run at the same rate. Reanalyze the saved movie with the same
+regions and settings and compare the event times and statistics. The test
+camera, fixture and delay option are excluded from Release builds.
 
 ## Analyze a Recording on the Mac
 
@@ -116,7 +165,7 @@ before provisioning. Camera and Photos videos remain in Files under
    gaps. At 240 fps a frame takes about 4.17 ms and a gap is over 6.25 ms.
    Look for sustained 1080p/240, matching counts, zero drops, stalls and gaps,
    and no thermal throttling. Check thermal behavior with Instruments if the
-   device heats up. Repeat with the full Live Preview in milestone 5.
+   device heats up. Repeat with the [Live Preview](#setup-check-and-timing).
 3. Use **Choose video** on a known 240 fps Camera slow-motion video. Repeat
    with edited and iCloud-only versions. Compare frame counts, first-to-last
    span, median and longest interval to the unmodified original. Confirm that

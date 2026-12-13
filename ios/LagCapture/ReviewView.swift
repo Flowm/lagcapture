@@ -36,6 +36,9 @@ struct ReviewView: View {
                     }
                 }.padding(.vertical, 6)
             }
+            if run.recording.liveCapture == nil && analysis.regions.heightWarning(frameHeight: run.recording.height) {
+                Text("The regions are at different heights. Rolling shutter may affect latency.")
+            }
             if summary.responseWarning || analysis.unstableResponse || run.recording.fps < 60 {
                 Section {
                     if summary.responseWarning {
@@ -89,9 +92,19 @@ struct ReviewView: View {
                             if let response = press.response { eventRow("Response", event: response) }
                             LabeledContent("Hold", value: milliseconds(press.hold))
                         } label: {
-                            LabeledContent("Press \(index + 1)", value: outcome(press))
+                            LabeledContent("Press \(index + 1)", value: press.displayOutcome)
                         }
                     }
+                }
+            }
+            if let capture = run.recording.liveCapture {
+                Section("Setup Check") {
+                    CaptureReadings(checking: false, lock: capture.lock, check: capture.setup)
+                    LabeledContent("Device", value: run.recording.device ?? "iPhone")
+                    LabeledContent("Camera drops", value: capture.cameraDrops.formatted())
+                    LabeledContent("Writer stalls", value: capture.writerStalls.formatted())
+                    LabeledContent("Live Preview drops", value: capture.previewDrops.formatted())
+                    LabeledContent("Slowest callback", value: milliseconds(capture.maxCallbackMS / 1000))
                 }
             }
             Section("Recording") {
@@ -133,8 +146,11 @@ struct ReviewView: View {
         }
     }
 
-    private func outcome(_ press: Press) -> String {
-        switch press.outcome {
+}
+
+extension Press {
+    var displayOutcome: String {
+        switch outcome {
         case .measurement(let measurement):
             milliseconds(measurement.latency) + (measurement.flagged ? " · flagged" : "")
         case .earlyResponse: "Early Response"

@@ -3,7 +3,7 @@ import Accelerate
 private let timeTolerance = 1e-9
 
 /// Compare corresponding pixels even when the average brightness does not change.
-private func difference(_ a: [UInt8], _ b: [UInt8]) -> Float {
+func difference(_ a: [UInt8], _ b: [UInt8]) -> Float {
     let first = vDSP.integerToFloatingPoint(a, floatingPointType: Float.self)
     let second = vDSP.integerToFloatingPoint(b, floatingPointType: Float.self)
     return vDSP.meanMagnitude(vDSP.subtract(first, second))
@@ -206,6 +206,19 @@ struct ButtonDetector {
         previousResponse = frame.response
         let changed = difference(responseReference, frame.response) >= settings.responseThreshold
         timeline.append(ResponseSample(stamp: frame.stamp, changed: changed))
+    }
+
+    private var delivered = 0
+
+    /// A short Hold may end before the response window closes. Wait for the
+    /// deadline or the next Press before reporting a possible Missed Response.
+    mutating func nextPreviewPress() -> Press? {
+        guard delivered < presses.count, let now = timeline.last?.stamp.measurementTime else { return nil }
+        let press = presses[delivered]
+        let next = delivered + 1 < presses.count ? presses[delivered + 1].start : candidate?.start
+        if let input = press.input, next == nil, now < input.time + 0.5 { return nil }
+        delivered += 1
+        return press.pair(in: timeline, until: next ?? timeline.count)
     }
 
     mutating func finish(regions: FrameRegions) throws -> Analysis {

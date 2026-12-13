@@ -13,11 +13,12 @@ public struct RecordingInfo: Codable, Equatable, Sendable {
     public let transform: CGAffineTransform
     public let device: String?
     public let stabilizationEnabled: Bool?
+    public let liveCapture: LiveCapture?
 
     public init(
         source: TimingSource, recordedAt: Date?, width: Int, height: Int,
         fps: Double, duration: Double, codec: String, transform: CGAffineTransform,
-        device: String? = nil, stabilizationEnabled: Bool? = nil
+        device: String? = nil, stabilizationEnabled: Bool? = nil, liveCapture: LiveCapture? = nil
     ) {
         self.source = source
         self.recordedAt = recordedAt
@@ -29,6 +30,7 @@ public struct RecordingInfo: Codable, Equatable, Sendable {
         self.transform = transform
         self.device = device
         self.stabilizationEnabled = stabilizationEnabled
+        self.liveCapture = liveCapture
     }
 }
 

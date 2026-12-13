@@ -28,6 +28,40 @@ final class LaunchTests: XCTestCase {
         #endif
     }
 
+    func testLiveCaptureReplaysAndRestoresSettings() {
+        let app = launch()
+        app.buttons["New Live Run"].tap()
+        let lock = app.buttons["Lock"]
+        guard lock.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        let rhythm = app.switches["Rhythm guide"].firstMatch
+        XCTAssertEqual(rhythm.value as? String, "0")
+        rhythm.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(rhythm.value as? String, "1")
+        app.buttons["Mute"].tap()
+        XCTAssertTrue(app.buttons["Unmute"].exists)
+        app.buttons["Key · 50%"].tap()
+        lock.tap()
+        let start = app.buttons["Start recording"]
+        guard start.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'low contrast'")).firstMatch.waitForExistence(
+                timeout: 5))
+        app.buttons["Unmute"].tap()
+        start.tap()
+        let outcome = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Press 1'")).firstMatch
+        guard outcome.waitForExistence(timeout: 7) else { return XCTFail(app.debugDescription) }
+        app.buttons["Stop recording"].tap()
+        guard app.navigationBars["Review"].waitForExistence(timeout: 12) else { return XCTFail(app.debugDescription) }
+        XCTAssertEqual(app.staticTexts["Median latency"].label, "50.00 ms")
+        app.swipeUp()
+        XCTAssertTrue(app.staticTexts["Camera drops"].exists)
+        app.launch()
+        app.buttons["New Live Run"].tap()
+        XCTAssertTrue(lock.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Key · 50%"].isSelected)
+        XCTAssertEqual(rhythm.value as? String, "0")
+    }
+
     private func importMovie(_ app: XCUIApplication) {
         app.buttons["Import Video"].tap()
         app.buttons["Calibration fixture"].tap()

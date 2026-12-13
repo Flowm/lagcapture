@@ -5,7 +5,10 @@ public enum FixtureWriter {
     enum Failure: Error { case encodingFailed }
 
     /// Stage the movie beside the destination so a failed encode keeps the previous fixture intact.
-    public static func write(_ scenario: Scenario, to url: URL, effect: CaptureEffect = .clean) async throws {
+    public static func write(
+        _ scenario: Scenario, to url: URL, effect: CaptureEffect = .clean,
+        preview: ((RegionFrame) -> Void)? = nil
+    ) async throws {
         let temporary = url.deletingLastPathComponent().appending(path: "\(UUID()).mov")
         defer { try? FileManager.default.removeItem(at: temporary) }
         let writer = try AVAssetWriter(outputURL: temporary, fileType: .mov)
@@ -27,6 +30,7 @@ public enum FixtureWriter {
         try writer.start()
         writer.startSession(atSourceTime: .zero)
         for try await frame in try SyntheticFrames(scenario, effect: effect) {
+            preview?(frame)
             var image = try CVMutablePixelBuffer(attributes)
             image.accessUnsafeMutableRawPlaneBytes { planes in
                 let luma = planes[0].bytes

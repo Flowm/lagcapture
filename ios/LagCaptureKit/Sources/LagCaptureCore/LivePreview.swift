@@ -1,0 +1,151 @@
+import Accelerate
+import Foundation
+
+/// Only owned luma samples cross the camera queue boundary. A lagging consumer
+/// loses the oldest preview samples. The writer never awaits this stream.
+public struct LiveFeed: Sendable {
+    public struct Sample: Sendable {
+        public let time: Double
+        public let input, response: [UInt8]
+        public let recording: Bool
+        public let white: UInt8
+
+        public init(time: Double, input: [UInt8], response: [UInt8], recording: Bool, white: UInt8 = 235) {
+            self.time = time
+            self.input = input
+            self.response = response
+            self.recording = recording
+            self.white = white
+        }
+    }
+
+    public let regions: FrameRegions
+    private let stream: AsyncStream<Sample>
+    private let sink: AsyncStream<Sample>.Continuation
+
+    public init(regions: FrameRegions) {
+        self.regions = regions
+        (stream, sink) = AsyncStream.makeStream(of: Sample.self, bufferingPolicy: .bufferingNewest(8))
+    }
+
+    /// Returns true if an earlier sample was displaced.
+    @discardableResult public func send(_ sample: Sample) -> Bool {
+        if case .dropped = sink.yield(sample) { return true }
+        return false
+    }
+
+    public func finish() { sink.finish() }
+
+    @concurrent public func monitor(
+        format: CaptureFormat, settings: DetectionSettings, locked: Bool,
+        update: @MainActor @Sendable (LivePreview) -> Void
+    ) async {
+        guard var clock = try? FrameClock(nominalFPS: Double(format.fps)) else { return }
+        var detector = ButtonDetector(settings: settings)
+        var first: Sample?
+        var input = CheckAccumulator()
+        var response = CheckAccumulator()
+        var preview = LivePreview()
+        var lastUpdate = -Double.infinity
+        #if DEBUG
+            // Intentionally slow only the consumer for the on-device throughput check.
+            let delay = min(100, UserDefaults.standard.integer(forKey: "LAGCAPTURE_PREVIEW_DELAY_MS"))
+        #endif
+        for await sample in stream {
+            #if DEBUG
+                if delay > 0 && sample.recording {
+                    do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+                }
+            #endif
+            if Task.isCancelled { return }
+            if first == nil { first = sample }
+            guard let baseline = first, !sample.input.isEmpty, !sample.response.isEmpty,
+                baseline.input.count == sample.input.count, baseline.response.count == sample.response.count
+            else { continue }
+            let refresh = sample.time - lastUpdate >= 0.08
+            if refresh {
+                preview.input = Double(difference(baseline.input, sample.input))
+                preview.response = Double(difference(baseline.response, sample.response))
+                lastUpdate = sample.time
+            }
+            if locked && preview.setup == nil {
+                input.add(sample.input, white: sample.white)
+                response.add(sample.response, white: sample.white)
+                if sample.time - baseline.time >= 0.5 {
+                    preview.setup = check(input, response, settings, format)
+                }
+            }
+            if sample.recording, let stamp = try? clock.next(presentationTime: sample.time) {
+                detector.consume(RegionFrame(stamp: stamp, input: sample.input, response: sample.response))
+                if let press = detector.nextPreviewPress() {
+                    preview.last = press
+                    preview.count += 1
+                    await update(preview)
+                    continue
+                }
+            }
+            if refresh { await update(preview) }
+        }
+        guard !Task.isCancelled else { return }
+        if locked && preview.setup == nil && input.count > 0 {
+            preview.setup = check(input, response, settings, format)
+        }
+        await update(preview)
+    }
+
+    private func check(
+        _ input: CheckAccumulator, _ response: CheckAccumulator,
+        _ settings: DetectionSettings, _ format: CaptureFormat
+    ) -> SetupCheck {
+        SetupCheck(
+            input: input.result, response: response.result, samples: input.count,
+            unstableResponse: response.maxChange >= settings.responseThreshold,
+            heightWarning: regions.heightWarning(frameHeight: format.height))
+    }
+}
+
+public struct LivePreview: Sendable {
+    public fileprivate(set) var input = 0.0
+    public fileprivate(set) var response = 0.0
+    public fileprivate(set) var setup: SetupCheck?
+    public fileprivate(set) var count = 0
+    public fileprivate(set) var last: Press?
+    public init() {}
+}
+
+private struct CheckAccumulator {
+    var count = 0
+    var maxChange: Float = 0
+    private var low = Double.infinity
+    private var high = -Double.infinity
+    private var noise = 0.0
+    private var contrast = 0.0
+    private var clipped = 0.0
+    private var previous: [UInt8] = []
+    private var previousMean = 0.0
+
+    mutating func add(_ pixels: [UInt8], white: UInt8) {
+        let values = vDSP.integerToFloatingPoint(pixels, floatingPointType: Float.self)
+        let mean = Double(vDSP.mean(values))
+        low = min(low, mean)
+        high = max(high, mean)
+        contrast += sqrt(max(0, Double(vDSP.meanSquare(values)) - mean * mean))
+        clipped += Double(pixels.count { $0 >= white - min(2, white) }) / Double(pixels.count)
+        if count > 0 {
+            let change = difference(pixels, previous)
+            maxChange = max(maxChange, change)
+            // Remove whole-frame brightness variation from the noise estimate.
+            let delta = vDSP.subtract(values, vDSP.integerToFloatingPoint(previous, floatingPointType: Float.self))
+            noise += Double(vDSP.meanMagnitude(vDSP.add(Float(previousMean - mean), delta)))
+        }
+        count += 1
+        previous = pixels
+        previousMean = mean
+    }
+
+    var result: RegionCheck {
+        RegionCheck(
+            noise: noise / Double(max(1, count - 1)), flicker: high - low,
+            contrast: contrast / Double(count), clippedFraction: clipped / Double(count))
+    }
+}

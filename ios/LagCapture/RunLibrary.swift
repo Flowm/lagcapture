@@ -11,25 +11,22 @@ enum Route: Hashable {
 enum ImportSource {
     case file(URL)
     case photos(String)
-    case camera(URL, FrameRegions, Date)
 }
 
 @Observable
 final class ReplaySession {
     let draft: RunDraft
     let info: RecordingInfo
-    let originalCapture: URL?
     var regions: FrameRegions
     var settings = DetectionSettings()
     var details = RunDetails()
     var suggestedScale: Double?
     var originalAnalysis: Analysis?
 
-    init(draft: RunDraft, info: RecordingInfo, regions: FrameRegions?, capture: URL?) {
+    init(draft: RunDraft, info: RecordingInfo) {
         self.draft = draft
         self.info = info
-        originalCapture = capture
-        self.regions = regions ?? Self.initialRegions(width: info.width, height: info.height)
+        self.regions = Self.initialRegions(width: info.width, height: info.height)
     }
 
     static func initialRegions(width: Int, height: Int) -> FrameRegions {
@@ -108,8 +105,6 @@ final class RunLibrary {
             let draft = try await store.begin()
             do {
                 var date: Date?
-                var capture: URL?
-                var regions: FrameRegions?
                 let timing: TimingSource
                 var title = ""
                 switch source {
@@ -120,19 +115,11 @@ final class RunLibrary {
                 case .photos(let id):
                     date = try await PhotoRecording.copyOriginal(identifier: id, to: draft.movie)
                     timing = .photosOriginal
-                case .camera(let url, let placement, let started):
-                    try await store.copy(url, into: draft)
-                    capture = url
-                    regions = placement
-                    date = started
-                    timing = .liveCamera
                 }
                 try Task.checkCancellation()
-                let info = try await Replay.info(
-                    for: draft.movie, source: timing, originalDate: date,
-                    device: capture == nil ? nil : UIDevice.current.model)
+                let info = try await Replay.info(for: draft.movie, source: timing, originalDate: date)
                 try Task.checkCancellation()
-                let session = ReplaySession(draft: draft, info: info, regions: regions, capture: capture)
+                let session = ReplaySession(draft: draft, info: info)
                 session.details.title = title
                 editor = session
                 path = [.editor]
@@ -169,13 +156,27 @@ final class RunLibrary {
             }
             let run = try await store.commit(
                 session.draft, recording: session.info, details: session.details,
-                analysis: analysis,
-                appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-            if let url = session.originalCapture { try? FileManager.default.removeItem(at: url) }
-            editor = nil
-            entries = try await store.library()
-            path = [.review(run.id)]
+                analysis: analysis, appVersion: appVersion)
+            try await review(run)
         }
+    }
+
+    func finishLive(_ saved: SavedCapture) {
+        perform(.analyzing) { [self] in
+            let run = try await saved.analyze(in: store, appVersion: appVersion)
+            try? FileManager.default.removeItem(at: saved.url)
+            try await review(run)
+        }
+    }
+
+    private var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    }
+
+    private func review(_ run: TestRun) async throws {
+        entries = try await store.library()
+        editor = nil
+        path = [.review(run.id)]
     }
 
     func save(_ run: TestRun) async throws {

@@ -8,7 +8,6 @@ struct EditorView: View {
     @State private var seconds = 0.0
     @State private var image: CGImage?
     @State private var error: String?
-    @State private var custom = false
     @State private var showDetails = false
 
     var body: some View {
@@ -59,35 +58,7 @@ struct EditorView: View {
                 Label("Below 60 fps. Frame sampling limits timing accuracy.", systemImage: "exclamationmark.triangle")
                     .font(.subheadline).foregroundStyle(.orange)
             }
-            Section("Actuation Point") {
-                Picker(
-                    "Actuation Point",
-                    selection: Binding(
-                        get: { custom ? 2 : session.settings.actuationPoint == 0.5 ? 0 : 1 },
-                        set: { choice in
-                            custom = choice == 2
-                            if !custom { session.settings.actuationPoint = choice == 0 ? 0.5 : 0.9 }
-                        }
-                    )
-                ) {
-                    Text("Key · 50%").tag(0)
-                    Text("Button · 90%").tag(1)
-                    Text("Custom").tag(2)
-                }.pickerStyle(.segmented)
-                if custom {
-                    Slider(value: $session.settings.actuationPoint, in: 0.01...1, step: 0.01) {
-                        Text("Actuation Point")
-                    } minimumValueLabel: {
-                        Text("1%")
-                    } maximumValueLabel: {
-                        Text(session.settings.actuationPoint.formatted(.percent)).monospacedDigit()
-                    }
-                }
-            }
-            Section("Sensitivity") {
-                sensitivity("Input", color: .mint, value: $session.settings.inputSensitivity)
-                sensitivity("Response", color: .orange, value: $session.settings.responseSensitivity)
-            }
+            DetectionControls(settings: $session.settings)
             Section {
                 Button("Run details", systemImage: "square.and.pencil") { showDetails = true }
                 LabeledContent("Timing Source", value: info.source.label)
@@ -135,6 +106,48 @@ struct EditorView: View {
         let size = CGRect(x: 0, y: 0, width: session.info.width, height: session.info.height).applying(
             session.info.transform)
         return size.height > size.width ? 350 : 210
+    }
+
+}
+
+struct DetectionControls: View {
+    @Binding var settings: DetectionSettings
+    @State private var customSelected = false
+
+    private var custom: Bool {
+        customSelected || (settings.actuationPoint != 0.5 && settings.actuationPoint != 0.9)
+    }
+
+    var body: some View {
+        Section("Actuation Point") {
+            Picker(
+                "Actuation Point",
+                selection: Binding(
+                    get: { custom ? 2 : settings.actuationPoint == 0.5 ? 0 : 1 },
+                    set: { choice in
+                        customSelected = choice == 2
+                        if choice != 2 { settings.actuationPoint = choice == 0 ? 0.5 : 0.9 }
+                    }
+                )
+            ) {
+                Text("Key · 50%").tag(0)
+                Text("Button · 90%").tag(1)
+                Text("Custom").tag(2)
+            }.pickerStyle(.segmented)
+            if custom {
+                Slider(value: $settings.actuationPoint, in: 0.01...1, step: 0.01) {
+                    Text("Actuation Point")
+                } minimumValueLabel: {
+                    Text("1%")
+                } maximumValueLabel: {
+                    Text(settings.actuationPoint.formatted(.percent)).monospacedDigit()
+                }
+            }
+        }
+        Section("Sensitivity") {
+            sensitivity("Input", color: .mint, value: $settings.inputSensitivity)
+            sensitivity("Response", color: .orange, value: $settings.responseSensitivity)
+        }
     }
 
     private func sensitivity(_ label: String, color: Color, value: Binding<Double>) -> some View {
