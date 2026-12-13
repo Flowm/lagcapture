@@ -23,6 +23,7 @@
         }
 
         func monitor(_ next: LiveFeed) {
+            stopped = false
             playback?.cancel()
             feed = next
             playback = Task {

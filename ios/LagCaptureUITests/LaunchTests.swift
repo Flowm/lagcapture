@@ -28,6 +28,89 @@ final class LaunchTests: XCTestCase {
         #endif
     }
 
+    private func liveKey(_ app: XCUIApplication, verifyOnly: Bool = false) {
+        let settings = app.buttons["Live settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        let key = app.buttons["Key · 50%"]
+        XCTAssertTrue(key.waitForExistence(timeout: 4))
+        if verifyOnly { XCTAssertTrue(key.isSelected) } else { key.tap() }
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Lock"].waitForExistence(timeout: 5))
+    }
+
+    func testFullScreenCameraAndReset() {
+        let app = launch()
+        app.buttons["New Live Run"].tap()
+        let lock = app.buttons["Lock"]
+        XCTAssertTrue(lock.waitForExistence(timeout: 8))
+        let input = app.descendants(matching: .any)["Move Input"]
+        let original = input.frame
+        let response = app.descendants(matching: .any)["Resize Response"]
+        XCTAssertGreaterThan(original.minY, app.buttons["Format"].frame.maxY)
+        XCTAssertLessThan(response.frame.maxY, app.buttons["Run details"].frame.minY)
+        let placement = input.value as? String
+        app.buttons["Fit whole frame"].tap()
+        XCTAssertLessThan(input.frame.height, original.height)
+        XCTAssertEqual(input.value as? String, placement)
+        app.buttons["Fill screen"].tap()
+        XCTAssertEqual(input.frame.height, original.height, accuracy: 1)
+        liveKey(app)
+        let guide = app.buttons["Rhythm guide"]
+        guide.tap()
+        lock.tap()
+        let start = app.buttons["Start recording"]
+        XCTAssertTrue(start.waitForExistence(timeout: 6))
+        app.buttons["Setup Check"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'low contrast'"))
+            .firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        start.tap()
+        let reset = app.buttons["Reset"]
+        XCTAssertTrue(reset.waitForExistence(timeout: 4))
+        reset.tap()
+        app.alerts.buttons["Cancel"].tap()
+        let outcome = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Press 1'")).firstMatch
+        XCTAssertTrue(outcome.waitForExistence(timeout: 6))
+        reset.tap()
+        app.alerts.buttons["Discard and restart"].tap()
+        XCTAssertTrue(app.staticTexts["Waiting for the first Press"].waitForExistence(timeout: 3))
+        XCTAssertEqual(guide.label, "Rhythm guide on")
+        XCTAssertTrue(reset.exists)
+        XCTAssertFalse(start.exists)
+        XCTAssertTrue(outcome.waitForExistence(timeout: 7))
+        app.buttons["Stop recording"].tap()
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 12))
+        XCTAssertEqual(app.staticTexts["Median latency"].label, "50.00 ms")
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Runs"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS '50.00 ms'")).count, 1)
+        XCTAssertFalse(app.buttons["Recover recording"].exists)
+    }
+
+    func testLiveCameraLandscape() {
+        let app = launch()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        app.buttons["New Live Run"].tap()
+        let lock = app.buttons["Lock"]
+        XCTAssertTrue(lock.waitForExistence(timeout: 8))
+        let input = app.descendants(matching: .any)["Move Input"]
+        let response = app.descendants(matching: .any)["Move Response"]
+        XCTAssertLessThan(input.frame.maxX, response.frame.minX)
+        XCTAssertTrue(input.isHittable && response.isHittable)
+        liveKey(app)
+        lock.tap()
+        let start = app.buttons["Start recording"]
+        XCTAssertTrue(start.waitForExistence(timeout: 6))
+        start.tap()
+        let reset = app.buttons["Reset"]
+        XCTAssertTrue(reset.wait(for: \.isHittable, toEqual: true, timeout: 3))
+        XCTAssertGreaterThan(app.buttons["Stop recording"].frame.width, 72)
+        app.buttons["Stop recording"].tap()
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 12))
+    }
+
     func testLiveCaptureReplaysAndRestoresSettings() {
         let app = launch()
         app.buttons["New Live Run"].tap()
@@ -38,7 +121,7 @@ final class LaunchTests: XCTestCase {
         rhythm.tap()
         XCTAssertEqual(rhythm.label, "Rhythm guide on")
         XCTAssertFalse(app.buttons["Mute"].exists)
-        app.buttons["Key · 50%"].tap()
+        liveKey(app)
         lock.tap()
         let start = app.buttons["Start recording"]
         guard start.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
@@ -58,7 +141,7 @@ final class LaunchTests: XCTestCase {
         app.launch()
         app.buttons["New Live Run"].tap()
         XCTAssertTrue(lock.waitForExistence(timeout: 8))
-        XCTAssertTrue(app.buttons["Key · 50%"].isSelected)
+        liveKey(app, verifyOnly: true)
         XCTAssertEqual(rhythm.label, "Rhythm guide off")
     }
 
@@ -67,7 +150,7 @@ final class LaunchTests: XCTestCase {
         app.buttons["New Live Run"].tap()
         let details = app.buttons["Run details"]
         XCTAssertTrue(details.waitForExistence(timeout: 8))
-        app.buttons["Key · 50%"].tap()
+        liveKey(app)
         let input = app.descendants(matching: .any)["Move Input"]
         let center = input.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         center.press(forDuration: 0.15, thenDragTo: center.withOffset(CGVector(dx: 12, dy: 0)))
@@ -90,7 +173,7 @@ final class LaunchTests: XCTestCase {
         title.typeText(" A")
         app.buttons["Save"].tap()
         XCTAssertTrue(details.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Key · 50%"].isSelected)
+        liveKey(app, verifyOnly: true)
         XCTAssertEqual(input.value as? String, placement)
         app.buttons["Lock"].tap()
         let start = app.buttons["Start recording"]
@@ -123,7 +206,7 @@ final class LaunchTests: XCTestCase {
         app.buttons["New Live Run"].tap()
         let lock = app.buttons["Lock"]
         XCTAssertTrue(lock.waitForExistence(timeout: 8))
-        app.buttons["Key · 50%"].tap()
+        liveKey(app)
         app.buttons["Rhythm guide"].tap()
         let box = app.descendants(matching: .any)["Move Input"]
         let center = box.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -137,7 +220,7 @@ final class LaunchTests: XCTestCase {
         suspend()
         XCTAssertTrue(lock.waitForExistence(timeout: 8))
         XCTAssertEqual(box.value as? String, placement)
-        XCTAssertTrue(app.buttons["Key · 50%"].isSelected)
+        liveKey(app, verifyOnly: true)
         XCTAssertEqual(app.buttons["Rhythm guide"].label, "Rhythm guide on")
         lock.tap()
         let start = app.buttons["Start recording"]

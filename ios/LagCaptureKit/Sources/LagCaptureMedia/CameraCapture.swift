@@ -16,7 +16,7 @@
         public fileprivate(set) var rightChange = 0.0
     }
 
-    /// A single preview and recording. All mutable AVFoundation state, including
+    /// One preview session can span several takes. All mutable AVFoundation state, including
     /// the delegate callbacks and teardown, is confined to the same serial queue.
     public final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
         let queue = DispatchQueue(label: "LagCapture.camera", qos: .userInitiated)
@@ -110,7 +110,9 @@
                         return
                     }
                     self.updates = continuation
-                    continuation.onTermination = { [weak self] _ in self?.stop() }
+                    continuation.onTermination = { [weak self] reason in
+                        if case .cancelled = reason { self?.stop() }
+                    }
                     do {
                         try self.startSession()
                         try self.prepareWriter(url, rotation: rotation)
@@ -122,11 +124,31 @@
             }
         }
 
+        /// Abandon only this writer. Keep the session running so exposure, focus
+        /// and white balance stay locked for the next take.
+        public func discardTake() {
+            queue.async { [self] in
+                guard let updates else { return }
+                self.updates = nil
+                feed?.finish()
+                feed = nil
+                writer?.cancelWriting()
+                receiver = nil
+                writer = nil
+                firstTime = nil
+                lastUpdate = -1
+                metrics = CaptureMetrics()
+                updates.finish()
+            }
+        }
+
         public func stop() {
             queue.async { self.finish() }
         }
 
         private func configure() throws {
+            // Capture is video-only. Leave the app audio session to the rhythm guide.
+            session.automaticallyConfiguresApplicationAudioSession = false
             session.beginConfiguration()
             defer { session.commitConfiguration() }
             try attachCamera()

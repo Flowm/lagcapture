@@ -5,7 +5,7 @@ import SwiftUI
 
 @Observable
 final class LiveSession {
-    enum Phase { case suspended, starting, framing, metering, locked, recording, saving, saved, failed }
+    enum Phase { case suspended, starting, framing, metering, locked, recording, resetting, saving, saved, failed }
     private(set) var phase = Phase.suspended
     private(set) var formats: [CaptureFormat] = []
     private(set) var format = CaptureFormat.diagnostic
@@ -22,7 +22,7 @@ final class LiveSession {
     var details = RunDetails()
     var rhythm = false
     var rotation = CameraRotation.portrait
-    private var recordingStart = ContinuousClock.now
+    private(set) var recordingStart = ContinuousClock.now
     var beat = 0
 
     private var configured = false
@@ -50,12 +50,13 @@ final class LiveSession {
     #endif
 
     private static func initialRegions(width: Int, height: Int) -> FrameRegions {
-        let w = max(1, width * 3 / 8)
-        let h = max(1, height / 6)
+        // In portrait, the sensor's x-axis runs from the top controls to the bottom panel.
+        let w = max(1, width / 8)
+        let h = max(1, height / 4)
         func region(center: Int) -> FrameRegion {
             FrameRegion(x: min(width - w, max(0, center - w / 2)), y: (height - h) / 2, width: w, height: h)
         }
-        return FrameRegions(input: region(center: width / 4), response: region(center: width * 3 / 4))
+        return FrameRegions(input: region(center: width / 4), response: region(center: width * 5 / 8))
     }
 
     private static var deviceModel: String {
@@ -147,16 +148,16 @@ final class LiveSession {
         }
     }
 
-    func refreshFeed() {
+    func refreshFeed(keeping setup: SetupCheck? = nil) {
         guard phase == .framing || phase == .locked else { return }
         monitor?.cancel()
         feed?.finish()
-        preview = LivePreview()
+        preview = LivePreview(setup: setup)
         let next = LiveFeed(regions: regions, needsBackground: settings.flickerCompensation)
         feed = next
         let locked = phase == .locked
         monitor = Task { [weak self, format, settings] in
-            await next.monitor(format: format, settings: settings, locked: locked) { [weak self] value in
+            await next.monitor(format: format, settings: settings, locked: locked, initialSetup: setup) { [weak self] value in
                 guard let self, !Task.isCancelled else { return }
                 if value.count > preview.count, let press = value.last, rhythm, phase == .recording {
                     if case .measurement = press.outcome { tones.play(.success) } else { tones.play(.error) }
@@ -194,63 +195,102 @@ final class LiveSession {
 
     func record(library: RunLibrary) {
         guard phase == .locked, let lock else { return }
-        let url = library.captureDirectory.appending(path: "Camera-\(UUID()).mov")
-        let start = Date()
-        let rotation = rotation
-        recordingStart = .now
-        phase = .recording
         let previous = UIApplication.shared.isIdleTimerDisabled
         UIApplication.shared.isIdleTimerDisabled = true
-        operation = Task {
+        // Enqueue the writer before a Stop or background event can reach the camera queue.
+        operation = Task.immediate {
             defer {
                 endFinalization()
                 UIApplication.shared.isIdleTimerDisabled = previous
                 tones.stop()
             }
             do {
-                var device = Self.deviceModel
-                #if DEBUG
-                    if fixture != nil { device = "Simulator fixture" }
-                #endif
-                var provisional = LiveCapture(
-                    format: format, lock: lock, setup: preview.setup, cameraDrops: 0,
-                    writerStalls: 0, previewDrops: 0, maxCallbackMS: 0)
-                provisional.incomplete = true
                 try FileManager.default.createDirectory(at: library.captureDirectory, withIntermediateDirectories: true)
-                try SavedCapture(
-                    url: url, date: start, device: device, capture: provisional, regions: regions,
-                    settings: settings, details: details).checkpoint()
-                var stalls = 0
-                var previewDrops = 0
-                var callback = 0.0
-                #if DEBUG
-                    if let fixture {
-                        try await fixture.record(to: url) { seconds in self.elapsed = seconds }
+                while !Task.isCancelled {
+                    beginTake()
+                    if let result = try await captureTake(in: library.captureDirectory, lock: lock) {
+                        saved = result
+                        phase = .saved
+                        library.finishLive(result)
+                        return
                     }
-                #endif
-                if fixtureImage == nil {
-                    for try await metrics in camera.record(to: url, rotation: rotation) {
-                        elapsed = metrics.elapsed
-                        drops = metrics.cameraDrops
-                        stalls = metrics.writerStalls
-                        previewDrops = metrics.previewDrops
-                        callback = metrics.maxCallbackMS
-                    }
+                    // The discarded writer is gone. Start a new detector on the same locked session.
+                    try Task.checkCancellation()
+                    guard phase == .resetting else { return }
+                    phase = .locked
+                    refreshFeed(keeping: preview.setup)
                 }
-                phase = .saving
-                await monitor?.value
-                let capture = LiveCapture(
-                    format: format, lock: lock, setup: preview.setup, cameraDrops: drops,
-                    writerStalls: stalls, previewDrops: previewDrops, maxCallbackMS: callback)
-                let result = SavedCapture(
-                    url: url, date: start, device: device, capture: capture,
-                    regions: regions, settings: settings, details: details)
-                try result.checkpoint()
-                saved = result
-                phase = .saved
-                library.finishLive(result)
             } catch { fail(error) }
         }
+    }
+
+    private func beginTake() {
+        elapsed = 0
+        drops = 0
+        beat = 0
+        recordingStart = .now
+        phase = .recording
+    }
+
+    /// A confirmed reset discards the temporary movie and returns no run.
+    private func captureTake(in directory: URL, lock: CameraLock) async throws -> SavedCapture? {
+        let url = directory.appending(path: "Camera-\(UUID()).mov")
+        let start = Date()
+        let rotation = rotation
+        var device = Self.deviceModel
+        #if DEBUG
+            if fixture != nil { device = "Simulator fixture" }
+        #endif
+        var provisional = LiveCapture(
+            format: format, lock: lock, setup: preview.setup, cameraDrops: 0,
+            writerStalls: 0, previewDrops: 0, maxCallbackMS: 0)
+        provisional.incomplete = true
+        let pending = SavedCapture(
+            url: url, date: start, device: device, capture: provisional, regions: regions,
+            settings: settings, details: details)
+        try pending.checkpoint()
+        var stalls = 0
+        var previewDrops = 0
+        var callback = 0.0
+        #if DEBUG
+            if let fixture {
+                try await fixture.record(to: url) { seconds in self.elapsed = seconds }
+            }
+        #endif
+        if fixtureImage == nil {
+            for try await metrics in camera.record(to: url, rotation: rotation) {
+                elapsed = metrics.elapsed
+                drops = metrics.cameraDrops
+                stalls = metrics.writerStalls
+                previewDrops = metrics.previewDrops
+                callback = metrics.maxCallbackMS
+            }
+        }
+        await monitor?.value
+        if phase == .resetting {
+            try pending.removeTemporaryFiles()
+            return nil
+        }
+        try Task.checkCancellation()
+        phase = .saving
+        let capture = LiveCapture(
+            format: format, lock: lock, setup: preview.setup, cameraDrops: drops,
+            writerStalls: stalls, previewDrops: previewDrops, maxCallbackMS: callback)
+        let result = SavedCapture(
+            url: url, date: start, device: device, capture: capture,
+            regions: regions, settings: settings, details: details)
+        try result.checkpoint()
+        return result
+    }
+
+    func resetRecording() {
+        guard phase == .recording else { return }
+        phase = .resetting
+        tones.stop()
+        #if DEBUG
+            fixture?.stop()
+        #endif
+        camera.discardTake()
     }
 
     func stop() {
@@ -272,8 +312,8 @@ final class LiveSession {
 
     func suspend() {
         switch phase {
-        case .framing, .metering, .locked, .starting:
-            if phase == .locked || phase == .metering { restoreLock = true }
+        case .framing, .metering, .locked, .starting, .resetting:
+            if phase == .locked || phase == .metering || phase == .resetting { restoreLock = true }
             stop()
             lock = nil
             preview = LivePreview()

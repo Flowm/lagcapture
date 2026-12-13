@@ -43,7 +43,7 @@ public struct LiveFeed: Sendable {
     public func finish() { sink.finish() }
 
     @concurrent public func monitor(
-        format: CaptureFormat, settings: DetectionSettings, locked: Bool,
+        format: CaptureFormat, settings: DetectionSettings, locked: Bool, initialSetup: SetupCheck? = nil,
         update: @MainActor @Sendable (LivePreview) -> Void
     ) async {
         guard var clock = try? FrameClock(nominalFPS: Double(format.fps)) else { return }
@@ -52,7 +52,7 @@ public struct LiveFeed: Sendable {
         var first: Sample?
         var input = CheckAccumulator()
         var response = CheckAccumulator()
-        var preview = LivePreview()
+        var preview = LivePreview(setup: initialSetup)
         var lastUpdate = -Double.infinity
         #if DEBUG
             // Intentionally slow only the consumer for the on-device throughput check.
@@ -121,7 +121,7 @@ public struct LivePreview: Sendable {
     public fileprivate(set) var setup: SetupCheck?
     public fileprivate(set) var count = 0
     public fileprivate(set) var last: Press?
-    public init() {}
+    public init(setup: SetupCheck? = nil) { self.setup = setup }
 }
 
 struct CheckAccumulator {

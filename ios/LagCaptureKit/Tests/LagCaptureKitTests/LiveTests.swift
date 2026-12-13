@@ -57,6 +57,12 @@ import Testing
     #expect(check.response.noise == 0 && check.response.contrast == 0)
     #expect(check.unstableResponse && check.heightWarning)
     #expect(check.warnings.count == 6)
+    let restart = LiveFeed(regions: regions)
+    restart.send(.init(time: 1, input: [50, 50], response: [60, 60], recording: true))
+    restart.finish()
+    await restart.monitor(format: .diagnostic, settings: .init(), locked: true, initialSetup: check) { result = $0 }
+    #expect(result.setup == check)
+    #expect(result.last == nil && result.input == 0 && result.response == 0)
     #expect(result.count == 0)
     let lock = CameraLock(
         exposureSeconds: 0.001, iso: 320, lensPosition: 0.6,

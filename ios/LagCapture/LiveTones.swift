@@ -1,8 +1,13 @@
 import AVFoundation
 
 /// Separate voices let a Press Outcome sound at the same time as a rhythm cue.
-final class LiveTones {
-    enum Cue { case press, release, success, error }
+/// After initialization the serial queue owns the engine, nodes and session
+/// state. Session activation can block, and Stop must stay ordered with Play.
+nonisolated final class LiveTones: @unchecked Sendable {
+    enum Cue: Sendable { case press, release, success, error }
+    private let queue = DispatchQueue(label: "LagCapture.guide", qos: .userInitiated)
+    private let session = AVAudioSession.sharedInstance()
+    private var active = false
     private let engine = AVAudioEngine()
     private let guide = AVAudioPlayerNode()
     private let feedback = AVAudioPlayerNode()
@@ -16,6 +21,14 @@ final class LiveTones {
     }
 
     func play(_ cue: Cue) {
+        queue.async { self.playNow(cue) }
+    }
+
+    func stop() {
+        queue.async { self.stopNow() }
+    }
+
+    private func playNow(_ cue: Cue) {
         let frequency: Double
         let node: AVAudioPlayerNode
         switch cue {
@@ -44,17 +57,27 @@ final class LiveTones {
         }
         if !engine.isRunning {
             do {
-                try AVAudioSession.sharedInstance().setCategory(.ambient)
+                // Guide cues follow media volume even when the Ring/Silent switch is silent.
+                try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                try session.setActive(true)
+                active = true
                 try engine.start()
-            } catch { return }
+            } catch {
+                stopNow()
+                return
+            }
         }
         node.scheduleBuffer(buffer, at: nil, options: .interrupts)
         if !node.isPlaying { try? node.playAudio() }
     }
 
-    func stop() {
+    private func stopNow() {
         guide.stop()
         feedback.stop()
         engine.stop()
+        if active {
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            active = false
+        }
     }
 }

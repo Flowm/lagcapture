@@ -116,23 +116,32 @@ Fields that do not apply are blank.
    The rear camera uses 1080p where available and 720p otherwise. The last
    run supplies the starting regions, Actuation Point and Sensitivity. Live
    camera time always starts at 1×.
-2. Frame in portrait or landscape. The preview follows the interface and
-   the movie keeps the orientation at the start of recording. Keep the phone
-   steady. Drag and resize the regions, pinch to inspect placement and adjust
-   each Sensitivity. The meters show mean absolute brightness change from
-   the first frame after placement, in 8-bit luma units. **Run details** and
-   **Actuation Point** are together below the preview.
+2. Frame in portrait or landscape. The camera fills the screen. Tap the
+   diagonal arrows beside **Guide** to fit the whole frame between the
+   controls or return to full screen. Pinch to zoom and drag the image to
+   pan. These gestures affect only the preview. The movie keeps the full
+   frame and its starting orientation. Drag and resize the boxes to select
+   the regions for analysis.
+   Use **Settings** beside **Run details** to adjust the Actuation Point,
+   Sensitivity and flicker reduction. The meters show mean absolute brightness
+   change since placement, in 8-bit luma units.
 3. Keep the scene still and tap **Lock**. The app meters the scene, locks
    focus and white balance, and targets an exposure of at most a quarter
    frame when the camera permits it. Exposure cannot exceed one frame.
    The **Setup Check** samples half a second of Rest. Warnings are advisory.
-   Tap **Unlock** to reframe or meter again.
+   Tap **Setup Check** for all readings or **Unlock** to reframe or meter again.
 4. Choose **Start recording**. Rest for a second, press for a second, release
    for a second and repeat. **Guide** switches both visual prompts and
    sound on or off. With the guide on, low and high tones alternate once
    per second and completed Presses get a feedback tone. Results remain
-   visible with the guide off. LagCapture records without microphone audio.
-5. Choose **Stop recording**. The app writes the last frames, runs Replay
+   visible with the guide off. The tones follow media volume, even in Silent
+   mode. They mix with other audio and use the current audio output, including
+   connected headphones. LagCapture records without microphone audio.
+5. To start over, tap **Reset** and confirm **Discard and restart**.
+   This discards the current take and immediately restarts the timer, guide
+   and Press count. Camera lock, regions, settings and run details stay in
+   place. **Cancel** lets the current recording continue.
+6. Choose **Stop recording**. The app writes the last frames, runs Replay
    on the saved HEVC movie and opens **Review** with the final results.
    If analysis fails or you cancel, choose **Retry Analysis**. The original
    movie remains under **On My iPhone › LagCapture** until the run is saved.
