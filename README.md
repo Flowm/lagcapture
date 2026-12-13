@@ -122,10 +122,11 @@ Fields that do not apply are blank.
    If analysis fails or you cancel, choose **Retry Analysis**. The original
    movie remains under **On My iPhone › LagCapture** until the run is saved.
 
-If you switch apps during setup, LagCapture reopens the camera when
-you return. It keeps both boxes and your settings. If the camera was
-locked, it meters and locks again. Switching apps during recording ends
-the recording. Returning does not start another recording.
+Opening **Run details** or switching apps during setup pauses the camera.
+When you return to setup, LagCapture reopens the camera with both boxes
+and your settings intact. If the camera was locked, it meters and locks
+again. Switching apps during recording ends the recording. Returning
+does not start another recording.
 
 ### Reduce lighting flicker
 

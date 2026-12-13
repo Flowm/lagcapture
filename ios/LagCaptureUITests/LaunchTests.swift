@@ -62,6 +62,62 @@ final class LaunchTests: XCTestCase {
         XCTAssertEqual(rhythm.label, "Rhythm guide off")
     }
 
+    func testLiveRunDetailsKeyboard() {
+        let app = launch()
+        app.buttons["New Live Run"].tap()
+        let details = app.buttons["Run details"]
+        XCTAssertTrue(details.waitForExistence(timeout: 8))
+        app.buttons["Key · 50%"].tap()
+        let input = app.descendants(matching: .any)["Move Input"]
+        let center = input.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        center.press(forDuration: 0.15, thenDragTo: center.withOffset(CGVector(dx: 12, dy: 0)))
+        let placement = input.value as? String
+        details.tap()
+        let title = app.textFields["Title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        let space = app.keyboards.keys["space"]
+        XCTAssertTrue(space.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        title.typeText("Monitor")
+        let description = app.textFields["Description"]
+        description.tap()
+        description.typeText("Game mode")
+        let latency = app.textFields["Optional"]
+        app.staticTexts["ms"].tap()
+        XCTAssertTrue(app.keyboards.keys["1"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        latency.typeText("25")
+        title.tap()
+        XCTAssertTrue(space.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        title.typeText(" A")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(details.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Key · 50%"].isSelected)
+        XCTAssertEqual(input.value as? String, placement)
+        app.buttons["Lock"].tap()
+        let start = app.buttons["Start recording"]
+        XCTAssertTrue(start.waitForExistence(timeout: 6))
+        details.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(space.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(title.value as? String, "Monitor A")
+        XCTAssertEqual(description.value as? String, "Game mode")
+        XCTAssertEqual(latency.value as? String, "25")
+        title.typeText(" draft")
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5))
+        app.activate()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.value as? String, "Monitor A draft")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 6))
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'low contrast'")).firstMatch.waitForExistence(
+                timeout: 6))
+        start.tap()
+        app.buttons["Stop recording"].tap()
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.staticTexts["Monitor A"].exists)
+    }
+
     func testLivePreviewResumesAfterBackground() {
         let app = launch()
         app.buttons["New Live Run"].tap()
@@ -98,6 +154,19 @@ final class LaunchTests: XCTestCase {
         app.buttons["Import Video"].tap()
         app.buttons["Calibration fixture"].tap()
         XCTAssertTrue(app.navigationBars["Place regions"].waitForExistence(timeout: 8))
+    }
+
+    func testImportRunDetailsKeyboard() {
+        let app = launch()
+        importMovie(app)
+        app.buttons["Run details"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.textFields["Title"].typeText("\n")
+        let description = app.textFields["Description"]
+        description.typeText("Display test")
+        XCTAssertEqual(description.value as? String, "Display test")
+        app.navigationBars["Run details"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["Analyze"].waitForExistence(timeout: 5))
     }
 
     // The test display has its two targets side by side, unlike the default phone setup.

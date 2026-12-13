@@ -243,7 +243,7 @@ final class LiveSession {
         }
     }
 
-    func background() {
+    func suspend() {
         switch phase {
         case .framing, .metering, .locked, .starting:
             if phase == .locked || phase == .metering { restoreLock = true }

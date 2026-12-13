@@ -183,8 +183,11 @@ struct DetectionControls: View {
 }
 
 struct DetailsSheet: View {
+    private enum Field { case title, description, latency }
+
     @State var details: RunDetails
     let save: (RunDetails) async throws -> Void
+    @FocusState private var focusedField: Field?
     @State private var problem: String?
     @State private var saving = false
     @Environment(\.dismiss) private var dismiss
@@ -192,22 +195,35 @@ struct DetailsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Title", text: $details.title)
-                TextField("Description", text: $details.description, axis: .vertical).lineLimit(3...6)
+                fieldRow(.title) {
+                    TextField("Title", text: $details.title)
+                        .focused($focusedField, equals: .title)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .description }
+                }
+                fieldRow(.description) {
+                    TextField("Description", text: $details.description, axis: .vertical)
+                        .lineLimit(3...6)
+                        .focused($focusedField, equals: .description)
+                        .accessibilityIdentifier("Description")
+                }
                 Section("Expected Latency") {
-                    HStack {
+                    fieldRow(.latency) {
                         TextField(
                             "Optional",
                             value: Binding(
                                 get: { details.expectedLatency.map { $0 * 1000 } },
                                 set: { details.expectedLatency = $0.map { $0 / 1000 } }
                             ), format: .number
-                        ).keyboardType(.decimalPad)
+                        )
+                        .keyboardType(.decimalPad)
+                        .focused($focusedField, equals: .latency)
                         Text("ms").foregroundStyle(.secondary)
                     }
                 }
                 if let problem { Text(problem).foregroundStyle(.red) }
             }
+            .onAppear { focusedField = .title }
             .navigationTitle("Run details").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -225,6 +241,15 @@ struct DetailsSheet: View {
                 }
             }
         }
+    }
+
+    private func fieldRow(_ field: Field, @ViewBuilder content: () -> some View) -> some View {
+        HStack(content: content)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 15)
+            .contentShape(Rectangle())
+            .onTapGesture { focusedField = field }
+            .listRowInsets(EdgeInsets())
     }
 }
 

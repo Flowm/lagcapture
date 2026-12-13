@@ -8,6 +8,7 @@ struct LiveView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var model = LiveSession()
     @State private var showDetails = false
+    @State private var cameraStopped = false
 
     var body: some View {
         Group {
@@ -21,6 +22,8 @@ struct LiveView: View {
                 }
             } else if let problem = model.problem {
                 ContentUnavailableView("Camera unavailable", systemImage: "video.slash", description: Text(problem))
+            } else if showDetails {
+                Color.clear
             } else if model.phase == .starting || model.phase == .suspended {
                 ProgressView("Starting camera…")
             } else {
@@ -33,12 +36,29 @@ struct LiveView: View {
         .task(id: model.phase == .recording && model.rhythm) { await model.guide() }
         .onDisappear { model.stop() }
         .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .background { model.background() }
-            if phase == .active { model.resume(previous: library.entries.first?.run) }
+            if phase == .background { model.suspend() }
+            if phase == .active && !showDetails { model.resume(previous: library.entries.first?.run) }
         }
-        .sheet(isPresented: $showDetails) {
-            DetailsSheet(details: model.details) { model.details = $0 }
+        .sheet(isPresented: $showDetails, onDismiss: {
+            cameraStopped = false
+            if scenePhase == .active { model.resume(previous: library.entries.first?.run) }
+        }) {
+            if cameraStopped {
+                DetailsSheet(details: model.details) { model.details = $0 }
+            } else {
+                // Wait for the capture queue to stop before the form requests keyboard focus.
+                ProgressView().task {
+                    await model.camera.shutdown()
+                    if !Task.isCancelled { cameraStopped = true }
+                }
+            }
         }
+    }
+
+    private func editDetails() {
+        guard model.phase == .framing || model.phase == .locked else { return }
+        model.suspend()
+        showDetails = true
     }
 
     private var live: some View {
@@ -94,12 +114,12 @@ struct LiveView: View {
                                     .font(.subheadline).foregroundStyle(.secondary)
                                 }
                                 if model.phase == .locked {
-                                    Button("Run details", systemImage: "square.and.pencil") { showDetails = true }
+                                    Button("Run details", systemImage: "square.and.pencil", action: editDetails)
                                 }
                             }
                         }
                         if framing {
-                            DetectionControls(settings: $model.settings) { showDetails = true }
+                            DetectionControls(settings: $model.settings, editDetails: editDetails)
                                 .onChange(of: model.settings.flickerCompensation) { _, _ in model.refreshFeed() }
                         }
                     }
