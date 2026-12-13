@@ -237,12 +237,26 @@ final class RunLibrary {
         }
     }
 
-    func delete(_ run: TestRun) {
+    func delete(_ ids: Set<String>) {
+        let targets = entries.filter { ids.contains($0.id) }
+        guard !targets.isEmpty else { return }
         perform(.deleting) { [self] in
-            try await store.delete(run)
-            ReviewMovie.discardCache(for: try await store.movie(for: run))
-            entries.removeAll { $0.id == run.id }
-            path = []
+            var removed = Set<String>()
+            var failures = [String]()
+            for entry in targets {
+                do {
+                    try await store.delete(entry.run)
+                    ReviewMovie.discardCache(for: entry.movie)
+                    removed.insert(entry.id)
+                } catch {
+                    failures.append("\(entry.run.displayTitle) — \(error.localizedDescription)")
+                }
+            }
+            entries.removeAll { removed.contains($0.id) }
+            if !removed.isEmpty { path = [] }
+            if !failures.isEmpty {
+                problem = "Deleted \(removed.count) of \(targets.count) runs.\n" + failures.joined(separator: "\n")
+            }
         }
     }
 }

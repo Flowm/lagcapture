@@ -175,7 +175,7 @@ struct ReviewView: View {
             }
         }
         .confirmationDialog("Delete this run and its Recording?", isPresented: $deleting, titleVisibility: .visible) {
-            Button("Delete Run", role: .destructive) { library.delete(run) }
+            Button("Delete Run", role: .destructive) { library.delete([run.id]) }
         }
     }
 

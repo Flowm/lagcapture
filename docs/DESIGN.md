@@ -83,7 +83,7 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 
 ## Screens
 
-- **Home:** the Runs library, newest first, showing title, date, sample count and median for each run. Actions: New Live Run, Import Video, and selecting several runs to open Compare. Show progress while analyzing and offer a labeled offline demo. The demo uses a bundled synthetic movie with preselected regions and a 50 ms delay. It becomes a saved run only after Analysis. No tabs.
+- **Home:** the Runs library, newest first, showing title, date, sample count and median for each run. Offer New Live Run, Import Video and Select. Use native list selection with a count, Select All, Deselect All and Cancel. The bottom toolbar offers Compare for 2–6 runs and Delete for any nonempty selection. Preserve tap order for Compare. Confirm the number of runs before deleting their saved copies and leave original imports alone. Show progress while analyzing and offer a labeled offline demo. The demo uses a bundled synthetic movie with preselected regions and a 50 ms delay. It becomes a saved run only after Analysis. No tabs.
 - **Live:**
   - Drag and resize the regions on the camera preview, with pinch-to-zoom. Start with the most recent non-demo run's regions and settings.
   - The preview follows the interface orientation. The movie stores its starting orientation as a track transform. Regions remain in unrotated sensor coordinates.

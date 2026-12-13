@@ -28,14 +28,35 @@ struct RunsView: View {
     @State private var filePicker = false
     @State private var photoPicker = false
     @State private var selection: PhotosPickerItem?
-    @State private var choosing = false
+    @State private var editMode = EditMode.inactive
     @State private var chosen: [String] = []
-    @State private var deleting: TestRun?
+    @State private var deleting: Set<String>?
     @State private var discarding: SavedCapture?
+
+    private var choosing: Bool { editMode.isEditing }
+    private var allSelected: Bool { chosen.count == library.entries.count }
+    private var canCompare: Bool { (2...6).contains(chosen.count) }
+
+    // List supplies an unordered set. Preserve tap order for Compare and use
+    // display order for rows added together by a gesture or Select All.
+    private var runSelection: Binding<Set<String>> {
+        Binding(
+            get: { Set(chosen) },
+            set: { ids in
+                let added = ids.subtracting(chosen)
+                chosen.removeAll { !ids.contains($0) }
+                chosen.append(contentsOf: library.entries.lazy.map(\.id).filter { added.contains($0) })
+            })
+    }
+
+    private func endSelection() {
+        editMode = .inactive
+        chosen.removeAll()
+    }
 
     var body: some View {
         NavigationStack(path: $library.path) {
-            List {
+            List(selection: choosing ? runSelection : nil) {
                 if !choosing {
                     actions
                         .listRowBackground(Color.clear)
@@ -61,7 +82,7 @@ struct RunsView: View {
                         }
                     }
                 }
-                if !library.unreadable.isEmpty {
+                if !choosing && !library.unreadable.isEmpty {
                     DisclosureGroup("Unreadable runs (\(library.unreadable.count))") {
                         Text("These folders are still in Files. Check for missing movies or a newer app version.")
                         ForEach(library.unreadable, id: \.self) { Text($0).font(.caption) }
@@ -77,67 +98,34 @@ struct RunsView: View {
                     .padding(.top, 44)
                     .listRowBackground(Color.clear)
                 } else {
-                    Section("Recent runs") {
+                    Section {
                         ForEach(library.entries) { entry in
                             if choosing {
-                                Button {
-                                    if let position = chosen.firstIndex(of: entry.id) {
-                                        chosen.remove(at: position)
-                                    } else if chosen.count < 6 {
-                                        chosen.append(entry.id)
-                                    }
-                                } label: {
-                                    HStack {
-                                        if let position = chosen.firstIndex(of: entry.id) {
-                                            Text("\(position+1)").bold().foregroundStyle(.white)
-                                                .frame(width: 26, height: 26).background(Color.lagoon, in: Circle())
-                                        } else {
-                                            Image(systemName: "circle").font(.title2)
-                                        }
-                                        RunRow(entry: entry)
-                                    }.contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(chosen.count == 6 && !chosen.contains(entry.id))
-                                .accessibilityIdentifier("Select " + entry.run.displayTitle)
+                                RunRow(entry: entry, baseline: canCompare && chosen.first == entry.id)
+                                    .accessibilityIdentifier("Run row " + entry.id)
+                                    .tag(entry.id)
                             } else {
                                 NavigationLink(value: Route.review(entry.id)) {
                                     RunRow(entry: entry)
                                 }
-                                .swipeActions {
-                                    Button("Delete", role: .destructive) { deleting = entry.run }
+                                .swipeActions(allowsFullSwipe: false) {
+                                    Button("Delete", role: .destructive) { deleting = [entry.id] }
                                 }
                             }
                         }
-                    }
-                }
-            }
-            .navigationTitle(choosing ? "Select 2–6 runs" : "Runs")
-            .safeAreaInset(edge: .bottom) {
-                if choosing {
-                    Button("Compare (\(chosen.count))") {
-                        library.path.append(.compare(chosen))
-                        chosen.removeAll()
-                        choosing = false
-                    }.buttonStyle(.borderedProminent).controlSize(.large).disabled(chosen.count < 2)
-                        .padding()
-                }
-            }
-            .toolbar {
-                if library.entries.count >= 2 {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button(choosing ? "Cancel" : "Compare") {
-                            chosen.removeAll()
-                            choosing.toggle()
+                    } header: {
+                        Text("Recent runs")
+                    } footer: {
+                        if choosing && !canCompare {
+                            Text("Select 2–6 runs to compare, or any number to delete.")
                         }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink(value: Route.diagnostics) {
-                        Label("Diagnostics", systemImage: "gauge.with.dots.needle.67percent")
-                    }
-                }
             }
+            .environment(\.editMode, $editMode)
+            .navigationTitle(choosing ? (chosen.isEmpty ? "Select Runs" : "\(chosen.count) Selected") : "Runs")
+            .navigationBarTitleDisplayMode(choosing ? .inline : .large)
+            .toolbar { runToolbar }
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .editor:
@@ -156,13 +144,21 @@ struct RunsView: View {
                 case .live: LiveView(library: library)
                 }
             }
-            .confirmationDialog(
-                "Delete this run and its Recording?",
+            .alert(
+                (deleting?.count ?? 0) == 1
+                    ? "Delete this run and its recording?"
+                    : "Delete \(deleting?.count ?? 0) runs and their recordings?",
                 isPresented: Binding(
                     get: { deleting != nil }, set: { if !$0 { deleting = nil } }
-                ), titleVisibility: .visible, presenting: deleting
-            ) { run in
-                Button("Delete Run", role: .destructive) { library.delete(run) }
+                ), presenting: deleting
+            ) { ids in
+                Button(ids.count == 1 ? "Delete Run" : "Delete \(ids.count) Runs", role: .destructive) {
+                    endSelection()
+                    library.delete(ids)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("This can’t be undone. Original videos imported from Photos or Files are kept.")
             }
             .confirmationDialog("Discard this unfinished recording?", isPresented: Binding(
                 get: { discarding != nil }, set: { if !$0 { discarding = nil } }
@@ -214,7 +210,7 @@ struct RunsView: View {
             }
         }
         .alert(
-            "Couldn’t complete the run",
+            "Couldn’t complete the action",
             isPresented: Binding(
                 get: { library.problem != nil }, set: { if !$0 { library.problem = nil } }
             )
@@ -222,6 +218,44 @@ struct RunsView: View {
             Button("OK") {}
         } message: {
             Text(library.problem ?? "")
+        }
+    }
+
+    @ToolbarContentBuilder private var runToolbar: some ToolbarContent {
+        if choosing {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(allSelected ? "Deselect All" : "Select All") {
+                    runSelection.wrappedValue = allSelected ? [] : Set(library.entries.map(\.id))
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Cancel", role: .cancel) { withAnimation { endSelection() } }
+            }
+            ToolbarItem(placement: .bottomBar) {
+                Button("Compare") {
+                    library.path.append(.compare(chosen))
+                    endSelection()
+                }
+                .disabled(!canCompare)
+            }
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+            ToolbarItem(placement: .bottomBar) {
+                Button("Delete", systemImage: "trash", role: .destructive) {
+                    deleting = Set(chosen)
+                }
+                .disabled(chosen.isEmpty)
+            }
+        } else {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink(value: Route.diagnostics) {
+                    Label("Diagnostics", systemImage: "gauge.with.dots.needle.67percent")
+                }
+            }
+            if !library.entries.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Select") { withAnimation { editMode = .active } }
+                }
+            }
         }
     }
 
@@ -260,6 +294,7 @@ struct RunsView: View {
 
 private struct RunRow: View {
     let entry: LibraryEntry
+    var baseline = false
 
     var body: some View {
         let run = entry.run
@@ -271,6 +306,7 @@ private struct RunRow: View {
                 Text(stats.map { milliseconds($0.median) } ?? "—")
                     .font(.headline.monospacedDigit()).foregroundStyle(Color.lagoon)
             }
+            if baseline { Text("Comparison baseline").font(.caption.weight(.medium)).foregroundStyle(Color.lagoon) }
             if run.details.isDemo == true { Text("Synthetic calibration").foregroundStyle(.secondary) }
             Text(run.createdAt.formatted(date: .abbreviated, time: .shortened))
             HStack {

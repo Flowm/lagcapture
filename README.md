@@ -55,7 +55,11 @@ skips demos when restoring previous settings.
 Runs are stored under **On My iPhone › LagCapture › Runs**. Each
 `<id>.lagrun` contains a copy of the video and a versioned `run.json`.
 A run appears after Analysis finishes. Cancelling an import leaves the
-original untouched. Swipe a run to delete its whole folder.
+original untouched. Swipe left on a run to delete it. To remove several,
+tap **Select**, choose the runs or tap **Select All**, then tap the trash
+button and confirm the count. Deleting a run permanently removes its
+recording, results and corrections from LagCapture. The original import
+in Photos or Files stays in place.
 
 ## Review and correct a run
 
@@ -92,8 +96,9 @@ use only included Measurements.
 
 ## Compare and share
 
-In **Runs**, tap **Compare** and select two to six runs in order. The first
-is the baseline for median differences. The cumulative chart shows the share
+In **Runs**, tap **Select**, choose two to six runs, then tap **Compare**.
+The first selected run is the baseline for median differences. **Select All**
+adds remaining runs in the order shown. The cumulative chart shows the share
 of Measurements at or below each latency. Scroll the statistics sideways to
 see all runs.
 
