@@ -5,4 +5,5 @@ In Live Mode, the live analyzer can miss frames that still reach the Recording (
 ## Consequences
 
 - Ending a live run includes a short analysis pass before the final numbers appear.
-- Live and replay results for the same Recording are identical by construction, which the test suite relies on.
+- The Live Preview can differ slightly from the final result, because it analyzes raw camera frames while the Analysis reads HEVC-decoded frames from the Recording. The guarantee is narrower: the same Recording, Detection Settings and algorithm version always produce the same result. `run.json` stores the algorithm version for this reason.
+- The live analyzer reduces each frame to its region signals inside the capture callback and does not keep camera buffers, so a slow analysis cannot starve the recording.

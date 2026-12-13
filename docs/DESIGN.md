@@ -6,31 +6,68 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 
 ## How a measurement works
 
-- **Regions:** each run has one **Input Region** over the button and one **Response Region** on the screen, placed by hand. Regions are stored as a list that records how each was placed, so automatic detection and tracking can be added later.
+### Regions and settings
+- Each run has one **Input Region** over the button and one **Response Region** on the screen, placed by hand. Regions are stored as a list that records how each was placed, so automatic detection and tracking can be added later.
+- Each region has its own **Sensitivity**, because a moving key and a changing screen look very different.
+
+### Presses and Input Events
 - **Press Protocol:** the user holds the button about 1 s, then pauses about 1 s. A **Press** is accepted with a **Hold** of 100 ms–2 s and a **Rest** of at least 400 ms. That gives about 30 Measurements per minute.
-- **Input Event:** the moment the Press reaches its **Actuation Point**, a fraction of the change from the Rest appearance to the Hold appearance, interpolated between frames. Presets: mouse and gamepad buttons 100%, mechanical keys 50%, or a custom value. Presses that do not fit the protocol become **Rejected Presses**, stored with the reason; a different method is never used for them ([ADR 0003](adr/0003-input-event-at-actuation-point-via-press-protocol.md)).
-- **Response Event:** the first change from rest in the Response Region. The search starts at the beginning of **Travel** and ends after 500 ms or at the next Press, whichever comes first. A change before the Input Event is an **Early Response** and is left out of the statistics. v1 assumes the Response Region is still before it reacts, and warns when it is not.
-- **Releases are ignored.** Only presses produce events.
-- **Uncertainty:** each **Measurement** has a central value and an **Uncertainty Interval** of at least ±1 frame. A **Dropped Frame** next to either event makes it a **Flagged Measurement**. Flagged Measurements are included in the statistics, and their count is shown.
-- **Rolling shutter** (the camera reads sensor rows top to bottom over a few ms) is not corrected in v1. Region positions are stored so a correction can be applied later, and the app warns when the two regions sit at very different heights in the frame.
-- **Statistics:** min, max, mean, median, P95 (linear interpolation, "type 7"), and **Jitter**, which is the standard deviation.
-- **Input Kind:** part of the run format, but only `button` is implemented. A joystick can reuse the button detector with the deadzone as its Actuation Point. Mouse movement needs a new detector that finds the first frame of movement.
+- **Progress:** for each frame, the Input Region is compared pixel by pixel with a Rest reference image and a Hold reference image, giving a value from 0 (Rest) to 1 (Hold). Comparing whole images, not average brightness, still detects a key that moves without changing the region's average brightness.
+- **Input Event:** the moment Progress crosses the **Actuation Point**, interpolated between frames. Presets: mouse and gamepad buttons 90% (noise means 100% is never reliably reached), mechanical keys 50%, or a custom value ([ADR 0003](adr/0003-input-event-at-actuation-point-via-press-protocol.md)).
+- The Actuation Point is an assumption about the device. Results are described as *estimated from actuation*, and each Measurement also stores its **Travel Range**: the Latency if the button registered at the very start or the very end of Travel.
+
+### Response Events and outcomes
+- **Response Event:** the first change from rest in the Response Region after the start of Travel. The search window ends 500 ms after the Input Event, or at the start of the next Press if that comes first.
+- Every Press has exactly one **Press Outcome**:
+  - **Measurement:** the Response Event follows the Input Event within the window.
+  - **Rejected Press:** the Press doesn't fit the protocol, or its Rest and Hold images differ too little to measure ("too little contrast"). Stored with the reason. No other method is tried.
+  - **Early Response:** the Response Event comes during Travel but before the Input Event. This usually means the Actuation Point is set too late.
+  - **Missed Response:** no Response Event within the window.
+- The count of each outcome is shown. A warning appears when Early and Missed Responses together exceed 5% of all Presses, because leaving them out skews the results (with a late Actuation Point, the excluded Early Responses are mostly the fast ones).
+- v1 assumes the Response Region is still before it reacts, and warns when it isn't.
+- Releases are ignored.
+
+### Uncertainty and dropped frames
+- **Uncertainty Interval:** if the Input Event lies within [I₀, I₁] and the Response Event within [R₀, R₁], Latency lies within [R₀ − I₁, R₁ − I₀]. Each bracket is at least the frame interval around the crossing, widened by any Dropped Frame. The interval covers frame sampling only. Systematic errors, such as a wrong Actuation Point or rolling shutter, are reported separately (Travel Range, region height warning).
+- **Dropped Frame:** a gap between two consecutive frames longer than 1.5× the nominal frame period. Drops reported by the camera are stored separately from gaps found in the Recording.
+- **Flagged Measurement:** a Measurement with a Dropped Frame anywhere between the start of Travel and its Response Event.
+- **Rolling shutter** (the camera reads sensor rows top to bottom over a few ms) isn't corrected in v1. Region positions are stored so a correction can be applied later, and the app warns when the two regions sit at very different heights in the frame.
+
+### Statistics
+- Min, max, mean, median, P95 (linear interpolation, "type 7") and **Jitter** (sample standard deviation, n − 1), computed from Measurements that aren't excluded.
+- Flagged Measurements are included. A second line shows median and P95 without them.
+- With 0 Measurements, no statistics are shown. With 1, Jitter is not shown.
+
+### Input Kind
+- **Input Kind** is part of the run format, but only `button` is implemented. A joystick can reuse the button detector, with the deadzone as its Actuation Point. Mouse movement needs a new detector that finds the first frame of movement.
 
 ## Modes and data
 
-- **Live Mode:**
-  - Choose 240, 120 or 60 fps at 1080p (720p where that is the only format at that rate).
-  - An explicit Lock step meters the scene, then keeps exposure, focus and white balance fixed for the whole run. Exposure time is at most one frame period.
-  - The same camera frames go to the live analyzer and to the recording writer.
-  - Live numbers are a **Live Preview**. When recording stops, the app analyzes the **Recording** again to produce the final numbers ([ADR 0001](adr/0001-recording-is-the-source-of-truth.md)).
-- **Replay Mode:** import a video from Files or Photos. Camera app slow-motion clips use their original 240 fps track with the real capture times. The video is copied into the run. Clips below 60 fps get a warning.
-- **Storage** ([ADR 0002](adr/0002-test-runs-are-folder-packages.md)):
-  - Each **Test Run** is a folder named like `20261213T143052Z-7f3a.lagrun/`, containing `recording.mov` and a versioned `run.json`.
-  - The folder name is an ISO 8601 UTC timestamp (it sorts correctly as text) plus a random suffix, and it never changes.
-  - Imported runs are named by import time. The video's original recording date is stored in a separate field.
-  - The Recording is always kept, and the library shows each run's size. Deleting a run deletes its whole folder.
-- **Run information:** title and description, plus details recorded automatically: date, device, capture format, fps, locked camera values and app version.
-- **Reprocessing:** a new **Analysis** with changed **Detection Settings**. It asks for confirmation, then discards all **Corrections**.
+### Live Mode
+- Choose 240, 120 or 60 fps at 1080p (720p where that is the only format at that rate). The frame duration is fixed. Video stabilization is off, because it warps and crops the image and moves the regions.
+- An explicit Lock step meters the scene, then keeps exposure, focus and white balance fixed for the whole run. The exposure time aims well below one frame period, to reduce motion blur, and never exceeds it.
+- A **Setup Check** runs right after Lock. It measures each region's resting noise, flicker (for example PWM backlight dimming), contrast and clipped highlights, and warns about problems. It doesn't block recording, and its results are saved in the run.
+- The same camera frames go to the live analyzer and to the recording writer. The analyzer reduces each frame to its region signals inside the capture callback and keeps no camera buffers, so analysis can never hold up the recording.
+- Live numbers are a **Live Preview**. When recording stops, the app analyzes the **Recording** again to produce the final numbers. The preview can differ slightly from the final result, because the final analysis reads compressed frames ([ADR 0001](adr/0001-recording-is-the-source-of-truth.md)).
+
+### Replay Mode
+- Import a video from Files or Photos. The video is copied into the run. Clips below 60 fps get a warning.
+- Frame timestamps are read from the file and used as they are. Each run stores its **Timing Source**: live camera, Photos original (Camera app slow-motion clips use their original 240 fps track with the real capture times), or file.
+- A slow-motion clip exported as an ordinary video looks like a normal 30 fps file, and nothing in the file says it was slowed down. When most Presses are rejected as "held too long" and their Holds cluster at a whole multiple of the expected length (about 4× or 8×), the app suggests that the video was slowed down and offers a **Time Scale** correction. The Time Scale is stored in the Detection Settings and shown on the run.
+
+### Storage ([ADR 0002](adr/0002-test-runs-are-folder-packages.md))
+- Each **Test Run** is a folder named like `20261213T143052Z-7f3a.lagrun/`, containing `recording.mov` and a versioned `run.json`.
+- The folder name is an ISO 8601 UTC timestamp (it sorts correctly as text) plus a random suffix, and it never changes.
+- Imported runs are named by import time. The video's original recording date is stored in a separate field.
+- `run.json` stores the format version and the analysis algorithm version. It is written to a temporary file and then moved into place, so an interrupted save never leaves a half-written file.
+- The Recording is always kept, and the library shows each run's size. Deleting a run deletes its whole folder.
+
+### Run information
+- Title, description and an optional **Expected Latency**.
+- Details recorded automatically: date, device, capture format, fps, locked camera values, orientation, stabilization state, Setup Check results, Timing Source and app version.
+
+### Reprocessing
+- A new **Analysis** with changed **Detection Settings**. It asks for confirmation, then discards all **Corrections**.
 
 ## Screens
 
@@ -38,50 +75,73 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 - **Live:**
   - Drag and resize the regions on the camera preview, with pinch-to-zoom. The previous run's regions and settings are the starting point.
   - A live signal meter for each region.
+  - Setup Check warnings after Lock.
   - ✓ or ✗ (with the reason) for each Press, on screen and as a sound. The sound can be muted.
-  - An optional rhythm guide, off by default: an on-screen cue plus a metronome that alternates a 1 s press and a 1 s release.
+  - An optional rhythm guide, off by default: an on-screen cue plus a metronome alternating a 1 s press and a 1 s release.
 - **Region editor for imported videos:** the same editor, shown on a paused frame you can scrub to.
 - **Review:**
-  - Stats header: median, P95, min, max, mean, Jitter (σ), count, number of Flagged Measurements, number of Rejected Presses, typical Uncertainty Interval.
-  - Latency over time with uncertainty bars, with flagged and excluded Measurements marked, plus a histogram.
-  - A frame-by-frame player: region outlines, event markers, and both region signals plotted below the video with the threshold and Actuation Point lines. Step one frame at a time or jump to the next event.
-  - Corrections in the player: move, delete or add an event, accept a Rejected Press, exclude a Measurement.
+  - Stats header: median, P95, min, max, mean, Jitter (σ), the unflagged median and P95, the count of each Press Outcome, the number of Flagged Measurements, and the typical Uncertainty Interval.
+  - When Expected Latency is set: bias (mean error), the share of Uncertainty Intervals that contain the expected value, and the worst error.
+  - Latency over time with uncertainty bars and Travel Range, with flagged and excluded Measurements marked, plus a histogram.
+  - A frame-by-frame player: region outlines, event markers, and both region signals plotted below the video with the Sensitivity and Actuation Point lines. Step one frame at a time or jump to the next event.
+  - Corrections in the player: move, delete or add an event, change a pairing, accept a Rejected Press, exclude a Measurement. Accepting a Rejected Press that has no usable Hold requires choosing the Input Event frame by hand.
   - A Detection Settings editor with Reprocess.
 - **Compare:** 2–6 runs, with an overlaid cumulative distribution (CDF) chart, a box plot per run, and a side-by-side stats table showing each run's median difference from the first selected run.
 - **CSV export:**
-  - One row per Press, including Rejected Presses and Early Responses.
-  - Columns: `run_id, run_title, press_index, input_kind, status, reason, input_event_s, response_event_s, latency_ms, lower_ms, upper_ms, flagged, excluded, travel_ms, hold_ms`.
-  - Times are in seconds from the start of the Recording.
+  - One row per Press, with every Press Outcome included.
+  - Columns: `run_id, run_title, expected_latency_ms, press_index, input_kind, outcome, reason, input_event_s, response_event_s, latency_ms, lower_ms, upper_ms, travel_range_lower_ms, travel_range_upper_ms, flagged, excluded, travel_ms, hold_ms`. Empty cells where a value doesn't apply.
+  - Times are in seconds from the start of the Recording, after the Time Scale is applied.
   - Exporting from Compare writes all selected runs into one file.
   - Shared through the system share sheet. Nothing is sent anywhere automatically.
 
 ## Stimulus Page
 
-`stimulus/index.html` is a single offline file with no dependencies, opened on the machine under test.
+`stimulus/index.html` is a single offline file with no dependencies, opened on the machine under test. It has two modes.
 
+### Input mode
 - The screen is black and turns white the moment any key, mouse button or gamepad button is pressed. It turns black again when all inputs are released.
-- Default browser actions (scrolling, the context menu, find) are blocked.
+- Default browser actions (scrolling, the context menu, find) are blocked where the browser allows it. Some reserved system shortcuts can't be blocked.
 - A band mode limits the white area to a horizontal stripe at the top, middle or bottom of the screen.
-- On first click the page offers fullscreen and pointer lock.
-- Browsers only report gamepad input when the page polls for it once per display refresh, so gamepad latency on this page includes up to one extra refresh interval. The page says so.
+- On first click the page offers fullscreen and pointer lock. It shows when it loses focus or a gamepad disconnects.
+- Browsers only report gamepad input when the page polls for it, once per display refresh. Gamepad latency on this page therefore includes at least one extra refresh interval, with no guaranteed upper limit. The page says so.
+
+### Calibration Pattern
+- A self-running pattern that follows the Press Protocol (1 s press, 1 s pause) with no input needed.
+- A **fake button rectangle** animates a Travel: a bar fills over a set number of refresh frames, then stays full for the Hold.
+- A **response rectangle** turns white a set number of refresh frames after the bar crosses a chosen fraction.
+- **Adjustable settings:** delay (in refresh frames, also shown in ms), Travel duration, the crossing fraction (matching the app's Actuation Point), and the response rectangle's position (beside the bar by default, or higher or lower on the screen to measure rolling-shutter and scanout effects).
+- **Why the result is exact:** both rectangles use the same transition on the same screen, so screen pixel response time and panel delay cancel out. Side by side at the same height, display scanout and camera rolling shutter cancel out too. The true Latency is a whole number of refresh intervals.
+- The page measures the display's refresh rate and shows the resulting true Latency, to enter as the run's Expected Latency. It counts missed browser frames, and marks or pauses any cycle where one happened.
+- What it can't check: whether the Actuation Point matches a real button.
 
 ## Build and test
 
-- **Stack:** iPhone only, iOS 27+, English only. Swift 6 with strict concurrency, SwiftUI with `@Observable`, Swift Charts, Accelerate/vImage (brightness channel only), AVFoundation and PhotoKit. No third-party runtime dependencies.
+### Stack and code layout
+- iPhone only, iOS 27+, English only. Swift 6 with strict concurrency, SwiftUI with `@Observable`, Swift Charts, Accelerate/vImage (brightness channel only), AVFoundation and PhotoKit. No third-party runtime dependencies.
 - **Capture:** `AVCaptureVideoDataOutput` in 420 YUV feeds both the analyzer and an `AVAssetWriter` (HEVC). Frame times come from each sample buffer's presentation timestamp.
 - **Frame sources:** the camera, `AVAssetReader` for files, and a synthetic generator for tests. Each delivers frames as an `AsyncSequence` with timestamps and frame numbers, so results never depend on playback or processing speed.
 - **Frame-accurate player:** `AVPlayer` for normal playback, and frames decoded with `AVAssetReader` for single-frame steps.
-- **Code layout:** `LagCaptureKit` is a Swift package that builds for both iOS and macOS. It contains the frame sources, detection, pairing, statistics, run format, CSV export, the synthetic video generator and the `lagcapture` CLI (`lagcapture analyze <video> --regions …`). The iOS app is a thin layer on top and is tested on the simulator with recordings injected in place of the camera.
-- **Tests:**
-  - Swift Testing.
-  - Synthetic `.mov` files with known latencies at 60, 120 and 240 fps cover noise, slow brightness ramps, PWM flicker, dropped frames and uneven frame timing.
-  - Once the core works, about 5 real slow-motion clips (mouse, keyboard and gamepad against the Stimulus Page) go into `Fixtures/real/`. They are labeled by hand frame by frame and become regression tests, with a tolerance of ±1 frame.
-  - `make test` runs the core tests on the Mac, `make test-ios` runs the simulator tests, and `make fixtures` regenerates the synthetic videos.
-- **Build and signing:**
-  - XcodeGen builds the Xcode project from `project.yml`. The generated project is not committed.
-  - Xcode Cloud runs `ci_scripts/ci_post_clone.sh`, which installs XcodeGen with Homebrew and generates the project.
-  - Pull requests get a build plus simulator tests. Pushes to `main` are archived with cloud-managed signing and uploaded to TestFlight internal testing.
-  - Linking the repository and creating the workflows in App Store Connect is a manual step for the account owner.
+- **Code layout:** `LagCaptureKit` is a Swift package that builds for both iOS and macOS. It has a platform-neutral core (frame-source protocol, detection, pairing, statistics, run format, CSV), platform adapters (camera, Photos), the synthetic video generator, and the `lagcapture` CLI (`lagcapture analyze <video> --regions …`). The iOS app is a thin layer on top and is tested on the simulator with recordings injected in place of the camera.
+
+### Tests
+- Swift Testing.
+- **Synthetic videos:** the generator first simulates each Press over continuous time (button travel, actuation, display response), then renders frames from it. It covers uneven travel, the finger covering the key, exposure blur, rolling shutter, compression, PWM flicker, missing responses, dropped frames, uneven frame timing, slowed-down exports, and different frame phases relative to events. This keeps it from simply reproducing what the detector assumes. Fixtures exist at 60, 120 and 240 fps.
+- Tests check bias, false detections, rejection rates, and whether Uncertainty Intervals contain the true Latency as often as they should.
+- The generator also renders the Calibration Pattern, so a synthetic and a real fixture of the same pattern can be compared directly.
+- **Real fixtures:** once the core works, a few iPhone recordings of the Calibration Pattern at several delays and refresh rates go into `Fixtures/real/`. Their Expected Latency is exact, so the regression tests check accuracy, not just consistency.
+- `make test` runs the core tests on the Mac, `make test-ios` runs the simulator tests, and `make fixtures` regenerates the synthetic videos.
+
+### Build and signing
+- XcodeGen builds the Xcode project from `project.yml`. The generated project is not committed, and the XcodeGen version is pinned.
+- Xcode Cloud runs `ci_scripts/ci_post_clone.sh`, which installs XcodeGen with Homebrew and generates the project.
+- Pull requests get a build plus simulator tests. Pushes to `main` are archived with cloud-managed signing and uploaded to TestFlight internal testing.
+- Linking the repository and creating the workflows in App Store Connect is a manual step for the account owner.
+
+### First milestone checks
+These assumptions need a real device or a real CI run, and are checked first:
+- A clean-clone Xcode Cloud build and archive works with the generated project.
+- 1080p at 240 fps sustains recording to HEVC with live analysis on the target iPhone, without frame drops or thermal throttling over several minutes.
+- PhotoKit returns the original 240 fps track, with real capture timestamps, for Camera app slow-motion clips, including edited and iCloud-only ones.
 
 ## Later phases
 
@@ -90,3 +150,4 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 - Several region pairs per run.
 - Correcting for rolling shutter, using the stored region positions.
 - Sub-frame interpolation of the Response Event from the brightness ramp.
+- Hardware ground truth for the Actuation Point: an LED on the switch contacts, or a microcontroller that sends a key press and lights an LED at the same moment.
