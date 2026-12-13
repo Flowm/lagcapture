@@ -113,24 +113,24 @@ while device and account access are pending.
 
 ## 3. Measure a Recording from the CLI
 
-- [ ] Feed synthetic frames and `AVAssetReader` output through the same
+- [x] Feed synthetic frames and `AVAssetReader` output through the same
   Analysis. Use Accelerate/vImage on the brightness channel. Copy the Input
   Region during Travel so that once the Hold reference exists, Progress can
   be computed pixel by pixel against both Rest and Hold. Test a moving key
   with unchanged mean brightness.
-- [ ] Recognize Rest, Travel, Hold and Release. Require Rest ≥400 ms and
+- [x] Recognize Rest, Travel, Hold and Release. Require Rest ≥400 ms and
   Hold 100 ms–2 s. Reject invalid or low-contrast Presses with a reason.
   Interpolate the Progress crossing at 90%, 50% or a custom Actuation Point.
   Store Travel Range and ignore releases as inputs.
-- [ ] Search for the first Response Region change from Travel start until
+- [x] Search for the first Response Region change from Travel start until
   the earlier of the next Press or 500 ms after the Input Event. Assign
   exactly one Press Outcome. Test early, missed, rejected and measured
   cases, including adjacent Presses and end of file.
-- [ ] Compute the Uncertainty Interval as `[R₀ − I₁, R₁ − I₀]` from the
+- [x] Compute the Uncertainty Interval as `[R₀ − I₁, R₁ − I₀]` from the
   actual bracketing timestamps. Detect gaps over 1.5 nominal periods, widen
   affected brackets and flag Measurements with any gap from Travel start
   through response. Keep camera drop reports separate.
-- [ ] Implement `lagcapture analyze <video> --regions …`. Report Presses,
+- [x] Implement `lagcapture analyze <video> --regions …`. Report Presses,
   outcomes and the [specified statistics](DESIGN.md#statistics). Test exclusions,
   summaries with and without flagged Measurements, type 7 P95, sample Jitter, empty and
   single-Measurement runs, and the warning when Early plus Missed Responses
@@ -140,13 +140,15 @@ while device and account access are pending.
   refresh rates. Compare against the corresponding synthetic scenarios and
   include both in `make test`.
 
-**Exit check.** Run each fixture at different processing speeds. The same
-Recording, Detection Settings and algorithm version must give identical
-events and statistics. Sweep frame phase, uneven Travel, finger occlusion,
-blur, rolling shutter, compression, PWM, missing responses, gaps, irregular
-timing and slowed exports. Track bias, false detections, rejection rate and
-interval coverage by scenario. Set regression limits from the known timings
-and document them before tuning on real Recordings.
+**Exit checks**
+
+- [x] Verify identical events and statistics at two processing speeds. Cover
+  uneven Travel at different frame phases, finger occlusion, exposure blur,
+  rolling shutter, HEVC compression, PWM, missing responses, gaps, irregular
+  timing and slowed exports. Track bias, false detections, rejection rate and
+  interval coverage against the [regression limits](../README.md#accuracy-checks).
+- [ ] Apply those limits to [real recordings](../Fixtures/real/README.md)
+  before tuning the detector on iPhone data.
 
 ## 4. Analyze an imported Recording on iPhone
 

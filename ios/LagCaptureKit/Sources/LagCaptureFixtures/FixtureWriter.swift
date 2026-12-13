@@ -5,7 +5,7 @@ public enum FixtureWriter {
     enum Failure: Error { case encodingFailed }
 
     /// Stage the movie beside the destination so a failed encode keeps the previous fixture intact.
-    public static func write(_ scenario: Scenario, to url: URL) async throws {
+    public static func write(_ scenario: Scenario, to url: URL, effect: CaptureEffect = .clean) async throws {
         let temporary = url.deletingLastPathComponent().appending(path: "\(UUID()).mov")
         defer { try? FileManager.default.removeItem(at: temporary) }
         let writer = try AVAssetWriter(outputURL: temporary, fileType: .mov)
@@ -15,7 +15,9 @@ public enum FixtureWriter {
                 AVVideoCodecKey: AVVideoCodecType.hevc,
                 AVVideoWidthKey: scenario.width,
                 AVVideoHeightKey: scenario.height,
-                AVVideoCompressionPropertiesKey: [AVVideoExpectedSourceFrameRateKey: scenario.fps],
+                AVVideoCompressionPropertiesKey: [
+                    AVVideoExpectedSourceFrameRateKey: Double(scenario.fps) / (effect == .slowedExport ? 8 : 1)
+                ],
             ])
         input.mediaTimeScale = 60_000
         let attributes = CVPixelBufferCreationAttributes(
@@ -24,7 +26,7 @@ public enum FixtureWriter {
         let receiver = writer.inputPixelBufferReceiver(for: input, pixelBufferAttributes: attributes)
         try writer.start()
         writer.startSession(atSourceTime: .zero)
-        for try await frame in try SyntheticFrames(scenario) {
+        for try await frame in try SyntheticFrames(scenario, effect: effect) {
             var image = try CVMutablePixelBuffer(attributes)
             image.accessUnsafeMutableRawPlaneBytes { planes in
                 let luma = planes[0].bytes
@@ -41,7 +43,7 @@ public enum FixtureWriter {
                 draw(frame.input, in: scenario.regions.input)
                 draw(frame.response, in: scenario.regions.response)
             }
-            let pts = CMTime(value: Int64(frame.stamp.number), timescale: Int32(scenario.fps))
+            let pts = CMTime(value: Int64((frame.stamp.presentationTime * 60_000).rounded()), timescale: 60_000)
             try await receiver.append(CVReadOnlyPixelBuffer(image), with: pts)
         }
         receiver.finish()

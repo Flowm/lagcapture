@@ -91,73 +91,127 @@ public struct Scenario: Encodable, Sendable {
     }
 }
 
+/// Perturb capture independently of the continuous motion and the expected event times.
+public enum CaptureEffect: String, CaseIterable, Sendable {
+    case clean, occlusion, exposureBlur, rollingShutter, pwm, missingResponse, droppedFrame, unevenTiming, slowedExport
+}
+
 public struct SyntheticFrames: FrameSource {
     public let scenario: Scenario
+    public let effect: CaptureEffect
     public var regions: FrameRegions { scenario.regions }
-    public var framePeriod: Double { 1 / Double(scenario.fps) }
+    public var framePeriod: Double { clock.framePeriod }
     private let clock: FrameClock
 
-    public init(_ scenario: Scenario) throws {
+    public init(_ scenario: Scenario, effect: CaptureEffect = .clean) throws {
         self.scenario = scenario
-        clock = try FrameClock(nominalFPS: Double(scenario.fps))
+        self.effect = effect
+        let scale = effect == .slowedExport ? 0.125 : 1
+        clock = try FrameClock(nominalFPS: Double(scenario.fps) * scale, timeScale: scale)
     }
 
     public func makeAsyncIterator() -> Iterator {
-        Iterator(scenario: scenario, clock: clock)
+        Iterator(scenario: scenario, effect: effect, clock: clock)
     }
 
     public struct Iterator: AsyncIteratorProtocol {
         fileprivate let scenario: Scenario
+        fileprivate let effect: CaptureEffect
         fileprivate var clock: FrameClock
         fileprivate var index = 0
 
         public mutating func next() async throws -> RegionFrame? {
-            guard index < scenario.frameCount else { return nil }
             try Task.checkCancellation()
-            let stamp = try clock.next(presentationTime: Double(index) / Double(scenario.fps))
+            let rate = Double(scenario.fps)
+            if effect == .droppedFrame && index == Int((scenario.presses[0].responseEvent * rate).rounded(.up)) {
+                index += 1
+            }
+            guard index < scenario.frameCount else { return nil }
+            let jitter = effect == .unevenTiming && index > 0 ? (index.isMultiple(of: 2) ? 0.2 : -0.2) : 0
+            let time = (Double(index) + jitter) / rate
+            let stamp = try clock.next(presentationTime: effect == .slowedExport ? time * 8 : time)
             index += 1
-            return scenario.render(stamp)
+            return scenario.render(stamp, effect: effect)
         }
     }
 }
 
 extension Scenario {
-    fileprivate func render(_ stamp: FrameStamp) -> RegionFrame {
+    fileprivate func render(_ stamp: FrameStamp, effect: CaptureEffect) -> RegionFrame {
         let input = regions.input
         let response = regions.response
+        let t = stamp.measurementTime
+        let rate = Double(fps)
         var pixels = [UInt8](repeating: 16, count: input.width * input.height)
-        let lit: Bool
+        var screen = [UInt8](repeating: 16, count: response.width * response.height)
         if let pattern {
-            // Match the page's one second of Rest followed by one second of pressing.
-            let tick = stamp.number * pattern.refreshHz / fps
+            let tick = Int((t * Double(pattern.refreshHz) + 1e-10).rounded(.down))
             let step = tick % (2 * pattern.refreshHz) - pattern.refreshHz + 1
             let columns = input.width * min(pattern.travelFrames, max(0, step)) / pattern.travelFrames
             if columns > 0 {
                 for y in 0..<input.height {
                     let start = y * input.width
-                    pixels.replaceSubrange(start..<(start + columns), with: repeatElement(235, count: columns))
+                    pixels.fill(235, at: start, count: columns)
                 }
             }
-            lit = step >= pattern.crossingStep + pattern.delayFrames
-        } else {
-            // A bright key moves down without changing the mean brightness of its region.
-            let t = stamp.measurementTime
-            var progress = 0.0
-            if let press = presses.last(where: { $0.travelStart <= t }) {
-                let fraction =
-                    t < press.release
-                    ? min(1, (t - press.travelStart) / (press.holdStart - press.travelStart))
-                    : max(0, 1 - (t - press.release) / 0.04)
-                progress = fraction * fraction * (3 - 2 * fraction)
+            if step >= pattern.crossingStep + pattern.delayFrames {
+                screen = [UInt8](repeating: 235, count: response.width * response.height)
             }
-            let rows = input.height / 2
-            let start = Int((progress * Double(rows)).rounded()) * input.width
-            let count = rows * input.width
-            pixels.replaceSubrange(start..<(start + count), with: repeatElement(235, count: count))
-            lit = presses.contains { t >= $0.responseEvent && t < $0.release }
+        } else if effect == .exposureBlur || effect == .rollingShutter {
+            // Integrate five samples over half a frame for blur. For rolling shutter
+            // shift the sampling time of each sensor row over a 4 ms readout.
+            let samples = effect == .exposureBlur ? 5 : 1
+            for y in 0..<input.height {
+                let rowOffset = effect == .rollingShutter ? 0.004 * Double(input.y + y) / Double(height) : 0
+                var key = 0
+                var display = 0
+                for sample in 0..<samples {
+                    let time = t + rowOffset + Double(sample - samples / 2) / (8 * rate)
+                    let top = keyTop(at: time)
+                    key += (top..<(top + input.height / 2)).contains(y) ? 235 : 16
+                    display += responseLit(at: time) ? 235 : 16
+                }
+                pixels.fill(UInt8(key / samples), at: y * input.width, count: input.width)
+                screen.fill(UInt8(display / samples), at: y * response.width, count: response.width)
+            }
+        } else {
+            // A bright key moves without changing the mean brightness of its region.
+            let start = keyTop(at: t) * input.width
+            let count = input.height / 2 * input.width
+            pixels.fill(235, at: start, count: count)
+            if effect == .occlusion {
+                // A finger covers the middle third of the key.
+                for row in 0..<input.height {
+                    let left = row * input.width + input.width / 3
+                    pixels.fill(105, at: left, count: input.width / 3)
+                }
+            }
+            let lit = responseLit(at: t) && !(effect == .missingResponse && t < presses[0].release)
+            let pulse = effect == .pwm && (t * 137).truncatingRemainder(dividingBy: 1) < 0.4
+            screen = [UInt8](repeating: (lit ? 235 : 16) - (pulse ? 4 : 0), count: screen.count)
         }
-        return RegionFrame(
-            stamp: stamp, input: pixels,
-            response: [UInt8](repeating: lit ? 235 : 16, count: response.width * response.height))
+        return RegionFrame(stamp: stamp, input: pixels, response: screen)
+    }
+
+    private func keyTop(at time: Double) -> Int {
+        guard let press = presses.last(where: { $0.travelStart <= time }) else { return 0 }
+        let fraction =
+            time < press.release
+            ? min(1, (time - press.travelStart) / (press.holdStart - press.travelStart))
+            : max(0, 1 - (time - press.release) / 0.04)
+        let progress = fraction * fraction * (3 - 2 * fraction)
+        return Int((progress * Double(regions.input.height / 2)).rounded())
+    }
+
+    private func responseLit(at time: Double) -> Bool {
+        presses.contains { time >= $0.responseEvent && time < $0.release }
+    }
+}
+
+extension Array where Element == UInt8 {
+    fileprivate mutating func fill(_ value: UInt8, at start: Int, count: Int) {
+        withUnsafeMutableBufferPointer { buffer in
+            UnsafeMutableBufferPointer(rebasing: buffer[start..<(start + count)]).update(repeating: value)
+        }
     }
 }

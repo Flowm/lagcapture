@@ -12,6 +12,15 @@ public enum DiagnosticError: LocalizedError {
 }
 
 public enum RecordingInspector {
+    public static func nominalFPS(_ url: URL) async throws -> Double {
+        let asset = AVURLAsset(url: url)
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+            throw DiagnosticError.unavailable("This file has no video track.")
+        }
+        let rate = try await track.load(.nominalFrameRate)
+        return Double(rate)
+    }
+
     public static func inspect(_ url: URL, expectedFPS: Double? = nil) async throws -> FrameTiming {
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
