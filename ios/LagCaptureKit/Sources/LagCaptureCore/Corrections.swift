@@ -1,0 +1,180 @@
+import Foundation
+
+public enum CorrectionError: LocalizedError {
+    case invalidFrame, missingEvent, duplicate, manualInput, invalidPair
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidFrame: "The frame does not belong to this Analysis."
+        case .missingEvent: "Select a Press with the event you want to change."
+        case .duplicate: "An event of this kind already exists on that frame."
+        case .manualInput: "No usable Hold. Choose the Input Event frame by hand."
+        case .invalidPair:
+            "Choose a Response during Travel or within 500 ms after the Input Event, before the next Press."
+        }
+    }
+}
+
+private extension Press {
+    var lastFrameBeforePress: Double {
+        if manualInput == true, let input { return input.bracket.lowerBound }
+        return travel.lowerBound
+    }
+}
+
+extension TestRun {
+    public var responses: [Event] {
+        (analysis.presses.compactMap(\.response) + (unpairedResponses ?? [])).sorted { $0.frame < $1.frame }
+    }
+
+    /// The saved Analysis is the current snapshot. Corrections record the user's
+    /// actions in order. Press numbers are one-based at the time of each action.
+    public func applying(_ correction: Correction, trace: ReviewTrace) throws -> Self {
+        guard trace.points.count == analysis.frameCount, trace.settings == analysis.settings,
+            trace.regions == analysis.regions
+        else {
+            throw CorrectionError.invalidFrame
+        }
+        var copy = self
+        var presses = analysis.presses
+        var loose = unpairedResponses ?? []
+
+        func index(_ number: Int) throws -> Int {
+            guard number > 0, number <= presses.count else { throw CorrectionError.missingEvent }
+            return number - 1
+        }
+        func unique(_ kind: Correction.Kind, _ frame: Int, except: Int? = nil) throws -> Event {
+            let exists =
+                kind == .input
+                ? presses.contains { $0.input?.frame == frame }
+                : responses.contains { $0.frame == frame }
+            if exists && frame != except { throw CorrectionError.duplicate }
+            return try trace.event(frame)
+        }
+        func revise(_ old: Press, input: Event, response: Event?) throws -> Press {
+            let travel = old.manualInput == true ? input.time...input.time : old.travel
+            let outcome: PressOutcome
+            if let response {
+                guard response.time >= min(travel.lowerBound, input.time),
+                    response.time <= input.time + 0.5 + 1e-9
+                else { throw CorrectionError.invalidPair }
+                if response.time < input.time {
+                    outcome = .earlyResponse
+                } else {
+                    let start = min(travel.lowerBound, input.bracket.lowerBound)
+                    let flagged = trace.points.prefix(response.frame + 1).contains {
+                        $0.stamp.gapBefore && $0.stamp.measurementTime > start
+                    }
+                    outcome = .measurement(.paired(input: input, response: response, travel: travel, flagged: flagged))
+                }
+            } else {
+                outcome = .missedResponse
+            }
+            var press = Press(
+                travel: travel, hold: old.hold, rest: old.rest, input: input,
+                response: response, outcome: outcome, manualInput: old.manualInput)
+            if case .measurement = outcome { press.excluded = old.excluded }
+            return press
+        }
+        switch correction {
+        case .exclude(let number), .include(let number):
+            let i = try index(number)
+            guard case .measurement = presses[i].outcome else { throw CorrectionError.missingEvent }
+            presses[i].excluded = correction == .exclude(press: number)
+        case .add(let kind, let frame):
+            let event = try unique(kind, frame)
+            if kind == .response {
+                loose.append(event)
+            } else {
+                presses.append(
+                    Press(
+                        travel: event.time...event.time, hold: 0, rest: 0, input: event,
+                        response: nil, outcome: .missedResponse, manualInput: true))
+            }
+        case .move(let number, let kind, let frame):
+            let i = try index(number)
+            let old = presses[i]
+            guard let input = old.input else { throw CorrectionError.missingEvent }
+            if kind == .input {
+                presses[i] = try revise(old, input: unique(kind, frame, except: input.frame), response: old.response)
+            } else {
+                guard let response = old.response else { throw CorrectionError.missingEvent }
+                presses[i] = try revise(old, input: input, response: unique(kind, frame, except: response.frame))
+            }
+        case .delete(let number, let kind):
+            let i = try index(number)
+            let old = presses[i]
+            guard let input = old.input else { throw CorrectionError.missingEvent }
+            if kind == .input {
+                if let response = old.response { loose.append(response) }
+                presses.remove(at: i)
+            } else {
+                guard old.response != nil else { throw CorrectionError.missingEvent }
+                presses[i] = try revise(old, input: input, response: nil)
+            }
+        case .removeResponse(let frame):
+            guard let i = loose.firstIndex(where: { $0.frame == frame }) else { throw CorrectionError.missingEvent }
+            loose.remove(at: i)
+        case .moveResponse(let from, let to):
+            guard let i = loose.firstIndex(where: { $0.frame == from }) else { throw CorrectionError.missingEvent }
+            loose[i] = try unique(.response, to, except: from)
+        case .pair(let from, let to):
+            guard let i = presses.firstIndex(where: { $0.input?.frame == from }), let input = presses[i].input,
+                let response = responses.first(where: { $0.frame == to })
+            else { throw CorrectionError.missingEvent }
+            if let other = presses.firstIndex(where: { $0.response?.frame == to }),
+                other != i, let previous = presses[other].input
+            {
+                presses[other] = try revise(presses[other], input: previous, response: nil)
+            }
+            loose.removeAll { $0.frame == to }
+            if let old = presses[i].response, old.frame != to { loose.append(old) }
+            presses[i] = try revise(presses[i], input: input, response: response)
+        case .accept(let number, let frame):
+            let i = try index(number)
+            let old = presses[i]
+            guard case .rejected = old.outcome else { throw CorrectionError.missingEvent }
+            let input: Event
+            if let frame {
+                input = try unique(.input, frame)
+            } else if let crossing = trace.suggestedInput(for: old) {
+                _ = try unique(.input, crossing.frame)
+                input = crossing
+            } else {
+                throw CorrectionError.manualInput
+            }
+            let next = presses.dropFirst(i + 1).first?.lastFrameBeforePress ?? .infinity
+            let end = min(input.time + 0.5, next)
+            let used = Set(responses.map(\.frame))
+            let found = trace.points.first {
+                let t = $0.stamp.measurementTime
+                return t > old.travel.lowerBound && t <= end
+                    && $0.response >= Double(analysis.settings.responseThreshold)
+                    && !used.contains($0.stamp.number)
+            }
+            let response = try found.map { try trace.event($0.stamp.number) }
+            presses[i] = try revise(old, input: input, response: response)
+        }
+        presses.sort {
+            ($0.input?.time ?? $0.travel.lowerBound) < ($1.input?.time ?? $1.travel.lowerBound)
+        }
+        // Inserting an Input can close an existing response window. Preserve
+        // the displaced Response for pairing instead of losing the event.
+        for i in presses.indices.dropLast() {
+            let limit = presses[i + 1].lastFrameBeforePress
+            guard let input = presses[i].input, let response = presses[i].response, response.time > limit else {
+                continue
+            }
+            switch correction {
+            case .add(.input, _), .move(_, .input, _):
+                loose.append(response)
+                presses[i] = try revise(presses[i], input: input, response: nil)
+            default: throw CorrectionError.invalidPair
+            }
+        }
+        copy.analysis.presses = presses
+        copy.unpairedResponses = loose.isEmpty ? nil : loose
+        copy.corrections.append(correction)
+        return copy
+    }
+}

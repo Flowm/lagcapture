@@ -4,7 +4,7 @@ import Testing
 @testable import LagCaptureCore
 
 /// Hundredths of a second make protocol boundaries and interpolated crossings explicit.
-private struct SequenceFrames: FrameSource {
+struct SequenceFrames: FrameSource {
     let regions = FrameRegions(
         input: .init(x: 0, y: 0, width: 2, height: 1),
         response: .init(x: 2, y: 0, width: 1, height: 1))

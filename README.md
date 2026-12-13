@@ -19,11 +19,12 @@ make test-ios
 
 The simulator default is iPhone 18 Pro. Override it with
 `make test-ios DESTINATION='platform=iOS Simulator,id=<UDID>'`.
-The Mac tests cover detection, video geometry, saving and interrupted imports.
+The Mac tests cover detection, video geometry, exact frame reads, Corrections,
+CSV output, saving, interrupted imports and Reprocess.
 The simulator tests use an isolated library and a Debug-only copy of
 `calibration-240.mov` in `ios/LagCapture/UITestCalibration.mov`. They check
-region placement, Review, editing, relaunch, cancellation, deletion and
-camera unavailability.
+region placement, Review, relaunch, cancellation, deletion, Compare, the
+share sheet and Live Mode with a simulated camera.
 
 ## Analyze a Recording on iPhone
 
@@ -49,6 +50,43 @@ Runs are stored under **On My iPhone › LagCapture › Runs**. Each
 `<id>.lagrun` contains a copy of the video and a versioned `run.json`.
 A run appears after Analysis finishes. Cancelling an import leaves the
 original untouched. Swipe a run to delete its whole folder.
+
+## Review and correct a run
+
+The timeline shows sampling uncertainty and Travel Range for each Measurement.
+An orange triangle marks a gap and a cross marks an exclusion. Exclusions
+stay on the timeline and in the CSV. Statistics, the histogram and Compare
+use only included Measurements.
+
+1. Open **Frame review**. Play the movie, scrub, step one frame at a time
+   or jump between events. Frame numbers start at zero. The plots follow
+   the displayed frame. Dashed lines mark each detection threshold and the
+   Actuation Point.
+2. Pause and select a Press under **Corrections**. Choose an event to move
+   it to the current frame or delete it. Use **Add event** for a missing
+   event and **Change pairing** to assign a Response. A Response can belong
+   to only one Press. Deleting its Input leaves the Response available.
+3. To accept a Rejected Press, use the estimated crossing if offered, or
+   step to the Input Event and accept that frame. A Press without a usable
+   Hold requires a manual choice. Corrections save as you make them.
+4. To analyze the movie again, open **Detection Settings** in Review.
+   Adjust regions, Sensitivity, Actuation Point, Time Scale or the Rest
+   and Hold limits. **Reprocess** asks for confirmation. A successful
+   replacement clears all Corrections. Cancellation or failure preserves
+   the previous Analysis and Corrections.
+
+## Compare and share
+
+In **Runs**, tap **Compare** and select two to six runs in order. The first
+is the baseline for median differences. The cumulative chart shows the share
+of Measurements at or below each latency. Scroll the statistics sideways to
+see all runs.
+
+Use **Export CSV** in Review for one run or in Compare for a combined file
+in selection order. The system share sheet opens only on request. Each
+Press gets one row, including early, missed and rejected outcomes. Event
+times use scaled seconds from the first frame. Durations use milliseconds.
+Fields that do not apply are blank.
 
 ## Record a Live Run
 
@@ -203,8 +241,16 @@ refresh cancels the cycle and returns both rectangles to Rest. Discard that
 cycle from accuracy checks. The pattern checks timing through the video
 pipeline. It cannot establish when a physical switch actuates.
 
-Run `node --test stimulus/calibration.test.mjs` to exercise the page script
-with simulated refresh timestamps. The page itself needs no Node installation.
+For interactive testing, choose **Input mode**. Select the full display or
+a top, middle or bottom band. Fullscreen and pointer lock are optional.
+Choose **Start input test** and press a key, mouse button or gamepad button.
+The white area stays lit until all inputs are released. Escape returns to
+setup. Losing focus or disconnecting a gamepad stops the test. Some system
+shortcuts can still interrupt it. Gamepad polling adds at least one refresh
+interval with no guaranteed upper limit.
+
+Run `node --test stimulus/calibration.test.mjs` to check the page with
+simulated refresh timestamps and input events. The page needs no Node installation.
 
 ## Accuracy checks
 

@@ -5,6 +5,8 @@ import SwiftUI
 enum Route: Hashable {
     case editor
     case review(String)
+    case player(String)
+    case compare([String])
     case live, diagnostics
 }
 
@@ -177,6 +179,13 @@ final class RunLibrary {
         entries = try await store.library()
         editor = nil
         path = [.review(run.id)]
+    }
+
+    func reprocess(_ run: TestRun, settings: DetectionSettings, regions: FrameRegions) {
+        perform(.analyzing) { [self] in
+            try await Replay.reprocess(run, settings: settings, regions: regions, in: store)
+            entries = try await store.library()
+        }
     }
 
     func save(_ run: TestRun) async throws {

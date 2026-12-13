@@ -54,6 +54,9 @@ public struct PlacedRegion: Codable, Equatable, Sendable {
 public enum Correction: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable { case input, response }
     case exclude(press: Int)
+    case include(press: Int)
+    case removeResponse(frame: Int)
+    case moveResponse(from: Int, to: Int)
     case accept(press: Int, inputFrame: Int?)
     case move(press: Int, event: Kind, frame: Int)
     case delete(press: Int, event: Kind)
@@ -70,8 +73,9 @@ public struct TestRun: Identifiable, Codable, Equatable, Sendable {
     public let recording: RecordingInfo
     public var details: RunDetails
     public let inputKind: InputKind
-    public let regions: [PlacedRegion]
-    public let analysis: Analysis
+    public private(set) var regions: [PlacedRegion]
+    public internal(set) var analysis: Analysis
+    public internal(set) var unpairedResponses: [Event]?
     public var corrections: [Correction]
 
     init(
@@ -85,7 +89,13 @@ public struct TestRun: Identifiable, Codable, Equatable, Sendable {
         self.recording = recording
         self.details = details
         inputKind = .button
-        regions = [
+        self.analysis = analysis
+        regions = Self.placements(for: analysis)
+        corrections = []
+    }
+
+    private static func placements(for analysis: Analysis) -> [PlacedRegion] {
+        [
             PlacedRegion(
                 role: .input, placement: .manual, rect: analysis.regions.input,
                 sensitivity: analysis.settings.inputSensitivity),
@@ -93,7 +103,12 @@ public struct TestRun: Identifiable, Codable, Equatable, Sendable {
                 role: .response, placement: .manual, rect: analysis.regions.response,
                 sensitivity: analysis.settings.responseSensitivity),
         ]
+    }
+
+    mutating func replaceAnalysis(_ analysis: Analysis) {
+        regions = Self.placements(for: analysis)
         self.analysis = analysis
+        unpairedResponses = nil
         corrections = []
     }
 }

@@ -5,55 +5,13 @@ import SwiftUI
 struct EditorView: View {
     @Bindable var session: ReplaySession
     let library: RunLibrary
-    @State private var seconds = 0.0
     @State private var image: CGImage?
-    @State private var error: String?
     @State private var showDetails = false
 
     var body: some View {
         let info = session.info
         Form {
-            Section {
-                VStack(spacing: 10) {
-                    RegionEditor(
-                        size: CGSize(width: info.width, height: info.height), orientation: info.transform,
-                        regions: $session.regions
-                    ) {
-                        if let image {
-                            Image(decorative: image, scale: 1).resizable()
-                        } else if let error {
-                            Text(error).font(.caption).foregroundStyle(.white)
-                        } else {
-                            ProgressView().tint(.white)
-                        }
-                    }
-                    .frame(height: previewHeight)
-                    .accessibilityIdentifier("Video frame")
-                    .task(id: seconds) {
-                        do {
-                            if image != nil { try await Task.sleep(for: .milliseconds(50)) }
-                            let frame = try await Replay.image(for: session.draft.movie, at: seconds)
-                            try Task.checkCancellation()
-                            image = frame
-                            error = nil
-                        } catch {
-                            if !Task.isCancelled { self.error = error.localizedDescription }
-                        }
-                    }
-                    HStack {
-                        Text("\(seconds.formatted(.number.precision(.fractionLength(2)))) s").monospacedDigit()
-                        Slider(value: $seconds, in: 0...max(0.001, info.duration - 1 / info.fps))
-                            .accessibilityLabel("Scrub Recording")
-                        Text("\(info.fps.formatted(.number.precision(.fractionLength(0...2)))) fps")
-                    }
-                    .font(.caption.weight(.medium))
-                    if let error, image != nil { Text(error).font(.caption).foregroundStyle(.red) }
-                }
-            } footer: {
-                Text(
-                    "Drag the boxes over the button and screen. Drag a corner dot to resize. Pinch to zoom and double-tap to reset."
-                )
-            }
+            RecordingPlacement(info: info, url: session.draft.movie, regions: $session.regions, image: $image)
             if info.fps < 60 {
                 Label("Below 60 fps. Frame sampling limits timing accuracy.", systemImage: "exclamationmark.triangle")
                     .font(.subheadline).foregroundStyle(.orange)
@@ -102,9 +60,63 @@ struct EditorView: View {
         }
     }
 
+}
+
+struct RecordingPlacement: View {
+    let info: RecordingInfo
+    let url: URL
+    @Binding var regions: FrameRegions
+    @Binding var image: CGImage?
+    @State private var seconds = 0.0
+    @State private var error: String?
+
+    var body: some View {
+        Section {
+            VStack(spacing: 10) {
+                RegionEditor(
+                    size: CGSize(width: info.width, height: info.height), orientation: info.transform,
+                    regions: $regions
+                ) {
+                    if let image {
+                        Image(decorative: image, scale: 1).resizable()
+                    } else if let error {
+                        Text(error).font(.caption).foregroundStyle(.white)
+                    } else {
+                        ProgressView().tint(.white)
+                    }
+                }
+                .frame(height: previewHeight)
+                .accessibilityIdentifier("Video frame")
+                .task(id: seconds) {
+                    do {
+                        if image != nil { try await Task.sleep(for: .milliseconds(50)) }
+                        let frame = try await Replay.image(for: url, at: seconds)
+                        try Task.checkCancellation()
+                        image = frame
+                        error = nil
+                    } catch {
+                        if !Task.isCancelled { self.error = error.localizedDescription }
+                    }
+                }
+                HStack {
+                    Text("\(seconds.formatted(.number.precision(.fractionLength(2)))) s").monospacedDigit()
+                    Slider(value: $seconds, in: 0...max(0.001, info.duration - 1 / info.fps))
+                        .accessibilityLabel("Scrub Recording")
+                    Text("\(info.fps.formatted(.number.precision(.fractionLength(0...2)))) fps")
+                }
+                .font(.caption.weight(.medium))
+                if let error, image != nil { Text(error).font(.caption).foregroundStyle(.red) }
+            }
+        } footer: {
+            Text(
+                "Drag the boxes over the button and screen. Drag a corner dot to resize. Pinch to zoom and double-tap to reset."
+            )
+        }
+    }
+
     private var previewHeight: CGFloat {
-        let size = CGRect(x: 0, y: 0, width: session.info.width, height: session.info.height).applying(
-            session.info.transform)
+        let size = CGRect(x: 0, y: 0, width: info.width, height: info.height).applying(
+            info.transform)
         return size.height > size.width ? 350 : 210
     }
 

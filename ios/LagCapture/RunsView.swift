@@ -27,16 +27,20 @@ struct RunsView: View {
     @State private var filePicker = false
     @State private var photoPicker = false
     @State private var selection: PhotosPickerItem?
+    @State private var choosing = false
+    @State private var chosen: [String] = []
     @State private var deleting: TestRun?
 
     var body: some View {
         NavigationStack(path: $library.path) {
             List {
-                actions
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
-                    .disabled(!library.ready)
+                if !choosing {
+                    actions
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
+                        .disabled(!library.ready)
+                }
                 if library.entries.isEmpty && library.ready {
                     ContentUnavailableView {
                         Label("No runs yet", systemImage: "waveform.path.ecg.rectangle")
@@ -49,18 +53,59 @@ struct RunsView: View {
                 } else {
                     Section("Recent runs") {
                         ForEach(library.entries) { entry in
-                            NavigationLink(value: Route.review(entry.id)) {
-                                RunRow(entry: entry)
-                            }
-                            .swipeActions {
-                                Button("Delete", role: .destructive) { deleting = entry.run }
+                            if choosing {
+                                Button {
+                                    if let position = chosen.firstIndex(of: entry.id) {
+                                        chosen.remove(at: position)
+                                    } else if chosen.count < 6 {
+                                        chosen.append(entry.id)
+                                    }
+                                } label: {
+                                    HStack {
+                                        if let position = chosen.firstIndex(of: entry.id) {
+                                            Text("\(position+1)").bold().foregroundStyle(.white)
+                                                .frame(width: 26, height: 26).background(Color.lagoon, in: Circle())
+                                        } else {
+                                            Image(systemName: "circle").font(.title2)
+                                        }
+                                        RunRow(entry: entry)
+                                    }.contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(chosen.count == 6 && !chosen.contains(entry.id))
+                                .accessibilityIdentifier("Select " + entry.run.displayTitle)
+                            } else {
+                                NavigationLink(value: Route.review(entry.id)) {
+                                    RunRow(entry: entry)
+                                }
+                                .swipeActions {
+                                    Button("Delete", role: .destructive) { deleting = entry.run }
+                                }
                             }
                         }
                     }
                 }
             }
-            .navigationTitle("Runs")
+            .navigationTitle(choosing ? "Select 2–6 runs" : "Runs")
+            .safeAreaInset(edge: .bottom) {
+                if choosing {
+                    Button("Compare (\(chosen.count))") {
+                        library.path.append(.compare(chosen))
+                        chosen.removeAll()
+                        choosing = false
+                    }.buttonStyle(.borderedProminent).controlSize(.large).disabled(chosen.count < 2)
+                        .padding()
+                }
+            }
             .toolbar {
+                if library.entries.count >= 2 {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(choosing ? "Cancel" : "Compare") {
+                            chosen.removeAll()
+                            choosing.toggle()
+                        }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink(value: Route.diagnostics) {
                         Label("Diagnostics", systemImage: "gauge.with.dots.needle.67percent")
@@ -75,6 +120,12 @@ struct RunsView: View {
                     if let entry = library.entries.first(where: { $0.id == id }) {
                         ReviewView(entry: entry, library: library)
                     }
+                case .player(let id):
+                    if let entry = library.entries.first(where: { $0.id == id }) {
+                        ReviewPlayer(run: entry.run, library: library)
+                    }
+                case .compare(let ids):
+                    CompareView(runs: ids.compactMap { id in library.entries.first { $0.id == id }?.run })
                 case .diagnostics: DiagnosticsView()
                 case .live: LiveView(library: library)
                 }

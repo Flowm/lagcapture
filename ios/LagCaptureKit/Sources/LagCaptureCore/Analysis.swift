@@ -11,8 +11,8 @@ public struct DetectionSettings: Codable, Equatable, Sendable {
     public init() {}
 
     // Higher Sensitivity admits smaller mean absolute differences in 8-bit luma.
-    var inputThreshold: Float { Float(18 - 16 * inputSensitivity) }
-    var responseThreshold: Float { Float(18 - 16 * responseSensitivity) }
+    public var inputThreshold: Float { Float(18 - 16 * inputSensitivity) }
+    public var responseThreshold: Float { Float(18 - 16 * responseSensitivity) }
 
     func validate() throws {
         guard timeScale.isFinite, timeScale > 0, actuationPoint > 0, actuationPoint <= 1,
@@ -63,6 +63,7 @@ public struct Press: Codable, Equatable, Sendable {
     public let response: Event?
     public let outcome: PressOutcome
     public var excluded = false
+    public var manualInput: Bool?
 }
 
 public struct Analysis: Codable, Equatable, Sendable {
@@ -92,7 +93,7 @@ public struct Analysis: Codable, Equatable, Sendable {
 }
 
 extension FrameRegion {
-    fileprivate func matches(_ bytes: [UInt8]) -> Bool {
+    func matches(_ bytes: [UInt8]) -> Bool {
         width > 0 && height > 0 && bytes.count / width == height && bytes.count % width == 0
     }
 }

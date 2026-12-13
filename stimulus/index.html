@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LagCapture · Calibration Pattern</title>
+<title>LagCapture · Stimulus Page</title>
 <style>
 :root {
   color-scheme: dark;
@@ -72,10 +72,22 @@ p { max-width: 82ch; margin: 10px 0 }
   .stage { --offset: 70px }
   .target span { font-size: 10px }
 }
+.actions { flex-wrap: wrap }
+#inputMode, #startInput { background: var(--mint); color: #09241e; font-weight: 650 }
+#inputSetup { max-width: 640px; margin: 6vh auto; padding: 20px 0 }
+#inputSetup label { display: block; margin: 16px 0; font-size: 16px }
+#inputSetup input { display: inline; width: auto; margin: 0 6px 0 0; accent-color: var(--mint) }
+#inputSetup .actions { margin-top: 24px }
+#warning { color: var(--orange); font-weight: 600 }
+#flash { position: fixed; inset: 0; background: black; cursor: none; user-select: none; touch-action: none }
+#flash[data-lit="true"]::before { content: ""; position: absolute; inset: 0; background: white }
+#flash[data-band="top"]::before { bottom: 80% }
+#flash[data-band="middle"]::before { top: 40%; bottom: 40% }
+#flash[data-band="bottom"]::before { top: 80% }
 </style>
 </head>
 <body>
-<main>
+<main id="calibration">
   <header>
     <div class="brand">
       <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
@@ -84,6 +96,7 @@ p { max-width: 82ch; margin: 10px 0 }
       LagCapture
     </div>
     <div class="actions">
+      <button id="inputMode">Input mode</button>
       <button id="restart">Recheck refresh rate</button>
       <button id="pause">Pause</button>
       <button id="fullscreen">Full screen</button>
@@ -119,6 +132,23 @@ p { max-width: 82ch; margin: 10px 0 }
   <p class="caption">Frame both rectangles tightly. Match the Actuation Point in LagCapture and enter the Expected Latency shown above. Keep the rectangles level for accuracy checks. Offset the response to explore scanout and rolling shutter.</p>
   <p class="caption">Use a fixed display refresh rate. Recheck after switching displays. Skip marked cycles when comparing results.</p>
 </main>
+<main id="inputSetup" hidden>
+  <div class="brand">LagCapture</div>
+  <h1>Input mode</h1>
+  <p id="warning" role="alert"></p>
+  <p>Press any key, mouse button or gamepad button to turn the screen white.
+    Release all inputs to return to black. Press Escape to return here.</p>
+  <label>White area<select id="band">
+    <option value="full">Full screen</option><option value="top">Top band</option>
+    <option value="middle">Middle band</option><option value="bottom">Bottom band</option>
+  </select></label>
+  <label><input id="useFullscreen" type="checkbox">Enter full screen</label>
+  <label><input id="useLock" type="checkbox">Lock the mouse pointer</label>
+  <p class="caption">Gamepad input is polled once per display refresh. Measured latency includes at least one extra refresh interval, with no guaranteed upper limit.</p>
+  <p class="caption">Some system shortcuts cannot be blocked. If the browser releases the pointer first, press Escape again to return.</p>
+  <div class="actions"><button id="startInput">Start input test</button><button id="back">Calibration Pattern</button></div>
+</main>
+<div id="flash" hidden></div>
 <script>
 "use strict";
 const byId = id => document.getElementById(id);
@@ -183,7 +213,8 @@ function measure() {
 
 function refresh(now) {
   requestAnimationFrame(refresh);
-  if (paused || document.hidden) return;
+  if (testing) { pollGamepads(); return; }
+  if (settingUp || paused || document.hidden) return;
   const elapsed = last === undefined ? 0 : now - last;
   last = now;
   if (!period) {
@@ -246,7 +277,95 @@ document.addEventListener("fullscreenchange", () => {
   byId("fullscreen").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
   measure();
 });
-document.addEventListener("visibilitychange", measure);
+const keys = new Set(), mouse = new Set();
+const flash = byId("flash"), setup = byId("inputSetup");
+let testing = false, settingUp = false, padHeld = false, enteredFullscreen = false;
+
+function light() {
+  const lit = String(keys.size > 0 || mouse.size > 0 || padHeld);
+  if (flash.dataset.lit !== lit) flash.dataset.lit = lit;
+}
+
+function stopInput(message = "") {
+  testing = false;
+  keys.clear();
+  mouse.clear();
+  padHeld = false;
+  light();
+  flash.hidden = true;
+  setup.hidden = false;
+  byId("warning").textContent = message;
+  if (document.pointerLockElement === flash) document.exitPointerLock();
+  if (enteredFullscreen && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  enteredFullscreen = false;
+}
+
+byId("inputMode").onclick = () => {
+  settingUp = true;
+  byId("calibration").hidden = true;
+  byId("useFullscreen").disabled = !document.fullscreenEnabled;
+  byId("useLock").disabled = !flash.requestPointerLock;
+  stopInput();
+};
+byId("back").onclick = () => {
+  settingUp = false;
+  setup.hidden = true;
+  byId("calibration").hidden = false;
+  measure();
+};
+byId("startInput").onclick = async () => {
+  setup.hidden = true;
+  flash.hidden = false;
+  flash.dataset.band = byId("band").value;
+  testing = true;
+  try {
+    if (byId("useFullscreen").checked && !document.fullscreenElement) {
+      await document.documentElement.requestFullscreen();
+      enteredFullscreen = true;
+    }
+    if (testing && byId("useLock").checked) await flash.requestPointerLock();
+  } catch {
+    stopInput("Full screen or pointer lock was denied. Turn off that option and try again.");
+  }
+};
+
+function pollGamepads() {
+  let pads;
+  try { pads = navigator.getGamepads?.() ?? []; }
+  catch { pads = []; }
+  padHeld = Array.from(pads).some(pad => pad?.connected !== false && pad?.buttons.some(button => button.pressed));
+  light();
+}
+for (const type of ["keydown", "keyup", "mousedown", "mouseup"]) {
+  window.addEventListener(type, event => {
+    if (!testing) return;
+    if (event.key === "Escape") { stopInput(); return; }
+    event.preventDefault();
+    const keyboard = type.startsWith("key");
+    const held = keyboard ? keys : mouse;
+    const id = keyboard ? event.code || event.key : event.button;
+    if (type.endsWith("down")) held.add(id);
+    else held.delete(id);
+    light();
+  }, true);
+}
+for (const type of ["contextmenu", "auxclick", "dragstart", "wheel"]) {
+  window.addEventListener(type, event => { if (testing) event.preventDefault(); }, { passive: false, capture: true });
+}
+function lostFocus() {
+  if (testing) stopInput("Focus lost. Release all inputs before restarting.");
+}
+window.addEventListener("blur", lostFocus);
+window.addEventListener("gamepaddisconnected", () => {
+  if (testing) stopInput("Gamepad disconnected. Reconnect it or restart without it.");
+});
+document.addEventListener("pointerlockerror", () => {
+  if (testing) stopInput("Pointer lock unavailable. Turn off pointer lock and try again.");
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) lostFocus();
+  if (!settingUp) measure();
+});
 measure();
 requestAnimationFrame(refresh);
 </script>

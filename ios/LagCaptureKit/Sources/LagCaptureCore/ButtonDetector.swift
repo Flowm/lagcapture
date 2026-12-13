@@ -34,7 +34,7 @@ private final class Candidate {
         travel = [first]
     }
 
-    func update(_ sample: Sample, settings: DetectionSettings) {
+    func update(_ sample: Sample, settings: DetectionSettings, trace: SignalRecorder?) {
         guard holdEnd == nil, !overflow else { return }
         let now = sample.stamp.measurementTime
         if crossing == nil && now - anchor.stamp.measurementTime + timeTolerance >= settings.minimumHold {
@@ -53,6 +53,7 @@ private final class Candidate {
                 }
             }
             crossing = inputEvent(at: settings.actuationPoint)
+            record(trace, crossing: crossing, settings: settings)
             travel.removeAll()
         }
         if difference(anchor.pixels, sample.pixels) >= settings.inputThreshold {
@@ -73,13 +74,17 @@ private final class Candidate {
         }
     }
 
+    func progress(_ sample: Sample) -> Double {
+        let fromRest = Double(difference(rest.pixels, sample.pixels))
+        let fromHold = Double(difference(anchor.pixels, sample.pixels))
+        return fromRest / max(.leastNonzeroMagnitude, fromRest + fromHold)
+    }
+
     func inputEvent(at point: Double) -> Event? {
         var previous = rest.stamp
         var lastProgress = 0.0
         for sample in travel {
-            let fromRest = Double(difference(rest.pixels, sample.pixels))
-            let fromHold = Double(difference(anchor.pixels, sample.pixels))
-            let progress = fromRest / (fromRest + fromHold)
+            let progress = self.progress(sample)
             if progress >= point {
                 let fraction = (point - lastProgress) / (progress - lastProgress)
                 let lower = previous.measurementTime
@@ -93,7 +98,17 @@ private final class Candidate {
         return nil
     }
 
-    func result(end: Double, settings: DetectionSettings) -> DetectedPress {
+    private func record(_ trace: SignalRecorder?, crossing: Event?, settings: DetectionSettings) {
+        guard let trace else { return }
+        for frame in travel {
+            trace.points[frame.stamp.number].progress = progress(frame)
+        }
+        if let crossing, difference(rest.pixels, anchor.pixels) >= 2 * settings.inputThreshold {
+            trace.crossings[rest.stamp.measurementTime] = crossing
+        }
+    }
+
+    func result(end: Double, settings: DetectionSettings, trace: SignalRecorder?) -> DetectedPress {
         let holdStart = anchor.stamp.measurementTime
         let hold = (holdEnd ?? end) - holdStart
         let reason: RejectionReason?
@@ -110,10 +125,15 @@ private final class Candidate {
         } else {
             reason = nil
         }
+        // A Hold can meet the minimum on the very frame that returns to Rest.
+        if crossing == nil && hold + timeTolerance >= settings.minimumHold && !overflow {
+            crossing = inputEvent(at: settings.actuationPoint)
+            record(trace, crossing: crossing, settings: settings)
+        }
         return DetectedPress(
             start: start, travel: rest.stamp.measurementTime...holdStart, hold: hold,
             rest: restDuration, rejection: reason,
-            input: reason == nil ? (crossing ?? inputEvent(at: settings.actuationPoint)) : nil)
+            input: reason == nil ? crossing : nil)
     }
 }
 
@@ -146,11 +166,7 @@ private struct DetectedPress {
                 time: time, frame: sample.stamp.number,
                 bracket: timeline[index - 1].stamp.measurementTime...time)
             if time < input.time { return result(.earlyResponse, response: response) }
-            let lower = response.bracket.lowerBound - input.bracket.upperBound
-            let upper = response.bracket.upperBound - input.bracket.lowerBound
-            let measurement = Measurement(
-                latency: time - input.time, uncertainty: lower...upper,
-                travelRange: (time - travel.upperBound)...(time - travel.lowerBound), flagged: flagged)
+            let measurement = Measurement.paired(input: input, response: response, travel: travel, flagged: flagged)
             return result(.measurement(measurement), response: response)
         }
         return result(.missedResponse)
@@ -168,12 +184,18 @@ struct ButtonDetector {
     private var presses: [DetectedPress] = []
     private var unstableResponse = false
 
-    init(settings: DetectionSettings) { self.settings = settings }
+    private let trace: SignalRecorder?
+
+    init(settings: DetectionSettings, trace: SignalRecorder? = nil) {
+        self.settings = settings
+        self.trace = trace
+    }
 
     mutating func consume(_ frame: RegionFrame) {
         let sample = Sample(stamp: frame.stamp, pixels: frame.input)
         let now = frame.stamp.measurementTime
         guard let rest else {
+            trace?.points.append(SignalPoint(stamp: frame.stamp, input: 0, response: 0))
             self.rest = sample
             restStart = now
             previousResponse = frame.response
@@ -182,16 +204,17 @@ struct ButtonDetector {
             return
         }
 
-        if difference(rest.pixels, sample.pixels) >= settings.inputThreshold {
+        let inputChange = difference(rest.pixels, sample.pixels)
+        if inputChange >= settings.inputThreshold {
             if let candidate {
-                candidate.update(sample, settings: settings)
+                candidate.update(sample, settings: settings, trace: trace)
             } else {
                 responseReference = previousResponse
                 candidate = Candidate(start: timeline.count, restDuration: now - restStart, rest: rest, first: sample)
             }
         } else {
             if let candidate {
-                presses.append(candidate.result(end: now, settings: settings))
+                presses.append(candidate.result(end: now, settings: settings, trace: trace))
                 self.candidate = nil
                 restStart = now
                 self.rest = sample
@@ -204,7 +227,15 @@ struct ButtonDetector {
             }
         }
         previousResponse = frame.response
-        let changed = difference(responseReference, frame.response) >= settings.responseThreshold
+        let responseChange = difference(responseReference, frame.response)
+        if let trace {
+            let progress = candidate.flatMap { $0.crossing == nil ? nil : $0.progress(sample) }
+            trace.points.append(
+                SignalPoint(
+                    stamp: frame.stamp, input: Double(inputChange),
+                    response: Double(responseChange), progress: progress ?? 0))
+        }
+        let changed = responseChange >= settings.responseThreshold
         timeline.append(ResponseSample(stamp: frame.stamp, changed: changed))
     }
 
@@ -224,7 +255,7 @@ struct ButtonDetector {
     mutating func finish(regions: FrameRegions) throws -> Analysis {
         guard let last = timeline.last else { throw AnalysisError.emptyRecording }
         if let candidate {
-            presses.append(candidate.result(end: last.stamp.measurementTime, settings: settings))
+            presses.append(candidate.result(end: last.stamp.measurementTime, settings: settings, trace: trace))
         }
         let results = presses.indices.map { index in
             let end = index + 1 < presses.count ? presses[index + 1].start : timeline.count

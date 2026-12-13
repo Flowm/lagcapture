@@ -5,6 +5,7 @@ struct ReviewView: View {
     let entry: LibraryEntry
     let library: RunLibrary
     @State private var editing = false
+    @State private var settings = false
     @State private var deleting = false
 
     private var run: TestRun { entry.run }
@@ -35,6 +36,9 @@ struct ReviewView: View {
                         Text("No included Measurements").font(.headline)
                     }
                 }.padding(.vertical, 6)
+                NavigationLink(value: Route.player(run.id)) {
+                    Label("Frame review", systemImage: "film")
+                }
             }
             if run.recording.liveCapture == nil && analysis.regions.heightWarning(frameHeight: run.recording.height) {
                 Text("The regions are at different heights. Rolling shutter may affect latency.")
@@ -83,6 +87,7 @@ struct ReviewView: View {
                 LabeledContent("Early Responses", value: summary.early.formatted())
                 LabeledContent("Missed Responses", value: summary.missed.formatted())
                 LabeledContent("Flagged Measurements", value: summary.flagged.formatted())
+                if summary.excluded > 0 { LabeledContent("Excluded", value: summary.excluded.formatted()) }
             }
             if !analysis.presses.isEmpty {
                 Section("Presses") {
@@ -90,7 +95,7 @@ struct ReviewView: View {
                         DisclosureGroup {
                             if let input = press.input { eventRow("Input", event: input) }
                             if let response = press.response { eventRow("Response", event: response) }
-                            LabeledContent("Hold", value: milliseconds(press.hold))
+                            if press.manualInput != true { LabeledContent("Hold", value: milliseconds(press.hold)) }
                         } label: {
                             LabeledContent("Press \(index + 1)", value: press.displayOutcome)
                         }
@@ -118,14 +123,20 @@ struct ReviewView: View {
                 LabeledContent("Gaps", value: analysis.gapCount.formatted())
                 LabeledContent("Size", value: ByteCountFormatter.string(fromByteCount: entry.bytes, countStyle: .file))
             }
+            ReviewCharts(analysis: analysis)
             Button("Delete Run", role: .destructive) { deleting = true }
         }
         .monospacedDigit()
         .navigationTitle("Review")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { Button("Edit") { editing = true } }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("Edit") { editing = true }
+                Button("Detection Settings", systemImage: "slider.horizontal.3") { settings = true }
+                ExportButton(runs: [run])
+            }
         }
+        .sheet(isPresented: $settings) { ReprocessView(run: run, library: library) }
         .sheet(isPresented: $editing) {
             DetailsSheet(details: run.details) { details in
                 var edited = run
@@ -150,7 +161,8 @@ struct ReviewView: View {
 
 extension Press {
     var displayOutcome: String {
-        switch outcome {
+        if excluded { return "Excluded" }
+        return switch outcome {
         case .measurement(let measurement):
             milliseconds(measurement.latency) + (measurement.flagged ? " · flagged" : "")
         case .earlyResponse: "Early Response"

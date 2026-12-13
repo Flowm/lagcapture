@@ -69,6 +69,16 @@ public actor RunStore {
         try write(run, in: folder(run))
     }
 
+    public func movie(for run: TestRun) throws -> URL {
+        try folder(run).appending(path: "recording.mov")
+    }
+
+    public func replaceAnalysis(for run: TestRun, with analysis: Analysis) throws {
+        var updated = run
+        updated.replaceAnalysis(analysis)
+        try save(updated)
+    }
+
     public func delete(_ run: TestRun) throws {
         try files.removeItem(at: folder(run))
     }
@@ -109,6 +119,8 @@ public actor RunStore {
     private func write(_ run: TestRun, in directory: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try encoder.encode(run).write(to: directory.appending(path: "run.json"), options: .atomic)
+        let data = try encoder.encode(run)
+        try Task.checkCancellation()
+        try data.write(to: directory.appending(path: "run.json"), options: .atomic)
     }
 }

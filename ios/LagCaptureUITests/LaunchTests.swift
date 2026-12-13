@@ -54,6 +54,7 @@ final class LaunchTests: XCTestCase {
         guard app.navigationBars["Review"].waitForExistence(timeout: 12) else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(app.staticTexts["Median latency"].label, "50.00 ms")
         app.swipeUp()
+        if !app.staticTexts["Camera drops"].exists { app.swipeUp() }
         XCTAssertTrue(app.staticTexts["Camera drops"].exists)
         app.launch()
         app.buttons["New Live Run"].tap()
@@ -81,6 +82,110 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Runs"].waitForExistence(timeout: 5))
         app.launch()
         XCTAssertTrue(app.staticTexts["No runs yet"].waitForExistence(timeout: 5))
+    }
+
+    private func analyzeFixture(_ app: XCUIApplication, mechanical: Bool) {
+        importMovie(app)
+        if mechanical { app.buttons["Key · 50%"].tap() }
+        app.buttons["Analyze"].tap()
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 12))
+    }
+
+    func testFrameCorrectionAndReprocess() {
+        let app = launch()
+        analyzeFixture(app, mechanical: true)
+        app.buttons["Frame review"].tap()
+        let next = app.buttons["Next event"]
+        guard next.waitForExistence(timeout: 12) else { return XCTFail(app.debugDescription) }
+        next.tap()
+        XCTAssertTrue(app.staticTexts["Current frame"].label.contains("248"))
+        app.buttons["Next frame"].tap()
+        XCTAssertTrue(app.staticTexts["Current frame"].label.contains("249"))
+        app.buttons["Previous frame"].tap()
+        next.tap()
+        XCTAssertTrue(app.staticTexts["Current frame"].label.contains("260"))
+        app.swipeUp()
+        app.buttons["Exclude Measurement"].tap()
+        guard app.buttons["Include Measurement"].waitForExistence(timeout: 5) else {
+            return XCTFail(app.debugDescription)
+        }
+        app.launch()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'UITestCalibration'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 6))
+        row.tap()
+        app.buttons["Detection Settings"].tap()
+        app.buttons["Place regions"].tap()
+        let box = app.descendants(matching: .any)["Move Response"]
+        XCTAssertTrue(box.waitForExistence(timeout: 5))
+        let original = box.value as? String
+        let center = box.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        center.press(forDuration: 0.15, thenDragTo: center.withOffset(CGVector(dx: 12, dy: 0)))
+        XCTAssertNotEqual(box.value as? String, original)
+        app.navigationBars["Place regions"].buttons.firstMatch.tap()
+        let reprocess = app.buttons["Reprocess"]
+        if !reprocess.isHittable { app.swipeUp() }
+        reprocess.tap()
+        app.alerts.buttons["Cancel"].tap()
+        app.buttons["Cancel"].tap()
+        app.buttons["Frame review"].tap()
+        XCTAssertTrue(app.buttons["Include Measurement"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Detection Settings"].tap()
+        app.buttons["Place regions"].tap()
+        XCTAssertTrue(box.waitForExistence(timeout: 5))
+        XCTAssertEqual(box.value as? String, original)
+        app.navigationBars["Place regions"].buttons.firstMatch.tap()
+        app.buttons["Button · 90%"].tap()
+        if !reprocess.isHittable { app.swipeUp() }
+        reprocess.tap()
+        app.buttons["Replace Analysis"].tap()
+        let median = app.staticTexts["Median latency"]
+        XCTAssertTrue(median.waitForExistence(timeout: 8))
+        XCTAssertTrue(median.wait(for: \.label, toEqual: "2.50 ms", timeout: 8), median.label)
+        app.buttons["Frame review"].tap()
+        XCTAssertTrue(app.buttons["Exclude Measurement"].waitForExistence(timeout: 10))
+    }
+
+    func testPlaybackStopsAtLastFrame() {
+        let app = launch()
+        analyzeFixture(app, mechanical: true)
+        app.buttons["Frame review"].tap()
+        let play = app.buttons["Play"]
+        XCTAssertTrue(play.waitForExistence(timeout: 12))
+        play.tap()
+        let next = app.buttons["Next frame"]
+        XCTAssertTrue(next.wait(for: \.isEnabled, toEqual: false, timeout: 12))
+        XCTAssertTrue(play.waitForExistence(timeout: 3))
+        let frame = app.staticTexts["Current frame"]
+        XCTAssertEqual(frame.label.replacingOccurrences(of: ",", with: ""), "Frame 1199 / 1199")
+        app.buttons["Previous event"].tap()
+        XCTAssertTrue(frame.label.contains("740"), frame.label)
+    }
+
+    func testCompareAndShareInSelectionOrder() {
+        let app = launch()
+        analyzeFixture(app, mechanical: true)
+        app.buttons["Edit"].tap()
+        let title = app.textFields["Title"]
+        title.tap()
+        title.typeText(" First")
+        app.buttons["Save"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        analyzeFixture(app, mechanical: false)
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Compare"].tap()
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'Select '"))
+        guard rows.count == 2 else { return XCTFail(app.debugDescription) }
+        rows.element(boundBy: 1).tap()
+        rows.element(boundBy: 0).tap()
+        app.buttons["Compare (2)"].tap()
+        let first = app.descendants(matching: .any)["Comparison run 1"]
+        guard first.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(first.label.contains("First"))
+        app.buttons["Export CSV"].tap()
+        XCTAssertTrue(
+            app.otherElements["ActivityListView"].waitForExistence(timeout: 5) || app.buttons["Copy"].exists,
+            app.debugDescription)
     }
 
     func testCalibrationReplay() {
@@ -113,10 +218,11 @@ final class LaunchTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Press 1'")).firstMatch.tap()
         let input = app.staticTexts["Input Event time"]
         let response = app.staticTexts["Response Event time"]
+        if !response.exists { app.swipeUp() }
         guard input.waitForExistence(timeout: 3), response.exists else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(input.label.replacingOccurrences(of: ",", with: ""), "1033.33 ms")
         XCTAssertEqual(response.label.replacingOccurrences(of: ",", with: ""), "1083.33 ms")
-        app.swipeUp()
+        for _ in 0..<4 where !app.buttons["Delete Run"].isHittable { app.swipeUp() }
         app.buttons["Delete Run"].tap()
         app.sheets.buttons["Delete Run"].tap()
         XCTAssertTrue(app.staticTexts["No runs yet"].waitForExistence(timeout: 5))

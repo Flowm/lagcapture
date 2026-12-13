@@ -213,28 +213,40 @@ even when the preview differed.
 
 ## 6. Finish Review, Compare and sharing
 
-- [ ] Add a Latency timeline with uncertainty bars, Travel Range, flagged
+- [x] Add a Latency timeline with uncertainty bars, Travel Range, flagged
   and excluded points, plus a histogram. Use `AVPlayer` for playback and
   `AVAssetReader` for exact stepping. Align overlays, event jumps, both signals,
   Sensitivity lines and Actuation Point with the displayed frame.
-- [ ] Support adding, moving, deleting and pairing events, accepting Rejected
+- [x] Support adding, moving, deleting and pairing events, accepting Rejected
   Presses and excluding Measurements. Require manual Input Event selection
   without a usable Hold. Persist Corrections and refresh all summaries.
   Add a Detection Settings editor. Confirm Reprocess before discarding
   Corrections. Keep the previous Analysis intact on cancellation or failure.
-- [ ] Compare 2–6 runs in selection order with overlaid CDFs, box plots and
+- [x] Compare 2–6 runs in selection order with overlaid CDFs, box plots and
   median differences from the first run. Export the [exact CSV columns](DESIGN.md#screens)
   through the share sheet, one row per Press, empty cells where inapplicable,
   scaled seconds from Recording start and one combined file for Compare.
-- [ ] Finish the Stimulus Page's input mode. Track keyboard, mouse and gamepad
+- [x] Finish the Stimulus Page's input mode. Track keyboard, mouse and gamepad
   inputs until all release. Add band positions, shortcut suppression where
   allowed, fullscreen and pointer lock offers, focus and disconnect warnings,
   and the gamepad polling delay notice.
 
-**Exit check.** Exercise Corrections, cancellation, confirmed Reprocess,
-Compare ordering and export in simulator tests. Check CSV quoting, all four
-outcomes and exclusions against saved expectations. Open the Stimulus Page
-offline and verify overlapping inputs, release and focus loss.
+The [Review tests](../ios/LagCaptureKit/Tests/LagCaptureKitTests/ReviewTests.swift)
+check event edits, the minimum Hold boundary, exact frame reads from an 8×
+slowdown, cancellation and failed Analysis. They compare CSV output for all
+four outcomes, quoting, exclusions and selection order against fixed expectations.
+
+The [simulator tests](../ios/LagCaptureUITests/LaunchTests.swift) step between
+frames 248 and 249, jump to the Response at 260, play through frame 1199
+and jump back to the Response on frame 740. They reopen an excluded Measurement after
+relaunch and cancel a region change. Reprocessing with the 90% Actuation
+Point clears the exclusion and changes the fixture median from 50 to 2.50 ms.
+Compare uses the first selected run as its baseline and opens the share sheet.
+
+The [page tests](../stimulus/calibration.test.mjs) simulate overlapping keys,
+mouse and gamepad buttons, release, focus loss and disconnect. An offline
+WebKit check also verified the top band, overlapping inputs and focus loss.
+Physical gamepad and iPhone checks remain open.
 
 ## Release checks
 
