@@ -132,14 +132,14 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 - `make test` runs the core tests on the Mac, `make test-ios` runs the simulator tests, and `make fixtures` regenerates the synthetic videos.
 
 ### Build and signing
-- XcodeGen builds the Xcode project from `project.yml`. The generated project is not committed, and the XcodeGen version is pinned.
-- Xcode Cloud runs `ci_scripts/ci_post_clone.sh`, which installs XcodeGen with Homebrew and generates the project.
+- Commit `ios/LagCapture.xcodeproj` and its shared `LagCapture` scheme. The app and UI test targets use folder-synchronized groups. Keep shared and target-specific settings in `ios/Config/` and link the local `ios/LagCaptureKit` Swift package.
+- Xcode Cloud builds the checked-in project directly from a clean clone.
 - Pull requests get a build plus simulator tests. Pushes to `main` are archived with cloud-managed signing and uploaded to TestFlight internal testing.
 - Linking the repository and creating the workflows in App Store Connect is a manual step for the account owner.
 
 ### First milestone checks
 These assumptions need a real device or a real CI run, and are checked first:
-- A clean-clone Xcode Cloud build and archive works with the generated project.
+- Xcode Cloud builds and archives the shared scheme from a clean clone.
 - 1080p at 240 fps sustains recording to HEVC with live analysis on the target iPhone, without frame drops or thermal throttling over several minutes.
 - PhotoKit returns the original 240 fps track, with real capture timestamps, for Camera app slow-motion clips, including edited and iCloud-only ones.
 

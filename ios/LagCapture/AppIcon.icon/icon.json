@@ -1,0 +1,9 @@
+{
+  "fill": { "solid": "srgb:0.020,0.105,0.175,1.000" },
+  "groups": [{
+    "layers": [{ "glass": true, "image-name": "pulse.svg", "name": "Pulse" }],
+    "shadow": { "kind": "neutral", "opacity": 0.4 },
+    "translucency": { "enabled": false, "value": 0.5 }
+  }],
+  "supported-platforms": { "squares": ["iOS"] }
+}

@@ -1,0 +1,311 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		5F6B157B70B44518A314BE4B /* LagCaptureCore in Frameworks */ = {isa = PBXBuildFile; productRef = DD98CD778D3041598E5E6757 /* LagCaptureCore */; };
+		F0B8DEA7937840198C2A5316 /* LagCaptureMedia in Frameworks */ = {isa = PBXBuildFile; productRef = D52DB41F973A4884AAAEA17C /* LagCaptureMedia */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		04814443974947D69529377F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 838316AAC176460E9BC0C452 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 07A5869A65064DD7A16DEAFF;
+			remoteInfo = LagCapture;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		D4E17B6A855249448DABC9F5 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = App.xcconfig; path = Config/App.xcconfig; sourceTree = "<group>"; };
+		2DDD191B70314D2B898A323C /* Project.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Project.xcconfig; path = Config/Project.xcconfig; sourceTree = "<group>"; };
+		65913AF4EAA64229B560523C /* UITests.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = UITests.xcconfig; path = Config/UITests.xcconfig; sourceTree = "<group>"; };
+		4A69F8364DBF4204B10DE048 /* LagCaptureUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LagCaptureUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		259E039B422C4A37807EC18E /* LagCapture.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LagCapture.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		0CA44AAF10744DC2B8B09EE1 /* LagCapture */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = LagCapture;
+			sourceTree = "<group>";
+		};
+		D5E6D824049E4E978C4ECB8C /* LagCaptureUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = LagCaptureUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		7EB7FA15BEB84E6BA9D0C116 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		66076748CAF84D8CA61C23C1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5F6B157B70B44518A314BE4B /* LagCaptureCore in Frameworks */,
+				F0B8DEA7937840198C2A5316 /* LagCaptureMedia in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		4A2BA406391A4B12B6B4D28B = {
+			isa = PBXGroup;
+			children = (
+				0CA44AAF10744DC2B8B09EE1 /* LagCapture */,
+				D5E6D824049E4E978C4ECB8C /* LagCaptureUITests */,
+				2DDD191B70314D2B898A323C /* Project.xcconfig */,
+				D4E17B6A855249448DABC9F5 /* App.xcconfig */,
+				65913AF4EAA64229B560523C /* UITests.xcconfig */,
+				A96ADECBCB6F4E30A9313434 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A96ADECBCB6F4E30A9313434 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				259E039B422C4A37807EC18E /* LagCapture.app */,
+				4A69F8364DBF4204B10DE048 /* LagCaptureUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		E337FFE9B9EB4B4ABC804E0C /* LagCaptureUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E77771E686B541C0814100BD /* Build configuration list for PBXNativeTarget "LagCaptureUITests" */;
+			buildPhases = (
+				09A6665489BA49D2A630BF95 /* Sources */,
+				7EB7FA15BEB84E6BA9D0C116 /* Frameworks */,
+				6D8B07E725B3482B9E29143F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F71DE01F83B844739F2CBBAB /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				D5E6D824049E4E978C4ECB8C /* LagCaptureUITests */,
+			);
+			name = LagCaptureUITests;
+			productName = LagCaptureUITests;
+			productReference = 4A69F8364DBF4204B10DE048 /* LagCaptureUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		07A5869A65064DD7A16DEAFF /* LagCapture */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 238A76E6171B4224B8B63AB8 /* Build configuration list for PBXNativeTarget "LagCapture" */;
+			buildPhases = (
+				87B16278EE864737983F2B07 /* Sources */,
+				66076748CAF84D8CA61C23C1 /* Frameworks */,
+				781D5E41DEFB4495BBE92B8F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0CA44AAF10744DC2B8B09EE1 /* LagCapture */,
+			);
+			name = LagCapture;
+			packageProductDependencies = (
+				DD98CD778D3041598E5E6757 /* LagCaptureCore */,
+				D52DB41F973A4884AAAEA17C /* LagCaptureMedia */,
+			);
+			productName = LagCapture;
+			productReference = 259E039B422C4A37807EC18E /* LagCapture.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		838316AAC176460E9BC0C452 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					E337FFE9B9EB4B4ABC804E0C = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = 07A5869A65064DD7A16DEAFF;
+					};
+					07A5869A65064DD7A16DEAFF = {
+						CreatedOnToolsVersion = 27.2;
+					};
+				};
+			};
+			buildConfigurationList = 0C2FA95557E94DBEB7791A47 /* Build configuration list for PBXProject "LagCapture" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 4A2BA406391A4B12B6B4D28B;
+			packageReferences = (
+				30E7CB8F6D9E4F9F84E2D163 /* XCLocalSwiftPackageReference "LagCaptureKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A96ADECBCB6F4E30A9313434 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				07A5869A65064DD7A16DEAFF /* LagCapture */,
+				E337FFE9B9EB4B4ABC804E0C /* LagCaptureUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		6D8B07E725B3482B9E29143F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		781D5E41DEFB4495BBE92B8F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		09A6665489BA49D2A630BF95 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		87B16278EE864737983F2B07 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F71DE01F83B844739F2CBBAB /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 07A5869A65064DD7A16DEAFF /* LagCapture */;
+			targetProxy = 04814443974947D69529377F /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		DFFA21C95CB04903AA4E4C56 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 65913AF4EAA64229B560523C /* UITests.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		5CCA190632EC4F04A368DF1F /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 65913AF4EAA64229B560523C /* UITests.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		EBC12AD9072F421198FBFB21 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2DDD191B70314D2B898A323C /* Project.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		C2888A40F9B14133A43C4217 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2DDD191B70314D2B898A323C /* Project.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		E2448BB83A0441FAA52592AD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D4E17B6A855249448DABC9F5 /* App.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		5B16F01C3873458581B7B757 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D4E17B6A855249448DABC9F5 /* App.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		E77771E686B541C0814100BD /* Build configuration list for PBXNativeTarget "LagCaptureUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DFFA21C95CB04903AA4E4C56 /* Debug */,
+				5CCA190632EC4F04A368DF1F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0C2FA95557E94DBEB7791A47 /* Build configuration list for PBXProject "LagCapture" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EBC12AD9072F421198FBFB21 /* Debug */,
+				C2888A40F9B14133A43C4217 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		238A76E6171B4224B8B63AB8 /* Build configuration list for PBXNativeTarget "LagCapture" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E2448BB83A0441FAA52592AD /* Debug */,
+				5B16F01C3873458581B7B757 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		30E7CB8F6D9E4F9F84E2D163 /* XCLocalSwiftPackageReference "LagCaptureKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = LagCaptureKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		DD98CD778D3041598E5E6757 /* LagCaptureCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LagCaptureCore;
+		};
+		D52DB41F973A4884AAAEA17C /* LagCaptureMedia */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LagCaptureMedia;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 838316AAC176460E9BC0C452 /* Project object */;
+}
