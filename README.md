@@ -31,8 +31,9 @@ share sheet and Live Mode with a simulated camera.
 1. In **Runs**, choose **Import Video** and select **Files** or **Photos**.
    Photos requests access to the original video. A clip below 60 fps triggers
    a warning about the limits of frame sampling.
-2. Scrub to a frame where both changes are visible. Drag **Input** over the
-   button and **Response** over the part of the screen that changes. Drag
+2. Scrub to a frame where both changes are visible. **Input** starts below
+   **Response**, even for rotated videos. Drag **Input** over the button
+   and **Response** over the part of the screen that changes. Drag
    the corner dots to resize. Pinch to zoom and double-tap to reset the view.
 3. Choose the Actuation Point and adjust each region's Sensitivity as needed.
    For the calibration fixture, select **Key · 50%** and enter 50 ms as the
@@ -58,14 +59,18 @@ An orange triangle marks a gap and a cross marks an exclusion. Exclusions
 stay on the timeline and in the CSV. Statistics, the histogram and Compare
 use only included Measurements.
 
-1. Open **Frame review**. Play the movie, scrub, step one frame at a time
-   or jump between events. Frame numbers start at zero. The plots follow
-   the displayed frame. Dashed lines mark each detection threshold and the
-   Actuation Point.
-2. Pause and select a Press under **Corrections**. Choose an event to move
-   it to the current frame or delete it. Use **Add event** for a missing
-   event and **Change pairing** to assign a Response. A Response can belong
-   to only one Press. Deleting its Input leaves the Response available.
+1. In **Frame review**, tap or drag the timeline to seek. Input and
+   Response share a brightness scale. Turn on **Progress** to overlay
+   button travel as a percentage. **Near frame** zooms in for precise edits.
+   Dashes mark detection thresholds and triangles mark events.
+2. Tap **Add Input** or **Add Response** to mark the displayed frame.
+   A Response pairs with the preceding Input if that Input has no Response
+   and is at most 500 ms earlier. The search stops at the next Press.
+   If you add the Input second, the app pairs it only if exactly one
+   unpaired Response fits. **Undo** reverses the last edit and any pairing
+   it made.
+   Expand the Press row for manual pairing, exclusions, moving or deleting
+   events. To move an event, choose **Move**, scrub and tap **Use frame**.
 3. To accept a Rejected Press, use the estimated crossing if offered, or
    step to the Input Event and accept that frame. A Press without a usable
    Hold requires a manual choice. Corrections save as you make them.
@@ -82,7 +87,9 @@ is the baseline for median differences. The cumulative chart shows the share
 of Measurements at or below each latency. Scroll the statistics sideways to
 see all runs.
 
-Use **Export CSV** in Review for one run or in Compare for a combined file
+Open **Export** and choose **Share original video** to share the saved movie
+without overlays, corrections or re-encoding. Compare can share all selected
+movies. For data, choose **Export CSV** in Review or in Compare for a combined file
 in selection order. The system share sheet opens only on request. Each
 Press gets one row, including early, missed and rejected outcomes. Event
 times use scaled seconds from the first frame. Durations use milliseconds.
@@ -94,26 +101,48 @@ Fields that do not apply are blank.
    The rear camera uses 1080p where available and 720p otherwise. The last
    run supplies the starting regions, Actuation Point and Sensitivity. Live
    camera time always starts at 1×.
-2. Use the camera's native landscape orientation. The preview and movie
-   share the same unrotated coordinates. Frame the button and screen at
-   similar heights. Drag and resize the regions, pinch to inspect placement
-   and adjust each Sensitivity. The
-   meters show mean absolute brightness change from the first frame after
-   placement, in 8-bit luma units.
+2. Frame in portrait or landscape. The preview follows the interface and
+   the movie keeps the orientation at the start of recording. Keep the phone
+   steady. Drag and resize the regions, pinch to inspect placement and adjust
+   each Sensitivity. The meters show mean absolute brightness change from
+   the first frame after placement, in 8-bit luma units. **Run details** and
+   **Actuation Point** are together below the preview.
 3. Keep the scene still and tap **Lock**. The app meters the scene, locks
    focus and white balance, and targets an exposure of at most a quarter
    frame when the camera permits it. Exposure cannot exceed one frame.
    The **Setup Check** samples half a second of Rest. Warnings are advisory.
    Tap **Unlock** to reframe or meter again.
 4. Choose **Start recording**. Rest for a second, press for a second, release
-   for a second and repeat. The optional **Rhythm guide** starts with Rest
-   and alternates low and high tones. Each completed Press gets a provisional
-   outcome and a feedback tone. The speaker button mutes both. LagCapture
-   records video without microphone audio.
+   for a second and repeat. **Guide** switches both visual prompts and
+   sound on or off. With the guide on, low and high tones alternate once
+   per second and completed Presses get a feedback tone. Results remain
+   visible with the guide off. LagCapture records without microphone audio.
 5. Choose **Stop recording**. The app writes the last frames, runs Replay
    on the saved HEVC movie and opens **Review** with the final results.
    If analysis fails or you cancel, choose **Retry Analysis**. The original
    movie remains under **On My iPhone › LagCapture** until the run is saved.
+
+If you switch apps during setup, LagCapture reopens the camera when
+you return. It keeps both boxes and your settings. If the camera was
+locked, it meters and locks again. Switching apps during recording ends
+the recording. Returning does not start another recording.
+
+### Reduce lighting flicker
+
+If both meters jump with the scene still, try **Reduce lighting flicker**
+under **Sensitivity**. This option is also available when importing or
+reprocessing video. Keep some stationary background visible outside the
+two boxes. The detector samples up to 192 background points and looks for
+a shared brightness shift from the first frame. At least 16 samples are
+required and 60% must agree within four luma levels. The correction removes
+at most 32 levels in the direction of each region’s brightness change.
+It uses no averaging across frames. The original video and raw Setup Check
+readings stay unchanged.
+
+This option starts off. It targets global light fluctuations and can miss
+rolling bands, local screen flicker or strong pulses. A display filling the
+background can bias the correction. Compare the graphs with the option off
+if unsure, or use steady lighting.
 
 ### Setup Check and timing
 

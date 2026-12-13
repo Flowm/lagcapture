@@ -7,9 +7,13 @@ public struct RecordingFrames: FrameSource {
     public var framePeriod: Double { clock.framePeriod }
     private let url: URL
     private let clock: FrameClock
+    private let needsBackground: Bool
 
-    public init(url: URL, regions: FrameRegions, nominalFPS: Double, timeScale: Double = 1) throws {
+    public init(
+        url: URL, regions: FrameRegions, nominalFPS: Double, timeScale: Double = 1, needsBackground: Bool = false
+    ) throws {
         self.url = url
+        self.needsBackground = needsBackground
         self.regions = regions
         clock = try FrameClock(nominalFPS: nominalFPS, timeScale: timeScale)
     }
@@ -67,7 +71,11 @@ public struct RecordingFrames: FrameSource {
                         }
                         return bytes
                     }
-                    return RegionFrame(stamp: stamp, input: pixels(regions.input), response: pixels(regions.response))
+                    return RegionFrame(
+                        stamp: stamp, input: pixels(regions.input), response: pixels(regions.response),
+                        background: source.needsBackground
+                            ? regions.backgroundSamples(
+                                base: base, stride: stride, width: width, height: height) : [])
                 }
             }
             guard reader?.status == .completed else {

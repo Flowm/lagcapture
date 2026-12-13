@@ -34,11 +34,19 @@ public struct ReviewTrace: Sendable {
     }
 
     public func frame(atPresentationTime time: Double) -> Int {
+        frame(at: time, by: \.presentationTime)
+    }
+
+    public func frame(atMeasurementTime time: Double) -> Int {
+        frame(at: time, by: \.measurementTime)
+    }
+
+    private func frame(at time: Double, by key: KeyPath<FrameStamp, Double>) -> Int {
         var low = 0
         var high = points.count
         while low < high {
             let mid = (low + high) / 2
-            if points[mid].stamp.presentationTime <= time + 1e-9 { low = mid + 1 } else { high = mid }
+            if points[mid].stamp[keyPath: key] <= time + 1e-9 { low = mid + 1 } else { high = mid }
         }
         return max(0, low - 1)
     }

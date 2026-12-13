@@ -9,6 +9,7 @@ public struct RunDraft: Sendable, Identifiable {
 
 public struct LibraryEntry: Identifiable, Sendable {
     public let run: TestRun
+    public let movie: URL
     public let bytes: Int64
     public var id: String { run.id }
 }
@@ -99,7 +100,7 @@ public actor RunStore {
                 run.formatVersion == 1, run.id + ".lagrun" == url.lastPathComponent,
                 let size = try? movie.resourceValues(forKeys: [.fileSizeKey]).fileSize
             else { continue }
-            entries.append(LibraryEntry(run: run, bytes: Int64(size) + Int64(data.count)))
+            entries.append(LibraryEntry(run: run, movie: movie, bytes: Int64(size) + Int64(data.count)))
         }
         return entries.sorted { $0.run.createdAt > $1.run.createdAt }
     }

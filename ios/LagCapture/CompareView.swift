@@ -12,18 +12,36 @@ private struct CSVDocument: Transferable {
     }
 }
 
+private struct OriginalMovie: Transferable {
+    let entry: LibraryEntry
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .movie) { movie in
+            SentTransferredFile(movie.entry.movie)
+        }.suggestedFileName { "LagCapture-\($0.entry.id).mov" }
+    }
+}
+
 struct ExportButton: View {
-    let runs: [TestRun]
+    let entries: [LibraryEntry]
 
     var body: some View {
-        ShareLink(item: CSVDocument(runs: runs), preview: SharePreview("LagCapture.csv")) {
-            Label("Export CSV", systemImage: "square.and.arrow.up")
-        }.accessibilityLabel("Export CSV")
+        Menu {
+            ShareLink(item: CSVDocument(runs: entries.map(\.run)), preview: SharePreview("LagCapture.csv")) {
+                Label("Export CSV", systemImage: "tablecells")
+            }
+            ShareLink(items: entries.map(OriginalMovie.init), preview: { SharePreview($0.entry.run.displayTitle) }) {
+                Label(entries.count == 1 ? "Share original video" : "Share original videos", systemImage: "film")
+            }
+        } label: {
+            Label("Export", systemImage: "square.and.arrow.up")
+        }.accessibilityLabel("Export")
     }
 }
 
 struct CompareView: View {
-    let runs: [TestRun]
+    let entries: [LibraryEntry]
+    private var runs: [TestRun] { entries.map(\.run) }
     private let colors: [Color] = [.lagoon, .orange, .indigo, .pink, .blue, .brown]
 
     var body: some View {
@@ -103,7 +121,7 @@ struct CompareView: View {
             }
         }
         .navigationTitle("Compare").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { ExportButton(runs: runs) } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { ExportButton(entries: entries) } }
     }
 
     private struct Step {

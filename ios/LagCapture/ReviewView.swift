@@ -114,6 +114,7 @@ struct ReviewView: View {
             }
             Section("Recording") {
                 LabeledContent("Timing Source", value: run.recording.source.label)
+                if analysis.settings.flickerCompensation { LabeledContent("Flicker reduction", value: "On") }
                 LabeledContent("Time Scale", value: scaleText(analysis.settings.timeScale))
                 if let date = run.recording.recordedAt { LabeledContent("Recorded", value: date.formatted()) }
                 LabeledContent(
@@ -133,7 +134,7 @@ struct ReviewView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Edit") { editing = true }
                 Button("Detection Settings", systemImage: "slider.horizontal.3") { settings = true }
-                ExportButton(runs: [run])
+                ExportButton(entries: [entry])
             }
         }
         .sheet(isPresented: $settings) { ReprocessView(run: run, library: library) }

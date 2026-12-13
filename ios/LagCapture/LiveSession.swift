@@ -5,8 +5,8 @@ import SwiftUI
 
 @Observable
 final class LiveSession {
-    enum Phase { case starting, framing, metering, locked, recording, saving, saved, failed }
-    private(set) var phase = Phase.starting
+    enum Phase { case suspended, starting, framing, metering, locked, recording, saving, saved, failed }
+    private(set) var phase = Phase.suspended
     private(set) var formats: [CaptureFormat] = []
     private(set) var format = CaptureFormat.diagnostic
     private(set) var camera = CameraCapture()
@@ -17,13 +17,16 @@ final class LiveSession {
     private(set) var elapsed = 0.0
     private(set) var drops = 0
     private(set) var fixtureImage: CGImage?
-    var regions = ReplaySession.initialRegions(width: 1920, height: 1080)
+    var regions = LiveSession.initialRegions(width: 1920, height: 1080)
     var settings = DetectionSettings()
     var details = RunDetails()
     var rhythm = false
-    var muted = false
+    var rotation = CameraRotation.portrait
+    private var recordingStart = ContinuousClock.now
     var beat = 0
 
+    private var configured = false
+    private var restoreLock = false
     private var feed: LiveFeed?
     private var monitor: Task<Void, Never>?
     private var operation: Task<Void, Never>?
@@ -32,6 +35,15 @@ final class LiveSession {
         private var fixture: FixtureCamera?
     #endif
 
+    private static func initialRegions(width: Int, height: Int) -> FrameRegions {
+        let w = max(1, width * 3 / 8)
+        let h = max(1, height / 6)
+        func region(center: Int) -> FrameRegion {
+            FrameRegion(x: min(width - w, max(0, center - w / 2)), y: (height - h) / 2, width: w, height: h)
+        }
+        return FrameRegions(input: region(center: width / 4), response: region(center: width * 3 / 4))
+    }
+
     private static var deviceModel: String {
         var info = utsname()
         guard uname(&info) == 0 else { return UIDevice.current.model }
@@ -39,51 +51,69 @@ final class LiveSession {
         return String(decoding: bytes, as: UTF8.self)
     }
 
-    func start(previous: TestRun?) async {
-        do {
-            #if DEBUG
-                if RunLibrary.testID != nil, let fixture = FixtureCamera() {
-                    self.fixture = fixture
-                    fixtureImage = try await Replay.image(for: fixture.url, at: 1.5)
-                    formats = [fixture.format]
+    func resume(previous: TestRun?) {
+        guard phase == .suspended else { return }
+        phase = .starting
+        let previousCamera = camera
+        operation = Task {
+            await previousCamera.shutdown()
+            do {
+                try Task.checkCancellation()
+                if !configured { try await configure(previous: previous) }
+                try await open()
+                if restoreLock && !Task.isCancelled {
+                    restoreLock = false
+                    meter()
                 }
-            #endif
-            if formats.isEmpty {
-                guard CameraCapture.hasCamera, await CameraCapture.requestAccess() else {
-                    throw DiagnosticError.unavailable(
-                        "Use an iPhone with camera access enabled, or import a video from Runs.")
-                }
-                formats = await CameraCapture.formats()
+            } catch { fail(error) }
+        }
+    }
+
+    private func configure(previous: TestRun?) async throws {
+        #if DEBUG
+            if RunLibrary.testID != nil, let fixture = FixtureCamera() {
+                self.fixture = fixture
+                fixtureImage = try await Replay.image(for: fixture.url, at: 1.5)
+                formats = [fixture.format]
             }
-            guard let first = formats.first else {
-                throw DiagnosticError.unavailable("No supported rear camera format at 60, 120 or 240 fps.")
+        #endif
+        if formats.isEmpty {
+            guard CameraCapture.hasCamera, await CameraCapture.requestAccess() else {
+                throw DiagnosticError.unavailable(
+                    "Use an iPhone with camera access enabled, or import a video from Runs.")
             }
-            let old = previous?.recording.liveCapture?.format
-            format = formats.first(where: { $0.fps == old?.fps }) ?? first
-            if let previous, previous.recording.width > 0, previous.recording.height > 0,
-                previous.analysis.regions.input.fits(
-                    width: previous.recording.width, height: previous.recording.height),
-                previous.analysis.regions.response.fits(
-                    width: previous.recording.width, height: previous.recording.height)
-            {
-                let from = CaptureFormat(width: previous.recording.width, height: previous.recording.height, fps: 0)
-                regions = previous.analysis.regions.rescaled(from: from, to: format)
-                settings = previous.analysis.settings
-                settings.timeScale = 1
-            } else {
-                regions = ReplaySession.initialRegions(width: format.width, height: format.height)
-            }
-            try await open()
-        } catch { fail(error) }
+            formats = await CameraCapture.formats()
+        }
+        try Task.checkCancellation()
+        guard let first = formats.first else {
+            throw DiagnosticError.unavailable("No supported rear camera format at 60, 120 or 240 fps.")
+        }
+        let old = previous?.recording.liveCapture?.format
+        format = formats.first(where: { $0.fps == old?.fps }) ?? first
+        if let previous, previous.recording.width > 0, previous.recording.height > 0,
+            previous.analysis.regions.input.fits(
+                width: previous.recording.width, height: previous.recording.height),
+            previous.analysis.regions.response.fits(
+                width: previous.recording.width, height: previous.recording.height)
+        {
+            let from = CaptureFormat(width: previous.recording.width, height: previous.recording.height, fps: 0)
+            regions = previous.analysis.regions.rescaled(from: from, to: format)
+            settings = previous.analysis.settings
+            settings.timeScale = 1
+        } else {
+            regions = Self.initialRegions(width: format.width, height: format.height)
+        }
+        configured = true
     }
 
     private func open() async throws {
         try Task.checkCancellation()
-        camera = CameraCapture(format: format)
-        if fixtureImage == nil { try await camera.startPreview() }
-        guard !Task.isCancelled else {
-            camera.stop()
-            return
+        let next = CameraCapture(format: format)
+        camera = next
+        if fixtureImage == nil { try await next.startPreview() }
+        if Task.isCancelled {
+            next.stop()
+            throw CancellationError()
         }
         phase = .framing
         refreshFeed()
@@ -96,8 +126,9 @@ final class LiveSession {
         monitor?.cancel()
         regions = regions.rescaled(from: format, to: next)
         format = next
+        let previousCamera = camera
         operation = Task {
-            await camera.shutdown()
+            await previousCamera.shutdown()
             do { try await open() } catch { fail(error) }
         }
     }
@@ -107,13 +138,13 @@ final class LiveSession {
         monitor?.cancel()
         feed?.finish()
         preview = LivePreview()
-        let next = LiveFeed(regions: regions)
+        let next = LiveFeed(regions: regions, needsBackground: settings.flickerCompensation)
         feed = next
         let locked = phase == .locked
         monitor = Task { [weak self, format, settings] in
             await next.monitor(format: format, settings: settings, locked: locked) { [weak self] value in
                 guard let self, !Task.isCancelled else { return }
-                if value.count > preview.count, let press = value.last, !muted, phase == .recording {
+                if value.count > preview.count, let press = value.last, rhythm, phase == .recording {
                     if case .measurement = press.outcome { tones.play(.success) } else { tones.play(.error) }
                 }
                 preview = value
@@ -133,12 +164,14 @@ final class LiveSession {
         phase = .metering
         operation = Task {
             do {
+                let result: CameraLock
                 #if DEBUG
-                    if let fixture { lock = fixture.lock } else { lock = try await camera.lock() }
+                    if let fixture { result = fixture.lock } else { result = try await camera.lock() }
                 #else
-                    lock = try await camera.lock()
+                    result = try await camera.lock()
                 #endif
                 try Task.checkCancellation()
+                lock = result
                 phase = .locked
                 refreshFeed()
             } catch { fail(error) }
@@ -149,6 +182,8 @@ final class LiveSession {
         guard phase == .locked, let lock else { return }
         let url = URL.documentsDirectory.appending(path: "Camera-\(UUID()).mov")
         let start = Date()
+        let rotation = rotation
+        recordingStart = .now
         phase = .recording
         let previous = UIApplication.shared.isIdleTimerDisabled
         UIApplication.shared.isIdleTimerDisabled = true
@@ -169,7 +204,7 @@ final class LiveSession {
                     }
                 #endif
                 if fixtureImage == nil {
-                    for try await metrics in camera.record(to: url) {
+                    for try await metrics in camera.record(to: url, rotation: rotation) {
                         elapsed = metrics.elapsed
                         drops = metrics.cameraDrops
                         stalls = metrics.writerStalls
@@ -193,6 +228,7 @@ final class LiveSession {
     }
 
     func stop() {
+        tones.stop()
         if phase == .recording {
             phase = .saving
             #if DEBUG
@@ -208,10 +244,18 @@ final class LiveSession {
     }
 
     func background() {
-        stop()
-        if phase != .saving && phase != .saved {
-            phase = .failed
-            problem = "Preview stopped. Return to Runs to start again."
+        switch phase {
+        case .framing, .metering, .locked, .starting:
+            if phase == .locked || phase == .metering { restoreLock = true }
+            stop()
+            lock = nil
+            preview = LivePreview()
+            phase = .suspended
+        case .recording:
+            // Finish this movie. Returning to the app must never start another recording.
+            stop()
+        case .suspended, .saving, .saved, .failed:
+            break
         }
     }
 
@@ -222,12 +266,17 @@ final class LiveSession {
         stop()
     }
 
+    func toggleGuide() {
+        rhythm.toggle()
+        if !rhythm { tones.stop() } else if phase != .recording { tones.play(.press) }
+    }
+
     func guide() async {
         guard rhythm, phase == .recording else { return }
-        let start = ContinuousClock.now
-        while !Task.isCancelled && phase == .recording {
+        let start = recordingStart
+        while !Task.isCancelled && rhythm && phase == .recording {
             beat = Int(start.duration(to: .now).components.seconds)
-            if !muted { tones.play(beat.isMultiple(of: 2) ? .release : .press) }
+            tones.play(beat.isMultiple(of: 2) ? .release : .press)
             do { try await Task.sleep(until: start + .seconds(beat + 1), clock: .continuous) } catch { return }
         }
     }

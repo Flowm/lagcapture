@@ -34,7 +34,7 @@ struct RegionEditor<Content: View>: View {
                             pan = CGSize(
                                 width: map.image.midX - proxy.size.width / 2,
                                 height: map.image.midY - proxy.size.height / 2)
-                        })
+                        }, including: zoom > 1 ? .all : .none)
                 forRole(.input, map: map)
                 forRole(.response, map: map)
             }

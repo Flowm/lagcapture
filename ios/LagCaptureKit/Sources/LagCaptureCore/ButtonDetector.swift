@@ -184,6 +184,7 @@ struct ButtonDetector {
     private var presses: [DetectedPress] = []
     private var unstableResponse = false
 
+    private var flicker = FlickerCompensator()
     private let trace: SignalRecorder?
 
     init(settings: DetectionSettings, trace: SignalRecorder? = nil) {
@@ -191,7 +192,15 @@ struct ButtonDetector {
         self.trace = trace
     }
 
-    mutating func consume(_ frame: RegionFrame) {
+    mutating func consume(_ raw: RegionFrame) {
+        let frame: RegionFrame
+        if settings.flickerCompensation {
+            let (input, response) = flicker.adjusted(
+                input: raw.input, response: raw.response, background: raw.background)
+            frame = RegionFrame(stamp: raw.stamp, input: input, response: response)
+        } else {
+            frame = raw
+        }
         let sample = Sample(stamp: frame.stamp, pixels: frame.input)
         let now = frame.stamp.measurementTime
         guard let rest else {
@@ -262,7 +271,8 @@ struct ButtonDetector {
             return presses[index].pair(in: timeline, until: end)
         }
         return Analysis(
-            algorithmVersion: 1, settings: settings, regions: regions, frameCount: timeline.count,
+            algorithmVersion: settings.flickerCompensation ? 2 : 1, settings: settings, regions: regions,
+            frameCount: timeline.count,
             gapCount: timeline.count { $0.stamp.gapBefore }, unstableResponse: unstableResponse, presses: results)
     }
 }

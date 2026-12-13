@@ -30,6 +30,21 @@ public struct VideoGeometry: Sendable {
                 .init(translationX: image.minX - projected.minX * scale, y: image.minY - projected.minY * scale))
     }
 
+    /// Place the boxes in display space before mapping back to encoded pixels.
+    public static func importRegions(size: CGSize, orientation: CGAffineTransform) -> FrameRegions {
+        let viewport = CGRect(origin: .zero, size: size).applying(orientation).size
+        let map = VideoGeometry(size: size, orientation: orientation, viewport: viewport)
+        let width = viewport.width * 3 / 8
+        let height = viewport.height / 6
+        func box(at fraction: CGFloat) -> FrameRegion {
+            map.encoded(
+                CGRect(
+                    x: (viewport.width - width) / 2, y: viewport.height * fraction - height / 2,
+                    width: width, height: height))
+        }
+        return FrameRegions(input: box(at: 0.75), response: box(at: 0.25))
+    }
+
     public func display(_ region: FrameRegion) -> CGRect {
         CGRect(x: region.x, y: region.y, width: region.width, height: region.height).applying(transform)
     }
@@ -41,5 +56,25 @@ public struct VideoGeometry: Sendable {
         return FrameRegion(
             x: min(Int(size.width) - w, max(0, Int(pixels.minX.rounded()))),
             y: min(Int(size.height) - h, max(0, Int(pixels.minY.rounded()))), width: w, height: h)
+    }
+}
+
+/// Rear camera buffers remain in sensor coordinates. Only the preview and
+/// movie track rotate, so the sampled regions never need to be resampled.
+public enum CameraRotation: Int, Sendable {
+    case landscapeRight = 0
+    case portrait = 90
+    case landscapeLeft = 180
+    case upsideDown = 270
+
+    public func transform(for format: CaptureFormat) -> CGAffineTransform {
+        let w = CGFloat(format.width)
+        let h = CGFloat(format.height)
+        switch self {
+        case .landscapeRight: return .identity
+        case .portrait: return CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: h, ty: 0)
+        case .landscapeLeft: return CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: w, ty: h)
+        case .upsideDown: return CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: w)
+        }
     }
 }

@@ -21,7 +21,7 @@ struct LiveView: View {
                 }
             } else if let problem = model.problem {
                 ContentUnavailableView("Camera unavailable", systemImage: "video.slash", description: Text(problem))
-            } else if model.phase == .starting {
+            } else if model.phase == .starting || model.phase == .suspended {
                 ProgressView("Starting camera…")
             } else {
                 live
@@ -30,10 +30,12 @@ struct LiveView: View {
         .navigationTitle("New Live Run")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(model.phase == .recording || model.phase == .saving)
-        .task { await model.start(previous: library.entries.first?.run) }
-        .task(id: model.phase) { await model.guide() }
+        .task(id: model.phase == .recording && model.rhythm) { await model.guide() }
         .onDisappear { model.stop() }
-        .onChange(of: scenePhase) { _, phase in if phase == .background { model.background() } }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .background { model.background() }
+            if phase == .active { model.resume(previous: library.entries.first?.run) }
+        }
         .sheet(isPresented: $showDetails) {
             DetailsSheet(details: model.details) { model.details = $0 }
         }
@@ -42,66 +44,88 @@ struct LiveView: View {
     private var live: some View {
         @Bindable var model = model
         let framing = model.phase == .framing
-        return Form {
-            Section {
-                if framing {
-                    Picker("Format", selection: Binding(get: { model.format }, set: model.reconfigure)) {
-                        ForEach(model.formats, id: \.self) { option in
-                            Text("\(option.height)p · \(option.fps) fps").tag(option)
+        return GeometryReader { proxy in
+            let wide = proxy.size.width > proxy.size.height
+            HStack(spacing: 0) {
+                if wide {
+                    preview.padding(.leading, 8)
+                }
+                ScrollViewReader { scroll in
+                    Form {
+                        Section {
+                            if !wide {
+                                let aspect = model.fixtureImage == nil ? 16.0 / 9 : 9.0 / 16
+                                let height = (proxy.size.width - 24) * aspect
+                                let limit = proxy.size.height - (model.phase == .recording ? 160 : 90)
+                                preview.frame(height: min(height, max(180, limit)))
+                                    .id("preview")
+                                    .listRowInsets(EdgeInsets())
+                                    .listRowSeparator(.hidden)
+                            }
+                            if model.phase == .recording || model.phase == .saving {
+                                feedback.id("feedback")
+                            }
+                            VStack(spacing: 8) {
+                                meter("Input", level: model.preview.input, tint: .mint)
+                                meter("Response", level: model.preview.response, tint: .orange)
+                            }
+                            if framing {
+                                Picker("Format", selection: Binding(get: { model.format }, set: model.reconfigure)) {
+                                    ForEach(model.formats, id: \.self) { option in
+                                        Text("\(option.height)p · \(option.fps) fps").tag(option)
+                                    }
+                                }
+                            }
+                        } footer: {
+                            if framing {
+                                Text("Drag the boxes into place. Pinch to zoom. Keep the camera still during Lock.")
+                            }
+                        }
+                        if let lock = model.lock {
+                            Section("Setup Check") {
+                                CaptureReadings(lock: lock, check: model.preview.setup)
+                                if let check = model.preview.setup, max(check.input.flicker, check.response.flicker) > 8
+                                {
+                                    Text(
+                                        model.settings.flickerCompensation
+                                            ? "Flicker reduction is on. Setup Check shows the original light levels."
+                                            : "Unlock and try Reduce lighting flicker under Sensitivity."
+                                    )
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                if model.phase == .locked {
+                                    Button("Run details", systemImage: "square.and.pencil") { showDetails = true }
+                                }
+                            }
+                        }
+                        if framing {
+                            DetectionControls(settings: $model.settings) { showDetails = true }
+                                .onChange(of: model.settings.flickerCompensation) { _, _ in model.refreshFeed() }
                         }
                     }
-                }
-                RegionEditor(
-                    size: CGSize(width: model.format.width, height: model.format.height),
-                    orientation: .identity, regions: $model.regions
-                ) {
-                    if let image = model.fixtureImage {
-                        Image(decorative: image, scale: 1).resizable()
-                    } else {
-                        CameraSurface(camera: model.camera)
+                    .contentMargins(.horizontal, 12, for: .scrollContent)
+                    .contentMargins(.top, 8, for: .scrollContent)
+                    .listSectionSpacing(.compact)
+                    .onChange(of: model.phase) { _, phase in
+                        if phase == .recording { scroll.scrollTo(wide ? "feedback" : "preview", anchor: .top) }
                     }
                 }
-                .aspectRatio(16 / 9, contentMode: .fit)
-                .allowsHitTesting(framing)
-                .onChange(of: model.regions) { _, _ in model.refreshFeed() }
-
-                VStack(spacing: 8) {
-                    meter("Input", level: model.preview.input, tint: .mint)
-                    meter("Response", level: model.preview.response, tint: .orange)
-                }
-            } footer: {
-                if framing {
-                    Text("Fit the boxes to the button and screen. Pinch to zoom. Keep both still during Lock.")
-                }
-            }
-            if model.phase == .recording || model.phase == .saving {
-                feedback
-            }
-            if let lock = model.lock {
-                Section("Setup Check") {
-                    CaptureReadings(lock: lock, check: model.preview.setup)
-                }
-            }
-            if framing || model.phase == .locked {
-                Section {
-                    Toggle("Rhythm guide", isOn: $model.rhythm)
-                    Button("Run details", systemImage: "square.and.pencil") { showDetails = true }
-                } footer: {
-                    Text("Start at rest. Hold for one second, then release for one second.")
-                }
-            }
-            if framing {
-                DetectionControls(settings: $model.settings)
+                .frame(width: wide ? min(340, proxy.size.width * 0.43) : nil)
             }
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button(
-                    model.muted ? "Unmute" : "Mute",
-                    systemImage: model.muted ? "speaker.slash.fill" : "speaker.wave.2.fill"
-                ) {
-                    model.muted.toggle()
+                Button(action: model.toggleGuide) {
+                    HStack(spacing: 5) {
+                        Image(systemName: model.rhythm ? "metronome.fill" : "metronome")
+                        Text(model.rhythm ? "Guide on" : "Guide off")
+                    }.font(.subheadline.weight(.medium)).fixedSize()
                 }
+                .tint(model.rhythm ? .lagoon : .secondary)
+                .accessibilityIdentifier("Rhythm guide")
+                .accessibilityLabel(model.rhythm ? "Rhythm guide on" : "Rhythm guide off")
+                .accessibilityHint("Turns on visual press and release prompts, timing tones and result sounds.")
+                .disabled(model.phase == .saving)
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -126,6 +150,22 @@ struct LiveView: View {
         }
     }
 
+    private var preview: some View {
+        @Bindable var model = model
+        let rotation: CameraRotation = model.fixtureImage == nil ? model.rotation : .landscapeRight
+        let size = CGSize(width: model.format.width, height: model.format.height)
+        let transform = rotation.transform(for: model.format)
+        return RegionEditor(size: size, orientation: transform, regions: $model.regions) {
+            if let image = model.fixtureImage {
+                Image(decorative: image, scale: 1).resizable()
+            } else {
+                CameraSurface(camera: model.camera, rotation: $model.rotation)
+            }
+        }
+        .allowsHitTesting(model.phase == .framing)
+        .onChange(of: model.regions) { _, _ in model.refreshFeed() }
+    }
+
     private func action(_ title: String, symbol: String, tint: Color, perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
             Label(title, systemImage: symbol).frame(maxWidth: .infinity).font(.headline)
@@ -141,7 +181,7 @@ struct LiveView: View {
     }
 
     private var feedback: some View {
-        Section("Live Preview") {
+        VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Image(systemName: "record.circle").foregroundStyle(.red)
                 Text(Duration.seconds(model.elapsed).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 2))))
@@ -214,18 +254,62 @@ struct CaptureReadings: View {
 
 private struct CameraSurface: UIViewRepresentable {
     let camera: CameraCapture
+    @Binding var rotation: CameraRotation
+
     func makeUIView(context: Context) -> Preview {
         let view = Preview()
-        view.layer.addSublayer(camera.previewLayer())
+        view.preview = camera.previewLayer(rotation: rotation)
+        view.layer.addSublayer(view.preview)
+        view.changed = { rotation = $0 }
         return view
     }
 
-    func updateUIView(_ uiView: Preview, context: Context) {}
+    func updateUIView(_ uiView: Preview, context: Context) {
+        let angle = CGFloat(rotation.rawValue)
+        if let connection = uiView.preview.connection, connection.videoRotationAngle != angle,
+            connection.isVideoRotationAngleSupported(angle)
+        {
+            connection.videoRotationAngle = angle
+        }
+    }
 
     final class Preview: UIView {
+        var preview: AVCaptureVideoPreviewLayer!
+        var changed: ((CameraRotation) -> Void)?
+        private var last: CameraRotation?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            NotificationCenter.default.removeObserver(self)
+            if window != nil {
+                NotificationCenter.default.addObserver(
+                    self, selector: #selector(refresh),
+                    name: UIDevice.orientationDidChangeNotification, object: nil)
+                refresh()
+            }
+        }
+
+        @objc private func refresh() {
+            guard let orientation = window?.windowScene?.effectiveGeometry.interfaceOrientation else { return }
+            let rotation: CameraRotation
+            switch orientation {
+            case .landscapeLeft: rotation = .landscapeLeft
+            case .landscapeRight: rotation = .landscapeRight
+            case .portraitUpsideDown: rotation = .upsideDown
+            default: rotation = .portrait
+            }
+            guard last != rotation else { return }
+            last = rotation
+            Task { @MainActor [weak self] in self?.changed?(rotation) }
+        }
+
         override func layoutSubviews() {
             super.layoutSubviews()
-            layer.sublayers?.first?.frame = bounds
+            refresh()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            preview.frame = bounds
+            CATransaction.commit()
         }
     }
 }

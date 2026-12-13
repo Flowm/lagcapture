@@ -26,13 +26,14 @@
             playback?.cancel()
             feed = next
             playback = Task {
-                let frames = try RecordingFrames(url: url, regions: next.regions, nominalFPS: 240)
+                let frames = try RecordingFrames(
+                    url: url, regions: next.regions, nominalFPS: 240, needsBackground: next.needsBackground)
                 for try await sample in frames {
                     if sample.stamp.measurementTime > 0.6 { break }
                     next.send(
                         .init(
                             time: sample.stamp.measurementTime, input: sample.input,
-                            response: sample.response, recording: false))
+                            response: sample.response, recording: false, background: sample.background))
                     try await Task.sleep(for: .milliseconds(4))
                 }
             }
@@ -45,12 +46,16 @@
             try FileManager.default.copyItem(at: url, to: destination)
             guard !stopped else { return }
             playback = Task {
-                let frames = try RecordingFrames(url: url, regions: feed.regions, nominalFPS: 240)
+                let frames = try RecordingFrames(
+                    url: url, regions: feed.regions, nominalFPS: 240, needsBackground: feed.needsBackground)
                 let start = ContinuousClock.now
                 for try await sample in frames {
                     let t = sample.stamp.measurementTime
                     try await Task.sleep(until: start + .seconds(t), clock: .continuous)
-                    feed.send(.init(time: t + 1, input: sample.input, response: sample.response, recording: true))
+                    feed.send(
+                        .init(
+                            time: t + 1, input: sample.input, response: sample.response, recording: true,
+                            background: sample.background))
                     if sample.stamp.number.isMultiple(of: 24) { tick(t) }
                 }
                 while !Task.isCancelled { try await Task.sleep(for: .seconds(1)) }

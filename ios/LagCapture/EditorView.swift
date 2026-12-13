@@ -16,9 +16,8 @@ struct EditorView: View {
                 Label("Below 60 fps. Frame sampling limits timing accuracy.", systemImage: "exclamationmark.triangle")
                     .font(.subheadline).foregroundStyle(.orange)
             }
-            DetectionControls(settings: $session.settings)
+            DetectionControls(settings: $session.settings) { showDetails = true }
             Section {
-                Button("Run details", systemImage: "square.and.pencil") { showDetails = true }
                 LabeledContent("Timing Source", value: info.source.label)
                 LabeledContent("Time Scale", value: scaleText(session.settings.timeScale))
             }
@@ -85,7 +84,7 @@ struct RecordingPlacement: View {
                         ProgressView().tint(.white)
                     }
                 }
-                .frame(height: previewHeight)
+                .aspectRatio(previewAspect, contentMode: .fit).frame(maxHeight: 540)
                 .accessibilityIdentifier("Video frame")
                 .task(id: seconds) {
                     do {
@@ -104,9 +103,10 @@ struct RecordingPlacement: View {
                         .accessibilityLabel("Scrub Recording")
                     Text("\(info.fps.formatted(.number.precision(.fractionLength(0...2)))) fps")
                 }
-                .font(.caption.weight(.medium))
+                .font(.caption.weight(.medium)).padding(.horizontal, 12)
                 if let error, image != nil { Text(error).font(.caption).foregroundStyle(.red) }
             }
+            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
         } footer: {
             Text(
                 "Drag the boxes over the button and screen. Drag a corner dot to resize. Pinch to zoom and double-tap to reset."
@@ -114,16 +114,17 @@ struct RecordingPlacement: View {
         }
     }
 
-    private var previewHeight: CGFloat {
+    private var previewAspect: CGFloat {
         let size = CGRect(x: 0, y: 0, width: info.width, height: info.height).applying(
             info.transform)
-        return size.height > size.width ? 350 : 210
+        return size.width / size.height
     }
 
 }
 
 struct DetectionControls: View {
     @Binding var settings: DetectionSettings
+    var editDetails: (() -> Void)? = nil
     @State private var customSelected = false
 
     private var custom: Bool {
@@ -131,7 +132,11 @@ struct DetectionControls: View {
     }
 
     var body: some View {
-        Section("Actuation Point") {
+        Section {
+            if let editDetails {
+                Button("Run details", systemImage: "square.and.pencil", action: editDetails)
+            }
+            Text("Actuation Point").font(.subheadline.weight(.medium)).listRowSeparator(.hidden, edges: .bottom)
             Picker(
                 "Actuation Point",
                 selection: Binding(
@@ -156,9 +161,14 @@ struct DetectionControls: View {
                 }
             }
         }
-        Section("Sensitivity") {
+        Section {
             sensitivity("Input", color: .mint, value: $settings.inputSensitivity)
             sensitivity("Response", color: .orange, value: $settings.responseSensitivity)
+            Toggle("Reduce lighting flicker", isOn: $settings.flickerCompensation)
+        } header: {
+            Text("Sensitivity")
+        } footer: {
+            Text("For pulsing room lights, keep some still background outside both boxes. Screen bands may remain.")
         }
     }
 

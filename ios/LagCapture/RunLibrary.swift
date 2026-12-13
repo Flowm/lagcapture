@@ -28,17 +28,10 @@ final class ReplaySession {
     init(draft: RunDraft, info: RecordingInfo) {
         self.draft = draft
         self.info = info
-        self.regions = Self.initialRegions(width: info.width, height: info.height)
+        self.regions = VideoGeometry.importRegions(
+            size: CGSize(width: info.width, height: info.height), orientation: info.transform)
     }
 
-    static func initialRegions(width: Int, height: Int) -> FrameRegions {
-        let w = max(1, width * 3 / 8)
-        let h = max(1, height / 6)
-        func region(center: Int) -> FrameRegion {
-            FrameRegion(x: min(width - w, max(0, center - w / 2)), y: (height - h) / 2, width: w, height: h)
-        }
-        return FrameRegions(input: region(center: width / 4), response: region(center: width * 3 / 4))
-    }
 }
 
 @Observable

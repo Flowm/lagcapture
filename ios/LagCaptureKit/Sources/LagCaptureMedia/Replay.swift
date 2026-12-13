@@ -41,7 +41,8 @@ public enum Replay {
         settings: DetectionSettings
     ) async throws -> Analysis {
         let frames = try RecordingFrames(
-            url: url, regions: regions, nominalFPS: nominalFPS, timeScale: settings.timeScale)
+            url: url, regions: regions, nominalFPS: nominalFPS, timeScale: settings.timeScale,
+            needsBackground: settings.flickerCompensation)
         return try await Analysis.run(frames, settings: settings)
     }
 }

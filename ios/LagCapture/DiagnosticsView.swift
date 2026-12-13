@@ -12,43 +12,21 @@ struct DiagnosticsView: View {
     var body: some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "video.fill")
-                            .font(.title2)
-                            .foregroundStyle(.teal)
-                        VStack(alignment: .leading) {
-                            Text("Camera test").font(.headline)
-                            Text("1080p  ·  240 fps  ·  HEVC")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Button {
-                        if model.phase == .recording {
-                            model.stop()
-                        } else {
-                            Task { await model.record() }
-                        }
-                    } label: {
-                        Label(
-                            model.phase == .recording ? "Stop recording" : "Start recording",
-                            systemImage: model.phase == .recording ? "stop.fill" : "record.circle"
-                        )
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .tint(model.phase == .recording ? .red : .accentColor)
-                    .disabled(model.phase != .idle && model.phase != .recording)
+                Button {
+                    if model.phase == .recording { model.stop() } else { Task { await model.record() } }
+                } label: {
+                    Label(
+                        model.phase == .recording ? "Stop recording" : "Start recording",
+                        systemImage: model.phase == .recording ? "stop.fill" : "record.circle"
+                    ).frame(maxWidth: .infinity)
                 }
-                .padding(.vertical, 6)
+                .buttonStyle(.borderedProminent)
+                .tint(model.phase == .recording ? .red : .accentColor)
+                .disabled(model.phase != .idle && model.phase != .recording)
             } header: {
-                Text("Frame timing")
+                Text("Camera · 1080p · 240 fps · HEVC")
             } footer: {
-                Text(
-                    "Record for several minutes on an iPhone. Stop to compare camera drops with gaps in the saved video."
-                )
+                Text("Record a few minutes to compare camera drops with video gaps.")
             }
 
             Section {
@@ -64,7 +42,7 @@ struct DiagnosticsView: View {
                 Text("Inspect a video")
             } footer: {
                 Text(
-                    "Photos loads the original video, including from iCloud. Camera and Photos copies stay in Files under On My iPhone › LagCapture."
+                    "Camera and Photos copies stay in Files › On My iPhone › LagCapture."
                 )
             }
             .disabled(model.phase != .idle)
@@ -78,7 +56,8 @@ struct DiagnosticsView: View {
             if let timing = model.timing { results(timing) }
             if let metrics = model.metrics { capture(metrics) }
         }
-        .navigationTitle("Diagnostics")
+        .listSectionSpacing(.compact)
+        .navigationTitle("Diagnostics").navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(model.phase != .idle)
         .onChange(of: selection) { _, item in
             guard let item else { return }

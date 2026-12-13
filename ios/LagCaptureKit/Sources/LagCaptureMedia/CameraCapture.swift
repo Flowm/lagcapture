@@ -79,11 +79,12 @@
             }
         }
 
-        @MainActor public func previewLayer() -> AVCaptureVideoPreviewLayer {
+        @MainActor public func previewLayer(rotation: CameraRotation) -> AVCaptureVideoPreviewLayer {
             let layer = AVCaptureVideoPreviewLayer(session: session)
             layer.videoGravity = .resizeAspect
-            if let connection = layer.connection, connection.isVideoRotationAngleSupported(0) {
-                connection.videoRotationAngle = 0
+            let angle = CGFloat(rotation.rawValue)
+            if let connection = layer.connection, connection.isVideoRotationAngleSupported(angle) {
+                connection.videoRotationAngle = angle
             }
             return layer
         }
@@ -98,7 +99,9 @@
             guard session.isRunning else { throw DiagnosticError.unavailable("The camera could not start.") }
         }
 
-        public func record(to url: URL) -> AsyncThrowingStream<CaptureMetrics, Error> {
+        public func record(to url: URL, rotation: CameraRotation = .landscapeRight) -> AsyncThrowingStream<
+            CaptureMetrics, Error
+        > {
             AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
                 queue.async { [self] in
                     guard self.updates == nil, self.writer == nil else {
@@ -110,7 +113,7 @@
                     continuation.onTermination = { [weak self] _ in self?.stop() }
                     do {
                         try self.startSession()
-                        try self.prepareWriter(url)
+                        try self.prepareWriter(url, rotation: rotation)
                         self.updates?.yield(self.metrics)
                     } catch {
                         self.finish(error)
@@ -157,7 +160,7 @@
             )
         }
 
-        private func prepareWriter(_ url: URL) throws {
+        private func prepareWriter(_ url: URL, rotation: CameraRotation) throws {
             let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
             let settings: [String: Any] = [
                 AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: format.width, AVVideoHeightKey: format.height,
@@ -165,6 +168,7 @@
             ]
             let video = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
             video.mediaTimeScale = 60_000
+            video.transform = rotation.transform(for: format)
             guard writer.canApply(outputSettings: settings, forMediaType: .video), writer.canAdd(video) else {
                 throw DiagnosticError.unavailable("Cannot encode this format as HEVC.")
             }
@@ -238,7 +242,10 @@
                     .init(
                         time: time, input: regions.input.samples(base: base, stride: stride),
                         response: regions.response.samples(base: base, stride: stride), recording: recording,
-                        white: white))
+                        white: white,
+                        background: feed.needsBackground
+                            ? regions.backgroundSamples(
+                                base: base, stride: stride, width: format.width, height: format.height) : []))
                 if dropped && recording { metrics.previewDrops += 1 }
             } else if format == .diagnostic {
                 let row = base.advanced(by: (540 - 64) * stride)

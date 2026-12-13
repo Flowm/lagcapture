@@ -7,14 +7,30 @@ struct ReviewPlayer: View {
     let run: TestRun
     let library: RunLibrary
     @State private var movie: ReviewMovie?
+    @State private var overview: SignalOverview?
     @State private var player: AVPlayer?
     @State private var frame = 0
     @State private var selected = 0
     @State private var playing = false
+    @State private var scrubbing = false
     @State private var still: CGImage?
     @State private var problem: String?
     @State private var saving = false
+    @State private var edit: FrameEdit?
+    @State private var expanded = false
+    @State private var undoRun: TestRun?
     @State private var loadedFrame: Int?
+
+    private enum Display: Equatable {
+        case playback
+        case scrub(Int)
+        case still(Int)
+    }
+
+    private var display: Display {
+        if playing { return .playback }
+        return scrubbing ? .scrub(frame) : .still(frame)
+    }
 
     private var presses: [Press] { run.analysis.presses }
     private var events: [Int] {
@@ -23,20 +39,76 @@ struct ReviewPlayer: View {
 
     var body: some View {
         Group {
-            if let movie, let player {
-                ScrollView {
-                    VStack(spacing: 14) {
-                        video(player)
-                        transport(movie, player)
-                        SignalCharts(run: run, trace: movie.trace, frame: frame)
-                        if !playing { corrections(movie.trace) }
-                    }.padding(.horizontal)
+            if let movie, let player, let overview {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 10) {
+                            video(player).id("video")
+                            transport(movie, player)
+                            SignalChart(
+                                run: run, trace: movie.trace, overview: overview, frame: frame, seek: seek,
+                                scrubbing: $scrubbing)
+                            if let edit {
+                                frameChoice(edit, movie.trace)
+                            } else {
+                                quickActions(movie.trace)
+                            }
+                            if !playing && edit == nil && (!presses.isEmpty || run.unpairedResponses != nil) {
+                                Button {
+                                    withAnimation { expanded.toggle() }
+                                } label: {
+                                    HStack {
+                                        Image(systemName: "slider.horizontal.3")
+                                        if presses.indices.contains(selected) {
+                                            Text("Press \(selected + 1)")
+                                            Spacer()
+                                            Text(presses[selected].displayOutcome).foregroundStyle(.secondary)
+                                        } else {
+                                            Text("Unpaired responses")
+                                            Spacer()
+                                        }
+                                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                            .font(.caption.weight(.semibold))
+                                    }
+                                    .font(.subheadline.weight(.medium)).padding(.vertical, 10)
+                                    .contentShape(Rectangle())
+                                }
+                                .accessibilityIdentifier("Correct events")
+                                .accessibilityHint("Show or hide event corrections")
+                            }
+                            if expanded && !playing && edit == nil {
+                                CorrectionPanel(
+                                    run: run, trace: movie.trace, selected: $selected,
+                                    seek: { index in
+                                        seek(index)
+                                        withAnimation { proxy.scrollTo("video", anchor: .top) }
+                                    },
+                                    begin: { change, index in
+                                        expanded = false
+                                        edit = change
+                                        seek(index)
+                                        withAnimation { proxy.scrollTo("video", anchor: .top) }
+                                    },
+                                    apply: { apply($0, movie.trace) }
+                                )
+                                .id("corrections")
+                                .disabled(saving)
+                                .onAppear { withAnimation { proxy.scrollTo("corrections", anchor: .bottom) } }
+                            }
+                        }.padding(.horizontal)
+                    }
                 }
-                .task(id: playing ? -1 : frame) {
-                    if playing {
+                .task(id: display) { [display] in
+                    switch display {
+                    case .scrub(let index):
+                        let time = movie.trace.points[index].stamp.presentationTime
+                        await player.seek(
+                            to: CMTime(seconds: time, preferredTimescale: 1_000_000_000),
+                            toleranceBefore: .zero, toleranceAfter: .zero)
+                    case .playback:
+                        expanded = false
                         await play(movie, player)
-                    } else {
-                        let requested = frame
+                    case .still(let requested):
                         do {
                             let image = try await movie.image(at: requested)
                             try Task.checkCancellation()
@@ -62,6 +134,7 @@ struct ReviewPlayer: View {
                 let player = AVPlayer(url: url)
                 player.isMuted = true
                 self.player = player
+                self.overview = SignalOverview(movie.trace, settings: run.analysis.settings)
                 self.movie = movie
             } catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
@@ -92,6 +165,7 @@ struct ReviewPlayer: View {
                 return
             }
             frame = movie.trace.frame(atPresentationTime: player.currentTime().seconds)
+            selectPress(at: frame)
             if frame == points.count - 1 {
                 playing = false
                 return
@@ -108,8 +182,8 @@ struct ReviewPlayer: View {
             let map = VideoGeometry(size: size, orientation: info.transform, viewport: proxy.size)
             ZStack(alignment: .topLeading) {
                 Color.black
-                PlayerSurface(player: player).opacity(playing ? 1 : 0)
-                if !playing {
+                PlayerSurface(player: player).opacity(playing || scrubbing ? 1 : 0)
+                if !playing && !scrubbing {
                     if let still, loadedFrame == frame {
                         Image(decorative: still, scale: 1).resizable().scaledToFit()
                             .frame(width: proxy.size.width, height: proxy.size.height)
@@ -127,7 +201,7 @@ struct ReviewPlayer: View {
                     if run.responses.contains(where: { $0.frame == frame }) { badge("Response", .orange) }
                 }.padding(8)
             }.clipShape(RoundedRectangle(cornerRadius: 12))
-        }.aspectRatio(projected.width / projected.height, contentMode: .fit).frame(maxHeight: 340)
+        }.aspectRatio(projected.width / projected.height, contentMode: .fit).frame(maxHeight: 360)
     }
 
     private func badge(_ name: String, _ color: Color) -> some View {
@@ -138,9 +212,13 @@ struct ReviewPlayer: View {
         playing = false
         player?.pause()
         frame = index
-        if let match = presses.firstIndex(where: { $0.input?.frame == index || $0.response?.frame == index }) {
-            selected = match
-        }
+        if edit == nil { selectPress(at: index) }
+    }
+
+    private func selectPress(at index: Int) {
+        guard let movie else { return }
+        let time = movie.trace.points[index].stamp.measurementTime
+        selected = presses.lastIndex { ($0.input?.time ?? $0.travel.lowerBound) <= time } ?? 0
     }
 
     private func transport(_ movie: ReviewMovie, _ player: AVPlayer) -> some View {
@@ -153,12 +231,6 @@ struct ReviewPlayer: View {
                 Spacer()
                 Text(milliseconds(movie.trace.points[frame].stamp.measurementTime))
             }.font(.caption.monospacedDigit())
-            if last > 0 {
-                Slider(
-                    value: Binding(get: { Double(frame) }, set: { seek(Int($0)) }),
-                    in: 0...Double(last), step: 1
-                ).accessibilityLabel("Frame")
-            }
             HStack {
                 control("Previous event", "backward.end.fill") { if let previous { seek(previous) } }.disabled(
                     previous == nil)
@@ -166,7 +238,7 @@ struct ReviewPlayer: View {
                 control(playing ? "Pause" : "Play", playing ? "pause.fill" : "play.fill") {
                     if playing { player.pause() }
                     playing.toggle()
-                }.buttonStyle(.borderedProminent)
+                }.buttonStyle(.borderedProminent).disabled(edit != nil)
                 control("Next frame", "forward.frame.fill") { seek(min(last, frame + 1)) }.disabled(frame == last)
                 control("Next event", "forward.end.fill") { if let next { seek(next) } }.disabled(next == nil)
             }.buttonStyle(.bordered)
@@ -177,99 +249,65 @@ struct ReviewPlayer: View {
         Button(action: action) { Image(systemName: symbol).frame(maxWidth: .infinity) }.accessibilityLabel(name)
     }
 
-    private func corrections(_ trace: ReviewTrace) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Corrections").font(.headline)
-                Spacer()
-                if !presses.isEmpty {
-                    Picker("Press", selection: $selected) {
-                        ForEach(presses.indices, id: \.self) { i in Text("Press \(i+1)").tag(i) }
-                    }
-                }
-            }
-            if presses.indices.contains(selected) {
-                let press = presses[selected]
-                let number = selected + 1
-                Text(press.displayOutcome).font(.subheadline)
-                if case .measurement = press.outcome {
-                    Button(press.excluded ? "Include Measurement" : "Exclude Measurement") {
-                        apply([press.excluded ? .include(press: number) : .exclude(press: number)], trace)
-                    }
-                }
-                if case .rejected = press.outcome {
-                    if let crossing = trace.suggestedInput(for: press) {
-                        Button("Accept at estimated frame \(crossing.frame)") {
-                            apply([.accept(press: number, inputFrame: nil)], trace)
-                        }
-                    } else {
-                        Text("No usable Hold. Step to the Input Event to accept this Press.").font(.caption)
-                    }
-                    Button("Accept using frame \(frame)") { apply([.accept(press: number, inputFrame: frame)], trace) }
-                }
-                if let input = press.input {
-                    eventControls("Input", event: input, kind: .input, trace: trace)
-                    if let response = press.response {
-                        eventControls("Response", event: response, kind: .response, trace: trace)
-                    } else {
-                        Button("Set Response here") {
-                            apply(
-                                [
-                                    .add(event: .response, frame: frame),
-                                    .pair(inputFrame: input.frame, responseFrame: frame),
-                                ], trace)
-                        }
-                    }
-                    Menu("Change pairing") {
-                        ForEach(run.responses, id: \.frame) { event in
-                            Button("Response · frame \(event.frame)") {
-                                apply([.pair(inputFrame: input.frame, responseFrame: event.frame)], trace)
-                            }.disabled(press.response?.frame == event.frame)
-                        }
-                    }.disabled(run.responses.isEmpty)
-                }
-            }
-            Menu("Add event at frame \(frame)") {
-                Button("Input") { apply([.add(event: .input, frame: frame)], trace) }
-                Button("Response") { apply([.add(event: .response, frame: frame)], trace) }
-            }
-            ForEach(run.unpairedResponses ?? [], id: \.frame) { event in
-                Menu("Unpaired Response · frame \(event.frame)") {
-                    Button("Go to event") { seek(event.frame) }
-                    Button("Move here") { apply([.moveResponse(from: event.frame, to: frame)], trace) }
-                    Button("Delete", role: .destructive) { apply([.removeResponse(frame: event.frame)], trace) }
-                }
-            }
-            Text(
-                "Select a Press, step to a frame, then choose an event to move or delete. Pair added Responses using Change pairing."
-            )
-            .font(.caption).foregroundStyle(.secondary)
-        }.buttonStyle(.bordered).padding().background(.quaternary, in: RoundedRectangle(cornerRadius: 16))
-            .disabled(saving || loadedFrame != frame)
+    private func quickActions(_ trace: ReviewTrace) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                add(.input, trace)
+            } label: {
+                Label("Add Input", systemImage: "plus").frame(maxWidth: .infinity)
+            }.tint(.lagoon).disabled(presses.contains { $0.input?.frame == frame })
+            Button {
+                add(.response, trace)
+            } label: {
+                Label("Add Response", systemImage: "plus").frame(maxWidth: .infinity)
+            }.tint(.orange).disabled(run.responses.contains { $0.frame == frame })
+            Button("Undo", systemImage: "arrow.uturn.backward") {
+                if let undoRun { save(undoRun, undoing: true) }
+            }.labelStyle(.iconOnly).disabled(undoRun == nil || playing)
+        }
+        .font(.subheadline.weight(.medium)).buttonStyle(.bordered)
+        .disabled(scrubbing || saving || (!playing && loadedFrame != frame))
     }
 
-    private func eventControls(_ label: String, event: Event, kind: Correction.Kind, trace: ReviewTrace) -> some View {
-        HStack {
-            Button("\(label) · \(event.frame)") { seek(event.frame) }
-            Spacer()
-            Menu("Edit \(label)") {
-                Button("Move to frame \(frame)") {
-                    apply([.move(press: selected + 1, event: kind, frame: frame)], trace)
-                }
-                Button("Delete \(label)", role: .destructive) {
-                    apply([.delete(press: selected + 1, event: kind)], trace)
-                }
+    private func add(_ kind: Correction.Kind, _ trace: ReviewTrace) {
+        if playing { seek(frame) }
+        do {
+            try save(run.addingEvent(kind, at: frame, trace: trace))
+        } catch { problem = error.localizedDescription }
+    }
+
+    private func frameChoice(_ change: FrameEdit, _ trace: ReviewTrace) -> some View {
+        let changes = change.changes(at: frame)
+        return VStack(spacing: 8) {
+            Text(change.title).font(.headline)
+            Text("Step or drag the timeline to select the frame.").font(.caption).foregroundStyle(
+                .secondary)
+            HStack {
+                Button("Cancel") { edit = nil }.buttonStyle(.bordered)
+                Button("Use frame \(frame)") { apply(changes, trace) }
+                    .buttonStyle(.borderedProminent).disabled(loadedFrame != frame || changes.isEmpty)
             }
-        }
+        }.disabled(saving).frame(maxWidth: .infinity).padding(.vertical, 12)
+            .background(Color.lagoon.opacity(0.1), in: RoundedRectangle(cornerRadius: 15))
     }
 
     private func apply(_ changes: [Correction], _ trace: ReviewTrace) {
+        do {
+            try save(changes.reduce(run) { try $0.applying($1, trace: trace) })
+        } catch { problem = error.localizedDescription }
+    }
+
+    private func save(_ updated: TestRun, undoing: Bool = false) {
+        guard !saving else { return }
         saving = true
+        let previous = run
         Task {
             defer { saving = false }
             do {
-                let updated = try changes.reduce(run) { try $0.applying($1, trace: trace) }
                 try await library.save(updated)
+                undoRun = undoing ? nil : previous
+                edit = nil
+                if updated.analysis.presses.isEmpty && updated.unpairedResponses == nil { expanded = false }
                 selected =
                     updated.analysis.presses.firstIndex { $0.input?.frame == frame || $0.response?.frame == frame }
                     ?? min(selected, max(0, updated.analysis.presses.count - 1))

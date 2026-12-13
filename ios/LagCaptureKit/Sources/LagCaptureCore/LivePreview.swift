@@ -6,24 +6,30 @@ import Foundation
 public struct LiveFeed: Sendable {
     public struct Sample: Sendable {
         public let time: Double
-        public let input, response: [UInt8]
+        public let input, response, background: [UInt8]
         public let recording: Bool
         public let white: UInt8
 
-        public init(time: Double, input: [UInt8], response: [UInt8], recording: Bool, white: UInt8 = 235) {
+        public init(
+            time: Double, input: [UInt8], response: [UInt8], recording: Bool, white: UInt8 = 235,
+            background: [UInt8] = []
+        ) {
             self.time = time
             self.input = input
             self.response = response
             self.recording = recording
             self.white = white
+            self.background = background
         }
     }
 
     public let regions: FrameRegions
+    public let needsBackground: Bool
     private let stream: AsyncStream<Sample>
     private let sink: AsyncStream<Sample>.Continuation
 
-    public init(regions: FrameRegions) {
+    public init(regions: FrameRegions, needsBackground: Bool = false) {
+        self.needsBackground = needsBackground
         self.regions = regions
         (stream, sink) = AsyncStream.makeStream(of: Sample.self, bufferingPolicy: .bufferingNewest(8))
     }
@@ -42,6 +48,7 @@ public struct LiveFeed: Sendable {
     ) async {
         guard var clock = try? FrameClock(nominalFPS: Double(format.fps)) else { return }
         var detector = ButtonDetector(settings: settings)
+        var meters = FlickerCompensator()
         var first: Sample?
         var input = CheckAccumulator()
         var response = CheckAccumulator()
@@ -64,8 +71,10 @@ public struct LiveFeed: Sendable {
             else { continue }
             let refresh = sample.time - lastUpdate >= 0.08
             if refresh {
-                preview.input = Double(difference(baseline.input, sample.input))
-                preview.response = Double(difference(baseline.response, sample.response))
+                let levels = meters.adjusted(
+                    input: sample.input, response: sample.response, background: sample.background)
+                preview.input = Double(difference(baseline.input, levels.0))
+                preview.response = Double(difference(baseline.response, levels.1))
                 lastUpdate = sample.time
             }
             if locked && preview.setup == nil {
@@ -76,7 +85,9 @@ public struct LiveFeed: Sendable {
                 }
             }
             if sample.recording, let stamp = try? clock.next(presentationTime: sample.time) {
-                detector.consume(RegionFrame(stamp: stamp, input: sample.input, response: sample.response))
+                detector.consume(
+                    RegionFrame(
+                        stamp: stamp, input: sample.input, response: sample.response, background: sample.background))
                 if let press = detector.nextPreviewPress() {
                     preview.last = press
                     preview.count += 1

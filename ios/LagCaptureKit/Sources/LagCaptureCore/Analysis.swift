@@ -7,6 +7,12 @@ public struct DetectionSettings: Codable, Equatable, Sendable {
     public var minimumRest = 0.4
     public var minimumHold = 0.1
     public var maximumHold = 2.0
+    // Absent in recordings made before flicker compensation was available.
+    private var reduceFlicker: Bool?
+    public var flickerCompensation: Bool {
+        get { reduceFlicker == true }
+        set { reduceFlicker = newValue ? true : nil }
+    }
 
     public init() {}
 

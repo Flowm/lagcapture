@@ -15,8 +15,8 @@ public enum CorrectionError: LocalizedError {
     }
 }
 
-private extension Press {
-    var lastFrameBeforePress: Double {
+extension Press {
+    fileprivate var lastFrameBeforePress: Double {
         if manualInput == true, let input { return input.bracket.lowerBound }
         return travel.lowerBound
     }
@@ -25,6 +25,30 @@ private extension Press {
 extension TestRun {
     public var responses: [Event] {
         (analysis.presses.compactMap(\.response) + (unpairedResponses ?? [])).sorted { $0.frame < $1.frame }
+    }
+
+    /// One tap saves the new event and any unambiguous pairing together.
+    /// Never replace an existing pair to make room for a new Response.
+    public func addingEvent(_ kind: Correction.Kind, at frame: Int, trace: ReviewTrace) throws -> Self {
+        let added = try applying(.add(event: kind, frame: frame), trace: trace)
+        let presses = added.analysis.presses
+        let time = trace.points[frame].stamp.measurementTime
+        guard let index = presses.lastIndex(where: { ($0.input?.time ?? $0.travel.lowerBound) <= time }),
+            let input = presses[index].input, presses[index].response == nil
+        else { return added }
+        let next = presses.dropFirst(index + 1).first?.lastFrameBeforePress ?? .infinity
+        let end = min(input.time + 0.5 + 1e-9, next)
+        let responseFrame: Int
+        switch kind {
+        case .response:
+            guard time <= end else { return added }
+            responseFrame = frame
+        case .input:
+            let candidates = (added.unpairedResponses ?? []).filter { $0.time >= time && $0.time <= end }
+            guard input.frame == frame, candidates.count == 1, let response = candidates.first else { return added }
+            responseFrame = response.frame
+        }
+        return try added.applying(.pair(inputFrame: input.frame, responseFrame: responseFrame), trace: trace)
     }
 
     /// The saved Analysis is the current snapshot. Corrections record the user's

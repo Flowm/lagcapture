@@ -74,19 +74,22 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 - **Home:** the Runs library, newest first, showing title, date, sample count and median for each run. Actions: New Live Run, Import Video, and selecting several runs to open Compare. No tabs.
 - **Live:**
   - Drag and resize the regions on the camera preview, with pinch-to-zoom. The previous run's regions and settings are the starting point.
-  - A live signal meter for each region.
-  - Setup Check warnings after Lock.
-  - ✓ or ✗ (with the reason) for each Press, on screen and as a sound. The sound can be muted.
-  - An optional rhythm guide, off by default: an on-screen cue plus a metronome alternating a 1 s press and a 1 s release.
-- **Region editor for imported videos:** the same editor, shown on a paused frame you can scrub to.
+  - The preview follows the interface orientation. The movie stores its starting orientation as a track transform. Regions remain in unrotated sensor coordinates.
+  - Run details and Actuation Point share one section in both setup screens.
+  - A live signal meter for each region. Optional flicker reduction estimates common brightness changes outside the two regions for preview, Replay and frame review. It defaults to off and leaves the movie and Setup Check unchanged.
+  - Setup Check warnings after Lock. When returning from the background, reopen the preview with the same settings and regions, and repeat Lock if it was active. Never restart recording automatically.
+  - Show each Press Outcome with its reason. One Guide button controls visual prompts, the alternating one-second press and release tones, and outcome sounds. The guide starts off.
+- **Region editor for imported videos:** the same editor, shown on a paused frame you can scrub to. Place Input below Response in the displayed orientation by default.
 - **Review:**
   - Stats header: median, P95, min, max, mean, Jitter (σ), the unflagged median and P95, the count of each Press Outcome, the number of Flagged Measurements, and the typical Uncertainty Interval.
   - When Expected Latency is set: bias (mean error), the share of Uncertainty Intervals that contain the expected value, and the worst error.
   - Latency over time with uncertainty bars and Travel Range, with flagged and excluded Measurements marked, plus a histogram.
-  - A frame-by-frame player: region outlines, event markers, and both region signals plotted below the video with the Sensitivity and Actuation Point lines. Step one frame at a time or jump to the next event.
+  - The frame player displays region outlines and event markers. One timeline plots Input and Response on a shared brightness scale with their Sensitivity thresholds. Progress and the Actuation Point are optional and hidden by default. Tap or drag to seek, zoom near a frame, step one frame at a time or jump between events.
   - Corrections in the player: move, delete or add an event, change a pairing, accept a Rejected Press, exclude a Measurement. Accepting a Rejected Press that has no usable Hold requires choosing the Input Event frame by hand.
+  - Add Input or Response at the current frame with one tap. Automatically pair compatible unmatched events within the search window. Confirm the new frame when moving an event. Offer one-step undo while the player is open.
   - A Detection Settings editor with Reprocess.
 - **Compare:** 2–6 runs, with an overlaid cumulative distribution (CDF) chart, a box plot per run, and a side-by-side stats table showing each run's median difference from the first selected run.
+- **Original video export:** Review and Compare offer the saved movie files through the share sheet, without overlays or re-encoding.
 - **CSV export:**
   - One row per Press, with every Press Outcome included.
   - Columns: `run_id, run_title, expected_latency_ms, press_index, input_kind, outcome, reason, input_event_s, response_event_s, latency_ms, lower_ms, upper_ms, travel_range_lower_ms, travel_range_upper_ms, flagged, excluded, travel_ms, hold_ms`. Empty cells where a value doesn't apply.

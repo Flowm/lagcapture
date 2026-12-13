@@ -33,12 +33,11 @@ final class LaunchTests: XCTestCase {
         app.buttons["New Live Run"].tap()
         let lock = app.buttons["Lock"]
         guard lock.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
-        let rhythm = app.switches["Rhythm guide"].firstMatch
-        XCTAssertEqual(rhythm.value as? String, "0")
-        rhythm.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        XCTAssertEqual(rhythm.value as? String, "1")
-        app.buttons["Mute"].tap()
-        XCTAssertTrue(app.buttons["Unmute"].exists)
+        let rhythm = app.buttons["Rhythm guide"]
+        XCTAssertEqual(rhythm.label, "Rhythm guide off")
+        rhythm.tap()
+        XCTAssertEqual(rhythm.label, "Rhythm guide on")
+        XCTAssertFalse(app.buttons["Mute"].exists)
         app.buttons["Key · 50%"].tap()
         lock.tap()
         let start = app.buttons["Start recording"]
@@ -46,7 +45,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(
             app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'low contrast'")).firstMatch.waitForExistence(
                 timeout: 5))
-        app.buttons["Unmute"].tap()
+        XCTAssertEqual(rhythm.label, "Rhythm guide on")
         start.tap()
         let outcome = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Press 1'")).firstMatch
         guard outcome.waitForExistence(timeout: 7) else { return XCTFail(app.debugDescription) }
@@ -60,13 +59,58 @@ final class LaunchTests: XCTestCase {
         app.buttons["New Live Run"].tap()
         XCTAssertTrue(lock.waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["Key · 50%"].isSelected)
-        XCTAssertEqual(rhythm.value as? String, "0")
+        XCTAssertEqual(rhythm.label, "Rhythm guide off")
+    }
+
+    func testLivePreviewResumesAfterBackground() {
+        let app = launch()
+        app.buttons["New Live Run"].tap()
+        let lock = app.buttons["Lock"]
+        XCTAssertTrue(lock.waitForExistence(timeout: 8))
+        app.buttons["Key · 50%"].tap()
+        app.buttons["Rhythm guide"].tap()
+        let box = app.descendants(matching: .any)["Move Input"]
+        let center = box.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        center.press(forDuration: 0.15, thenDragTo: center.withOffset(CGVector(dx: 12, dy: 0)))
+        let placement = box.value as? String
+        func suspend() {
+            XCUIDevice.shared.press(.home)
+            XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5))
+            app.activate()
+        }
+        suspend()
+        XCTAssertTrue(lock.waitForExistence(timeout: 8))
+        XCTAssertEqual(box.value as? String, placement)
+        XCTAssertTrue(app.buttons["Key · 50%"].isSelected)
+        XCTAssertEqual(app.buttons["Rhythm guide"].label, "Rhythm guide on")
+        lock.tap()
+        let start = app.buttons["Start recording"]
+        XCTAssertTrue(start.waitForExistence(timeout: 6))
+        suspend()
+        XCTAssertTrue(start.waitForExistence(timeout: 8))
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'low contrast'")).firstMatch.waitForExistence(
+                timeout: 6))
+        XCTAssertFalse(app.buttons["Stop recording"].exists)
     }
 
     private func importMovie(_ app: XCUIApplication) {
         app.buttons["Import Video"].tap()
         app.buttons["Calibration fixture"].tap()
         XCTAssertTrue(app.navigationBars["Place regions"].waitForExistence(timeout: 8))
+    }
+
+    // The test display has its two targets side by side, unlike the default phone setup.
+    private func placeCalibrationRegions(_ app: XCUIApplication) {
+        let input = app.descendants(matching: .any)["Move Input"]
+        let response = app.descendants(matching: .any)["Move Response"]
+        XCTAssertGreaterThan(input.frame.minY, response.frame.maxY)
+        let dx = input.frame.width * 2 / 3
+        let dy = (input.frame.midY - response.frame.midY) / 2
+        for (box, sign) in [(input, CGFloat(-1)), (response, CGFloat(1))] {
+            let center = box.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            center.press(forDuration: 0.15, thenDragTo: center.withOffset(CGVector(dx: sign * dx, dy: sign * dy)))
+        }
     }
 
     func testCancelledImportIsAbsentAfterRelaunch() {
@@ -86,6 +130,7 @@ final class LaunchTests: XCTestCase {
 
     private func analyzeFixture(_ app: XCUIApplication, mechanical: Bool) {
         importMovie(app)
+        placeCalibrationRegions(app)
         if mechanical { app.buttons["Key · 50%"].tap() }
         app.buttons["Analyze"].tap()
         XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 12))
@@ -104,7 +149,7 @@ final class LaunchTests: XCTestCase {
         app.buttons["Previous frame"].tap()
         next.tap()
         XCTAssertTrue(app.staticTexts["Current frame"].label.contains("260"))
-        app.swipeUp()
+        app.buttons["Correct events"].tap()
         app.buttons["Exclude Measurement"].tap()
         guard app.buttons["Include Measurement"].waitForExistence(timeout: 5) else {
             return XCTFail(app.debugDescription)
@@ -128,6 +173,8 @@ final class LaunchTests: XCTestCase {
         app.alerts.buttons["Cancel"].tap()
         app.buttons["Cancel"].tap()
         app.buttons["Frame review"].tap()
+        XCTAssertTrue(app.buttons["Correct events"].waitForExistence(timeout: 10))
+        app.buttons["Correct events"].tap()
         XCTAssertTrue(app.buttons["Include Measurement"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["Detection Settings"].tap()
@@ -143,7 +190,70 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(median.waitForExistence(timeout: 8))
         XCTAssertTrue(median.wait(for: \.label, toEqual: "2.50 ms", timeout: 8), median.label)
         app.buttons["Frame review"].tap()
+        XCTAssertTrue(app.buttons["Correct events"].waitForExistence(timeout: 10))
+        app.buttons["Correct events"].tap()
         XCTAssertTrue(app.buttons["Exclude Measurement"].waitForExistence(timeout: 10))
+    }
+
+    func testGuidedCorrectionAndOriginalVideoShare() {
+        let app = launch()
+        analyzeFixture(app, mechanical: true)
+        app.buttons["Frame review"].tap()
+        let edit = app.buttons["Correct events"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 10))
+        app.buttons["Near frame"].tap()
+        app.buttons["Whole run"].tap()
+        edit.tap()
+        app.buttons["Move Response"].tap()
+        XCTAssertTrue(app.staticTexts["Current frame"].label.contains("260"))
+        app.buttons["Next frame"].tap()
+        app.buttons["Use frame 261"].tap()
+        edit.tap()
+        XCTAssertTrue(app.staticTexts["Show frame 261"].exists)
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(app.staticTexts["Show frame 260"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Export"].tap()
+        app.buttons["Share original video"].tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 5) || app.buttons["Copy"].exists)
+    }
+
+    func testScrubAndAddPairedEvents() {
+        let app = launch()
+        analyzeFixture(app, mechanical: true)
+        app.buttons["Frame review"].tap()
+        let chart = app.descendants(matching: .any)["Signal timeline"]
+        XCTAssertTrue(chart.waitForExistence(timeout: 12))
+        let reading = app.descendants(matching: .any)["Progress reading"]
+        XCTAssertFalse(reading.exists)
+        let progress = app.descendants(matching: .any)["Show progress"]
+        progress.tap()
+        XCTAssertTrue(reading.waitForExistence(timeout: 3))
+        progress.tap()
+        XCTAssertFalse(reading.exists)
+        let current = app.staticTexts["Current frame"]
+        func position() -> Int {
+            let frame = current.label.split(separator: " ").dropFirst().first ?? ""
+            return Int(frame.replacingOccurrences(of: ",", with: "")) ?? -1
+        }
+        let start = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
+        let end = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
+        start.tap()
+        XCTAssertTrue((110...130).contains(position()), current.label)
+        start.press(forDuration: 0.15, thenDragTo: end)
+        XCTAssertTrue((470...490).contains(position()), current.label)
+        app.buttons["Near frame"].tap()
+        let before = position()
+        start.press(forDuration: 0.15, thenDragTo: end)
+        XCTAssertTrue((before - 12...before - 6).contains(position()), current.label)
+        let input = position()
+        app.buttons["Add Input"].tap()
+        app.buttons["Next frame"].tap()
+        app.buttons["Add Response"].tap()
+        app.buttons["Correct events"].tap()
+        XCTAssertTrue(app.staticTexts["Show frame \(input)"].exists)
+        XCTAssertTrue(app.staticTexts["Show frame \(input + 1)"].exists)
+        XCTAssertTrue(app.staticTexts["4.17 ms"].exists)
     }
 
     func testPlaybackStopsAtLastFrame() {
@@ -182,6 +292,8 @@ final class LaunchTests: XCTestCase {
         let first = app.descendants(matching: .any)["Comparison run 1"]
         guard first.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         XCTAssertTrue(first.label.contains("First"))
+        app.buttons["Export"].tap()
+        XCTAssertTrue(app.buttons["Share original videos"].waitForExistence(timeout: 4))
         app.buttons["Export CSV"].tap()
         XCTAssertTrue(
             app.otherElements["ActivityListView"].waitForExistence(timeout: 5) || app.buttons["Copy"].exists,
@@ -191,6 +303,7 @@ final class LaunchTests: XCTestCase {
     func testCalibrationReplay() {
         let app = launch()
         importMovie(app)
+        placeCalibrationRegions(app)
         app.sliders["Scrub Recording"].adjust(toNormalizedSliderPosition: 0.3)
         let box = app.descendants(matching: .any)["Move Response"]
         let original = box.frame

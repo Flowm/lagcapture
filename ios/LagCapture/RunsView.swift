@@ -125,7 +125,7 @@ struct RunsView: View {
                         ReviewPlayer(run: entry.run, library: library)
                     }
                 case .compare(let ids):
-                    CompareView(runs: ids.compactMap { id in library.entries.first { $0.id == id }?.run })
+                    CompareView(entries: ids.compactMap { id in library.entries.first { $0.id == id } })
                 case .diagnostics: DiagnosticsView()
                 case .live: LiveView(library: library)
                 }

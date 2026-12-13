@@ -68,6 +68,7 @@ import Testing
     let reopened = RunStore(root: root)
     let entries = try await reopened.library()
     #expect(entries.map(\.run) == [second, run])
+    #expect(try Data(contentsOf: entries[1].movie) == original)
     #expect(entries.last?.bytes == Int64(original.count + before.count))
     try await reopened.delete(run)
     #expect(!FileManager.default.fileExists(atPath: folder.path))
@@ -113,6 +114,23 @@ import Testing
             let outside = map.encoded(CGRect(x: -9999, y: -9999, width: 100, height: 100))
             #expect(outside.x >= 0 && outside.y >= 0)
             #expect(outside.x + outside.width <= 640 && outside.y + outside.height <= 360)
+        }
+    }
+}
+
+@Test func importedInputStartsBelowResponseInDisplaySpace() {
+    let size = CGSize(width: 1920, height: 1080)
+    for rotation in [CameraRotation.portrait, .landscapeLeft, .landscapeRight, .upsideDown] {
+        for mirror in [CGFloat(-1), CGFloat(1)] {
+            let orientation = rotation.transform(for: .diagnostic).scaledBy(x: mirror, y: 1)
+            let regions = VideoGeometry.importRegions(size: size, orientation: orientation)
+            let map = VideoGeometry(size: size, orientation: orientation, viewport: CGSize(width: 350, height: 540))
+            let input = map.display(regions.input)
+            let response = map.display(regions.response)
+            #expect(input.minY > response.maxY)
+            #expect(abs(input.midX - response.midX) < 0.001)
+            #expect(map.encoded(input) == regions.input)
+            #expect(map.encoded(response) == regions.response)
         }
     }
 }

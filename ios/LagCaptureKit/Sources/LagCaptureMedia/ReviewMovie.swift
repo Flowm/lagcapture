@@ -15,7 +15,8 @@ public struct ReviewMovie: Sendable {
         let analysis = run.analysis
         let frames = try RecordingFrames(
             url: url, regions: analysis.regions,
-            nominalFPS: info.fps, timeScale: analysis.settings.timeScale)
+            nominalFPS: info.fps, timeScale: analysis.settings.timeScale,
+            needsBackground: analysis.settings.flickerCompensation)
         trace = try await ReviewTrace.read(frames, settings: analysis.settings)
         guard trace.points.count == analysis.frameCount else {
             throw DiagnosticError.unavailable("The movie no longer matches this Analysis.")

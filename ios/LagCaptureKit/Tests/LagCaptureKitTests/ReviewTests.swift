@@ -151,3 +151,30 @@ private func snapshot(_ frames: SequenceFrames) async throws -> (TestRun, Review
     #expect(new.corrections.isEmpty && new.analysis.summary.excluded == 0)
     #expect(new.regions[0].sensitivity == 0.62 && new.analysis.settings == settings)
 }
+
+@Test func quickEventsPairInEitherOrderAndRespectWindows() async throws {
+    let (run, trace) = try await snapshot(SequenceFrames())
+    let input = try run.addingEvent(.input, at: 110, trace: trace)
+    let pair = try input.addingEvent(.response, at: 115, trace: trace)
+    #expect(pair.analysis.summary.measurements == 2)
+    #expect(pair.analysis.presses.last?.response?.frame == 115)
+    #expect(pair.unpairedResponses == nil)
+    #expect(pair.analysis.presses.first == run.analysis.presses.first)
+    let reverse = try run.addingEvent(.response, at: 115, trace: trace)
+        .addingEvent(.input, at: 110, trace: trace)
+    #expect(reverse.analysis == pair.analysis)
+    let late = try input.addingEvent(.response, at: 161, trace: trace)
+    #expect(late.analysis.summary.missed == 1)
+    #expect(late.unpairedResponses?.first?.frame == 161)
+    let extra = try pair.addingEvent(.response, at: 116, trace: trace)
+    #expect(extra.analysis == pair.analysis)
+    #expect(extra.unpairedResponses?.first?.frame == 116)
+    #expect(throws: CorrectionError.duplicate) {
+        try pair.addingEvent(.input, at: 110, trace: trace)
+    }
+    let ambiguous = try run.addingEvent(.response, at: 115, trace: trace)
+        .addingEvent(.response, at: 116, trace: trace)
+        .addingEvent(.input, at: 110, trace: trace)
+    #expect(ambiguous.unpairedResponses?.count == 2)
+    #expect(ambiguous.analysis.summary.missed == 1)
+}

@@ -71,12 +71,13 @@ public struct FrameClock: Sendable {
 /// The two owned, tightly packed 8-bit brightness planes outlive the camera or decoder callback.
 public struct RegionFrame: Sendable {
     public let stamp: FrameStamp
-    public let input, response: [UInt8]
+    public let input, response, background: [UInt8]
 
-    public init(stamp: FrameStamp, input: [UInt8], response: [UInt8]) {
+    public init(stamp: FrameStamp, input: [UInt8], response: [UInt8], background: [UInt8] = []) {
         self.stamp = stamp
         self.input = input
         self.response = response
+        self.background = background
     }
 }
 
