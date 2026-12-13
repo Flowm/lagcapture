@@ -126,3 +126,21 @@ test("interruptions clear held inputs and show a restart warning", async () => {
     assert.match(p.warning.textContent, message);
   }
 });
+
+test("preset crossings fall halfway between adjacent levels", () => {
+  for (const percent of [50, 90]) {
+    const p = page(60);
+    p.crossing.valueAsNumber = percent;
+    p.settings.input();
+    let previous = 0;
+    for (let i = 0; i < 66; i++) {
+      p.advance();
+      const fill = parseFloat(p.bar.style.width);
+      if (previous < percent && fill >= percent) {
+        assert.ok(Math.abs((previous + fill) / 2 - percent) < 1e-8);
+      }
+      previous = fill;
+    }
+    assert.equal(previous, 100);
+  }
+});

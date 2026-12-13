@@ -48,8 +48,8 @@ func interpolatesProgress(point: Double) async throws {
         Issue.record("Missing measurement")
         return
     }
-    #expect(abs(measurement.travelRange.lowerBound - 0.06) < 1e-10)
-    #expect(abs(measurement.travelRange.upperBound - 0.16) < 1e-10)
+    #expect(abs(measurement.travelRange.lowerBound - 0.055) < 1e-10)
+    #expect(abs(measurement.travelRange.upperBound - 0.155) < 1e-10)
     #expect(measurement.travelRange.contains(measurement.latency))
 }
 
@@ -78,7 +78,7 @@ func interpolatesProgress(point: Double) async throws {
 @Test func firstResponseWinsAndWindowIsBounded() async throws {
     let early = try await Analysis.run(SequenceFrames(response: { $0 == 51 || $0 == 64 ? 255 : 0 }, input: ramp))
     #expect(early.presses.first?.outcome == .earlyResponse)
-    #expect(early.presses.first?.response?.time == 0.51)
+    #expect(early.presses.first?.response?.time == 0.505)
     #expect(early.summary.responseWarning)
     var settings = DetectionSettings()
     settings.actuationPoint = 1

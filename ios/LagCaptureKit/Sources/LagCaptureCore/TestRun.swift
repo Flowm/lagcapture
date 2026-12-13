@@ -38,6 +38,7 @@ public struct RunDetails: Codable, Equatable, Sendable {
     public var title = ""
     public var description = ""
     public var expectedLatency: Double?
+    public var isDemo: Bool?
 
     public init() {}
 }
@@ -77,6 +78,7 @@ public struct TestRun: Identifiable, Codable, Equatable, Sendable {
     public internal(set) var analysis: Analysis
     public internal(set) var unpairedResponses: [Event]?
     public var corrections: [Correction]
+    var history: CorrectionHistory?
 
     init(
         draft: RunDraft, appVersion: String, recording: RecordingInfo, details: RunDetails,
@@ -108,6 +110,7 @@ public struct TestRun: Identifiable, Codable, Equatable, Sendable {
     mutating func replaceAnalysis(_ analysis: Analysis) {
         regions = Self.placements(for: analysis)
         self.analysis = analysis
+        history = nil
         unpairedResponses = nil
         corrections = []
     }

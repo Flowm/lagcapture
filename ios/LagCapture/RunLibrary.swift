@@ -5,7 +5,7 @@ import SwiftUI
 enum Route: Hashable {
     case editor
     case review(String)
-    case player(String)
+    case player(String, press: Int? = nil)
     case compare([String])
     case live, diagnostics
 }
@@ -13,6 +13,7 @@ enum Route: Hashable {
 enum ImportSource {
     case file(URL)
     case photos(String)
+    case demo(URL)
 }
 
 @Observable
@@ -37,6 +38,9 @@ final class ReplaySession {
 @Observable
 final class RunLibrary {
     let store: RunStore
+    let captureDirectory: URL
+    private(set) var pending: [SavedCapture] = []
+    private(set) var unreadable: [String] = []
     var entries: [LibraryEntry] = []
     var path: [Route] = []
     var editor: ReplaySession?
@@ -48,17 +52,20 @@ final class RunLibrary {
         case deleting = "Deleting…"
     }
     private(set) var activity: Activity?
+    private(set) var progress: Double?
+    private var progressID: UUID?
     var ready = false
     private var work: Task<Void, Never>?
 
     init() {
-        var root = URL.documentsDirectory.appending(path: "Runs", directoryHint: .isDirectory)
+        var directory = URL.documentsDirectory
         #if DEBUG
             if let testID = Self.testID {
-                root = URL.applicationSupportDirectory.appending(path: "Tests-\(testID.uuidString)")
+                directory = URL.applicationSupportDirectory.appending(path: "Tests-\(testID.uuidString)")
             }
         #endif
-        store = RunStore(root: root)
+        captureDirectory = directory
+        store = RunStore(root: directory.appending(path: "Runs", directoryHint: .isDirectory))
     }
 
     #if DEBUG
@@ -72,6 +79,8 @@ final class RunLibrary {
         do {
             try await store.clearInterruptedImports()
             entries = try await store.library()
+            unreadable = await store.unreadable
+            refreshRecovery()
         } catch { problem = error.localizedDescription }
         ready = true
     }
@@ -81,6 +90,8 @@ final class RunLibrary {
         self.activity = activity
         work = Task {
             defer {
+                self.progressID = nil
+                self.progress = nil
                 self.activity = nil
                 work = nil
             }
@@ -107,6 +118,10 @@ final class RunLibrary {
                     try await store.copy(url, into: draft)
                     timing = .file
                     title = url.deletingPathExtension().lastPathComponent
+                case .demo(let url):
+                    try await store.copy(url, into: draft)
+                    timing = .file
+                    title = "Demo · 50 ms"
                 case .photos(let id):
                     date = try await PhotoRecording.copyOriginal(identifier: id, to: draft.movie)
                     timing = .photosOriginal
@@ -116,6 +131,14 @@ final class RunLibrary {
                 try Task.checkCancellation()
                 let session = ReplaySession(draft: draft, info: info)
                 session.details.title = title
+                if case .demo = source {
+                    session.details.isDemo = true
+                    session.details.expectedLatency = 0.05
+                    session.settings.actuationPoint = 0.5
+                    session.regions = FrameRegions(
+                        input: FrameRegion(x: 32, y: 120, width: 192, height: 48),
+                        response: FrameRegion(x: 288, y: 120, width: 192, height: 48))
+                }
                 editor = session
                 path = [.editor]
             } catch {
@@ -134,6 +157,18 @@ final class RunLibrary {
         }
     }
 
+    private func reporter(duration: Double) -> @Sendable (Double) -> Void {
+        let id = UUID()
+        progressID = id
+        progress = 0
+        return { [weak self] elapsed in
+            Task { @MainActor in
+                guard let self, self.progressID == id, duration > 0 else { return }
+                self.progress = max(self.progress ?? 0, min(0.99, elapsed / duration))
+            }
+        }
+    }
+
     func analyze(_ session: ReplaySession, keepOriginal: Bool = false) {
         perform(.analyzing) { [self] in
             let analysis: Analysis
@@ -142,7 +177,8 @@ final class RunLibrary {
             } else {
                 analysis = try await Replay.analyze(
                     session.draft.movie, nominalFPS: session.info.fps,
-                    regions: session.regions, settings: session.settings)
+                    regions: session.regions, settings: session.settings, frameHeight: session.info.height,
+                    progress: reporter(duration: session.info.duration * session.settings.timeScale))
                 if session.settings.timeScale == 1, let scale = analysis.suggestedTimeScale {
                     session.originalAnalysis = analysis
                     session.suggestedScale = scale
@@ -156,10 +192,22 @@ final class RunLibrary {
         }
     }
 
+    func refreshRecovery() {
+        do { pending = try SavedCapture.pending(in: captureDirectory) }
+        catch { problem = error.localizedDescription }
+    }
+
+    func discardCapture(_ capture: SavedCapture) {
+        do {
+            try capture.removeTemporaryFiles()
+            refreshRecovery()
+        } catch { problem = error.localizedDescription }
+    }
+
     func finishLive(_ saved: SavedCapture) {
         perform(.analyzing) { [self] in
-            let run = try await saved.analyze(in: store, appVersion: appVersion)
-            try? FileManager.default.removeItem(at: saved.url)
+            let run = try await saved.analyze(in: store, appVersion: appVersion, progress: reporter(duration: 1))
+            discardCapture(saved)
             try await review(run)
         }
     }
@@ -176,19 +224,23 @@ final class RunLibrary {
 
     func reprocess(_ run: TestRun, settings: DetectionSettings, regions: FrameRegions) {
         perform(.analyzing) { [self] in
-            try await Replay.reprocess(run, settings: settings, regions: regions, in: store)
+            try await Replay.reprocess(run, settings: settings, regions: regions, in: store,
+                progress: reporter(duration: run.recording.duration * settings.timeScale))
             entries = try await store.library()
         }
     }
 
     func save(_ run: TestRun) async throws {
-        try await store.save(run)
-        entries = try await store.library()
+        let bytes = try await store.save(run)
+        if let index = entries.firstIndex(where: { $0.id == run.id }) {
+            entries[index] = LibraryEntry(run: run, movie: entries[index].movie, bytes: bytes)
+        }
     }
 
     func delete(_ run: TestRun) {
         perform(.deleting) { [self] in
             try await store.delete(run)
+            ReviewMovie.discardCache(for: try await store.movie(for: run))
             entries.removeAll { $0.id == run.id }
             path = []
         }

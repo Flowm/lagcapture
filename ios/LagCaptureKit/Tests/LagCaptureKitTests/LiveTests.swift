@@ -72,8 +72,10 @@ import Testing
 }
 
 @Test func stalledPreviewDoesNotTruncateMovie() async throws {
-    let url = URL.temporaryDirectory.appending(path: "\(UUID()).mov")
-    defer { try? FileManager.default.removeItem(at: url) }
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let url = folder.appending(path: "Camera-\(UUID()).mov")
     let scenario = Scenario(fps: 240, seed: 0, pattern: CalibrationPattern())
     let feed = LiveFeed(regions: scenario.regions)
     var drops = 0
@@ -111,7 +113,14 @@ import Testing
     await #expect(throws: AnalysisError.invalidSettings) { try await bad.analyze(in: store, appVersion: "1") }
     #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
     #expect(FileManager.default.fileExists(atPath: url.path))
-    let run = try await movie.analyze(in: store, appVersion: "1")
+    try movie.checkpoint()
+    let recovered = try #require(SavedCapture.pending(in: folder).first)
+    #expect(recovered.date == movie.date && recovered.capture == movie.capture)
+    #expect(recovered.settings == settings && recovered.regions == scenario.regions)
+    let run = try await recovered.analyze(in: store, appVersion: "1")
+    #expect(run.createdAt == movie.date)
+    try recovered.removeTemporaryFiles()
+    #expect(try SavedCapture.pending(in: folder).isEmpty)
     let final = run.analysis
     let restored = try #require(try await RunStore(root: root).library().first?.run)
     #expect(restored.recording.liveCapture == capture)
@@ -121,6 +130,13 @@ import Testing
         recorded, nominalFPS: restored.recording.fps,
         regions: restored.analysis.regions, settings: restored.analysis.settings)
     #expect(final == reopened)
+    let review = try await ReviewMovie(url: recorded, run: restored)
+    defer { ReviewMovie.discardCache(for: recorded) }
+    // The HEVC encoder can output a keyframe before the previous display frames.
+    for index in 416...422 {
+        let image = try await review.image(at: index)
+        #expect(image.width == scenario.width && image.height == scenario.height)
+    }
     #expect(final.frameCount == scenario.frameCount && final.gapCount == 0)
     #expect(final.summary.measurements == 2)
     #expect(abs(try #require(final.summary.statistics).median - 0.05) < 0.0001)

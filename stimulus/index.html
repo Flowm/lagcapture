@@ -122,7 +122,7 @@ p { max-width: 82ch; margin: 10px 0 }
   <div class="settings" id="settings">
     <label>Delay · frames<input id="delay" type="number" value="3" min="0" max="120" required></label>
     <label>Travel · frames<input id="travel" type="number" value="6" min="1" max="120" required></label>
-    <label>Actuation Point · %<input id="crossing" type="number" value="50" min="1" max="100" required></label>
+    <label>Actuation Point · %<input id="crossing" type="number" value="50" min="1" max="99" required></label>
     <label>Response position<select id="position">
       <option value="beside">Beside input</option>
       <option value="higher">Higher</option>
@@ -154,7 +154,7 @@ p { max-width: 82ch; margin: 10px 0 }
 const byId = id => document.getElementById(id);
 const bar = byId("bar"), response = byId("response"), statusLine = byId("status");
 const controls = ["delay", "travel", "crossing"].map(byId);
-let period, halfCycle, delay, travel, crossing, tick, last, cycle, missed, samples;
+let period, halfCycle, delay, travel, crossing, target, tick, last, cycle, missed, samples;
 let paused = false, valid = false;
 
 function setStatus(text, warning = false) {
@@ -163,7 +163,13 @@ function setStatus(text, warning = false) {
 }
 
 function draw(step) {
-  const fill = Math.max(0, Math.min(1, step / travel));
+  // Put the threshold halfway across a jump, never on a plateau.
+  const gap = crossing === 1 ? target : crossing === travel ? 1 - target
+    : Math.min(0.5 / travel, target, 1 - target);
+  let fill = 0;
+  if (step >= travel) fill = 1;
+  else if (step > 0 && step < crossing) fill = (target - gap) * step / (crossing - 1);
+  else if (step > 0) fill = 1 - (1 - target - gap) * (travel - step) / (travel - crossing);
   bar.style.width = (fill * 100) + "%";
   response.dataset.lit = String(step >= crossing + delay);
 }
@@ -198,6 +204,7 @@ function configure() {
   }
   travel = t;
   delay = d;
+  target = percent / 100;
   crossing = Math.ceil(travel * percent / 100);
   byId("latency").textContent = (delay * period).toFixed(2) + " ms";
   valid = true;

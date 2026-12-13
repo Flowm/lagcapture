@@ -91,6 +91,7 @@ import Testing
     try Data("{".utf8).write(to: incomplete.appending(path: "run.json"))
     let reopened = RunStore(root: root)
     #expect(try await reopened.library().isEmpty)
+    #expect(await reopened.unreadable == [incomplete.lastPathComponent])
     try await reopened.clearInterruptedImports()
     #expect(!FileManager.default.fileExists(atPath: interrupted.movie.path))
     #expect(FileManager.default.fileExists(atPath: incomplete.path))

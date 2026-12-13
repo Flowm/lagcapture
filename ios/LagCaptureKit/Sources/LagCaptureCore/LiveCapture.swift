@@ -67,6 +67,7 @@ public struct LiveCapture: Codable, Equatable, Sendable {
     public let setup: SetupCheck?
     public let cameraDrops, writerStalls, previewDrops: Int
     public let maxCallbackMS: Double
+    public var incomplete: Bool?
 
     public init(
         format: CaptureFormat, lock: CameraLock, setup: SetupCheck?, cameraDrops: Int,

@@ -17,6 +17,7 @@ struct ReviewView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
+                    if run.details.isDemo == true { Text("Synthetic calibration").foregroundStyle(.secondary) }
                     Text(run.displayTitle).font(.headline)
                     if !run.details.description.isEmpty {
                         Text(run.details.description).foregroundStyle(.secondary)
@@ -40,7 +41,18 @@ struct ReviewView: View {
                     Label("Frame review", systemImage: "film")
                 }
             }
-            if run.recording.liveCapture == nil && analysis.regions.heightWarning(frameHeight: run.recording.height) {
+            if analysis.algorithmVersion != Analysis.currentVersion {
+                Text("This run uses earlier timing rules. Reprocess to update the measurements.")
+                    .foregroundStyle(.orange)
+            }
+            if let check = analysis.initialCheck {
+                Section("Setup Check · Initial rest") {
+                    ForEach(check.warnings, id: \.self) { Text($0).foregroundStyle(.orange) }
+                    NoiseGuidance(check: check, settings: analysis.settings)
+                    LabeledContent("Input noise", value: check.input.noise.formatted(.number.precision(.fractionLength(1))))
+                    LabeledContent("Response noise", value: check.response.noise.formatted(.number.precision(.fractionLength(1))))
+                }
+            } else if run.recording.liveCapture == nil && analysis.regions.heightWarning(frameHeight: run.recording.height) {
                 Text("The regions are at different heights. Rolling shutter may affect latency.")
             }
             if summary.responseWarning || analysis.unstableResponse || run.recording.fps < 60 {
@@ -93,26 +105,41 @@ struct ReviewView: View {
                 Section("Presses") {
                     ForEach(Array(analysis.presses.enumerated()), id: \.offset) { index, press in
                         DisclosureGroup {
+                            NavigationLink("Review this press", value: Route.player(run.id, press: index))
+                            if press.recoveredRest == true { Text("Scene changed. A new resting reference was used.") }
+                            if press.noisyResponse == true { Text("Response changed before this press.") }
                             if let input = press.input { eventRow("Input", event: input) }
                             if let response = press.response { eventRow("Response", event: response) }
                             if press.manualInput != true { LabeledContent("Hold", value: milliseconds(press.hold)) }
                         } label: {
-                            LabeledContent("Press \(index + 1)", value: press.displayOutcome)
+                            HStack {
+                                LabeledContent("Press \(index + 1)", value: press.displayOutcome)
+                                if press.noisyResponse == true || press.recoveredRest == true {
+                                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                                }
+                            }
                         }
                     }
                 }
             }
             if let capture = run.recording.liveCapture {
                 Section("Setup Check") {
+                    if capture.incomplete == true {
+                        Text("Recovered interrupted capture. Final camera counters are unavailable.")
+                            .foregroundStyle(.orange)
+                    }
                     CaptureReadings(checking: false, lock: capture.lock, check: capture.setup)
                     LabeledContent("Device", value: run.recording.device ?? "iPhone")
-                    LabeledContent("Camera drops", value: capture.cameraDrops.formatted())
-                    LabeledContent("Writer stalls", value: capture.writerStalls.formatted())
-                    LabeledContent("Live Preview drops", value: capture.previewDrops.formatted())
-                    LabeledContent("Slowest callback", value: milliseconds(capture.maxCallbackMS / 1000))
+                    if capture.incomplete != true {
+                        LabeledContent("Camera drops", value: capture.cameraDrops.formatted())
+                        LabeledContent("Writer stalls", value: capture.writerStalls.formatted())
+                        LabeledContent("Live Preview drops", value: capture.previewDrops.formatted())
+                        LabeledContent("Slowest callback", value: milliseconds(capture.maxCallbackMS / 1000))
+                    }
                 }
             }
             Section("Recording") {
+                LabeledContent("Algorithm", value: String(analysis.algorithmVersion))
                 LabeledContent("Timing Source", value: run.recording.source.label)
                 if analysis.settings.flickerCompensation { LabeledContent("Flicker reduction", value: "On") }
                 LabeledContent("Time Scale", value: scaleText(analysis.settings.timeScale))
@@ -124,7 +151,9 @@ struct ReviewView: View {
                 LabeledContent("Gaps", value: analysis.gapCount.formatted())
                 LabeledContent("Size", value: ByteCountFormatter.string(fromByteCount: entry.bytes, countStyle: .file))
             }
-            ReviewCharts(analysis: analysis)
+            ReviewCharts(analysis: analysis) { index in
+                library.path.append(.player(run.id, press: index))
+            }
             Button("Delete Run", role: .destructive) { deleting = true }
         }
         .monospacedDigit()

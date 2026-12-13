@@ -18,7 +18,8 @@ struct ReviewPlayer: View {
     @State private var saving = false
     @State private var edit: FrameEdit?
     @State private var expanded = false
-    @State private var undoRun: TestRun?
+    let initialPress: Int?
+    @State private var confirmingReset = false
     @State private var loadedFrame: Int?
 
     private enum Display: Equatable {
@@ -126,7 +127,21 @@ struct ReviewPlayer: View {
         .navigationTitle("Frame review")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear { player?.pause() }
+        .toolbar {
+            if let movie, run.canUndo || run.canRedo {
+                Menu("Edit history", systemImage: "clock.arrow.circlepath") {
+                    Button("Undo") { history(false, movie.trace) }.disabled(!run.canUndo)
+                    Button("Redo") { history(true, movie.trace) }.disabled(!run.canRedo)
+                    Button("Reset corrections", role: .destructive) { confirmingReset = true }
+                }.disabled(saving || playing || edit != nil)
+            }
+        }
+        .confirmationDialog("Restore the run to before your edits and clear undo history?",
+            isPresented: $confirmingReset, titleVisibility: .visible) {
+            Button("Reset corrections", role: .destructive) { save(run.restoringBaseline()) }
+        }
         .task {
+            guard movie == nil else { return }
             do {
                 let url = try await library.store.movie(for: run)
                 let movie = try await ReviewMovie(url: url, run: run)
@@ -135,6 +150,14 @@ struct ReviewPlayer: View {
                 player.isMuted = true
                 self.player = player
                 self.overview = SignalOverview(movie.trace, settings: run.analysis.settings)
+                if let initialPress, presses.indices.contains(initialPress) {
+                    let press = presses[initialPress]
+                    let target = press.input?.frame ?? movie.trace.frame(atMeasurementTime: press.travel.lowerBound)
+                    if movie.trace.points.indices.contains(target) {
+                        frame = target
+                        selected = initialPress
+                    }
+                }
                 self.movie = movie
             } catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
@@ -227,9 +250,13 @@ struct ReviewPlayer: View {
         let next = events.first { $0 > frame }
         return VStack(spacing: 4) {
             HStack {
+                Button("−10") { seek(max(0, frame - 10)) }.disabled(frame == 0)
+                    .accessibilityLabel("Back ten frames")
                 Text("Frame \(frame) / \(last)").accessibilityIdentifier("Current frame")
                 Spacer()
                 Text(milliseconds(movie.trace.points[frame].stamp.measurementTime))
+                Button("+10") { seek(min(last, frame + 10)) }.disabled(frame == last)
+                    .accessibilityLabel("Forward ten frames")
             }.font(.caption.monospacedDigit())
             HStack {
                 control("Previous event", "backward.end.fill") { if let previous { seek(previous) } }.disabled(
@@ -262,8 +289,8 @@ struct ReviewPlayer: View {
                 Label("Add Response", systemImage: "plus").frame(maxWidth: .infinity)
             }.tint(.orange).disabled(run.responses.contains { $0.frame == frame })
             Button("Undo", systemImage: "arrow.uturn.backward") {
-                if let undoRun { save(undoRun, undoing: true) }
-            }.labelStyle(.iconOnly).disabled(undoRun == nil || playing)
+                history(false, trace)
+            }.labelStyle(.iconOnly).disabled(!run.canUndo || playing)
         }
         .font(.subheadline.weight(.medium)).buttonStyle(.bordered)
         .disabled(scrubbing || saving || (!playing && loadedFrame != frame))
@@ -272,7 +299,7 @@ struct ReviewPlayer: View {
     private func add(_ kind: Correction.Kind, _ trace: ReviewTrace) {
         if playing { seek(frame) }
         do {
-            try save(run.addingEvent(kind, at: frame, trace: trace))
+            try save(run.recordingEdit(run.addingEvent(kind, at: frame, trace: trace)))
         } catch { problem = error.localizedDescription }
     }
 
@@ -293,19 +320,22 @@ struct ReviewPlayer: View {
 
     private func apply(_ changes: [Correction], _ trace: ReviewTrace) {
         do {
-            try save(changes.reduce(run) { try $0.applying($1, trace: trace) })
+            try save(run.recordingEdit(changes.reduce(run) { try $0.applying($1, trace: trace) }))
         } catch { problem = error.localizedDescription }
     }
 
-    private func save(_ updated: TestRun, undoing: Bool = false) {
+    private func history(_ redo: Bool, _ trace: ReviewTrace) {
+        do { try save(run.changingHistory(redo: redo, trace: trace)) }
+        catch { problem = error.localizedDescription }
+    }
+
+    private func save(_ updated: TestRun) {
         guard !saving else { return }
         saving = true
-        let previous = run
         Task {
             defer { saving = false }
             do {
                 try await library.save(updated)
-                undoRun = undoing ? nil : previous
                 edit = nil
                 if updated.analysis.presses.isEmpty && updated.unpairedResponses == nil { expanded = false }
                 selected =

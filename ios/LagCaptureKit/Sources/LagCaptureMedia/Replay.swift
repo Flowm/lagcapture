@@ -21,7 +21,7 @@ public enum Replay {
         let letters = [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: codec >> $0) }
         return RecordingInfo(
             source: source, recordedAt: originalDate ?? date, width: Int(dimensions.width),
-            height: Int(dimensions.height), fps: Double(fps), duration: duration,
+            height: Int(dimensions.height), fps: liveCapture.map { Double($0.format.fps) } ?? Double(fps), duration: duration,
             codec: String(decoding: letters, as: UTF8.self), transform: transform, device: device,
             stabilizationEnabled: source == .liveCamera ? false : nil, liveCapture: liveCapture)
     }
@@ -38,11 +38,11 @@ public enum Replay {
 
     public static func analyze(
         _ url: URL, nominalFPS: Double, regions: FrameRegions,
-        settings: DetectionSettings
+        settings: DetectionSettings, frameHeight: Int? = nil, progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> Analysis {
         let frames = try RecordingFrames(
             url: url, regions: regions, nominalFPS: nominalFPS, timeScale: settings.timeScale,
             needsBackground: settings.flickerCompensation)
-        return try await Analysis.run(frames, settings: settings)
+        return try await Analysis.run(frames, settings: settings, frameHeight: frameHeight, progress: progress)
     }
 }

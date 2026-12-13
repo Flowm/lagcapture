@@ -25,6 +25,23 @@ private final class Candidate {
     var holdEnd: Double?
     var crossing: Event?
     var overflow = false
+    var noisyResponse = false
+    private var recovery: Sample?
+
+    // Wait for release so a long Hold still has its true duration for slowdown detection.
+    func newRest(_ sample: Sample, settings: DetectionSettings) -> Sample? {
+        guard holdEnd != nil || overflow else { return nil }
+        guard let recovery, difference(recovery.pixels, sample.pixels) < settings.inputThreshold else {
+            recovery = sample
+            return nil
+        }
+        guard sample.stamp.measurementTime - recovery.stamp.measurementTime + timeTolerance >= settings.minimumRest
+        else { return nil }
+        // If a lighting shift started this candidate, avoid using the first real Hold as Rest.
+        if !overflow && difference(rest.pixels, recovery.pixels) > difference(rest.pixels, anchor.pixels)
+            + settings.inputThreshold { return nil }
+        return recovery
+    }
 
     init(start: Int, restDuration: Double, rest: Sample, first: Sample) {
         self.start = start
@@ -86,7 +103,8 @@ private final class Candidate {
         for sample in travel {
             let progress = self.progress(sample)
             if progress >= point {
-                let fraction = (point - lastProgress) / (progress - lastProgress)
+                let jump = lastProgress == 0 && progress == 1
+                let fraction = jump ? 0.5 : (point - lastProgress) / (progress - lastProgress)
                 let lower = previous.measurementTime
                 let upper = sample.stamp.measurementTime
                 return Event(
@@ -108,11 +126,13 @@ private final class Candidate {
         }
     }
 
-    func result(end: Double, settings: DetectionSettings, trace: SignalRecorder?) -> DetectedPress {
+    func result(end: Double, settings: DetectionSettings, trace: SignalRecorder?, recovered: Bool = false) -> DetectedPress {
         let holdStart = anchor.stamp.measurementTime
         let hold = (holdEnd ?? end) - holdStart
         let reason: RejectionReason?
-        if restDuration + timeTolerance < settings.minimumRest {
+        if recovered {
+            reason = hold > settings.maximumHold ? .longHold : .unstable
+        } else if restDuration + timeTolerance < settings.minimumRest {
             reason = .shortRest
         } else if overflow {
             reason = .unstable
@@ -133,13 +153,14 @@ private final class Candidate {
         return DetectedPress(
             start: start, travel: rest.stamp.measurementTime...holdStart, hold: hold,
             rest: restDuration, rejection: reason,
-            input: reason == nil ? crossing : nil)
+            input: reason == nil ? crossing : nil, noisyResponse: noisyResponse, recovered: recovered)
     }
 }
 
 private struct ResponseSample {
     let stamp: FrameStamp
     let changed: Bool
+    var strong = false
 }
 
 /// Pair after segmentation so even a rejected next Press closes the previous search window.
@@ -149,22 +170,27 @@ private struct DetectedPress {
     let hold, rest: Double
     let rejection: RejectionReason?
     let input: Event?
+    let noisyResponse, recovered: Bool
 
     func pair(in timeline: [ResponseSample], until limit: Int) -> Press {
         func result(_ outcome: PressOutcome, response: Event? = nil) -> Press {
-            Press(travel: travel, hold: hold, rest: rest, input: input, response: response, outcome: outcome)
+            Press(travel: travel, hold: hold, rest: rest, input: input, response: response, outcome: outcome,
+                noisyResponse: noisyResponse ? true : nil, recoveredRest: recovered ? true : nil)
         }
         guard let input else { return result(.rejected(rejection ?? .unstable)) }
         var flagged = false
         for index in start..<limit {
             let sample = timeline[index]
-            let time = sample.stamp.measurementTime
+            let bracket = timeline[index - 1].stamp.measurementTime...sample.stamp.measurementTime
+            let time = (bracket.lowerBound + bracket.upperBound) / 2
             if time > input.time + 0.5 + timeTolerance { break }
             flagged = flagged || sample.stamp.gapBefore
-            guard sample.changed else { continue }
+            guard sample.changed,
+                sample.strong || (index + 1 < limit && timeline[index + 1].changed && !timeline[index + 1].stamp.gapBefore)
+            else { continue }
             let response = Event(
                 time: time, frame: sample.stamp.number,
-                bracket: timeline[index - 1].stamp.measurementTime...time)
+                bracket: bracket)
             if time < input.time { return result(.earlyResponse, response: response) }
             let measurement = Measurement.paired(input: input, response: response, travel: travel, flagged: flagged)
             return result(.measurement(measurement), response: response)
@@ -183,6 +209,7 @@ struct ButtonDetector {
     private var timeline: [ResponseSample] = []
     private var presses: [DetectedPress] = []
     private var unstableResponse = false
+    private var noisyRest = false
 
     private var flicker = FlickerCompensator()
     private let trace: SignalRecorder?
@@ -217,9 +244,19 @@ struct ButtonDetector {
         if inputChange >= settings.inputThreshold {
             if let candidate {
                 candidate.update(sample, settings: settings, trace: trace)
+                if let baseline = candidate.newRest(sample, settings: settings) {
+                    presses.append(candidate.result(end: now, settings: settings, trace: trace, recovered: true))
+                    self.candidate = nil
+                    restStart = baseline.stamp.measurementTime
+                    self.rest = Sample(stamp: frame.stamp, pixels: baseline.pixels)
+                    responseReference = frame.response
+                    noisyRest = false
+                }
             } else {
                 responseReference = previousResponse
                 candidate = Candidate(start: timeline.count, restDuration: now - restStart, rest: rest, first: sample)
+                candidate?.noisyResponse = noisyRest
+                noisyRest = false
             }
         } else {
             if let candidate {
@@ -230,6 +267,7 @@ struct ButtonDetector {
             } else {
                 if now - restStart > 0.1 && difference(previousResponse, frame.response) >= settings.responseThreshold {
                     unstableResponse = true
+                    noisyRest = true
                 }
                 // Keep a fixed Rest image so small, cumulative changes still start Travel.
                 self.rest = Sample(stamp: frame.stamp, pixels: rest.pixels)
@@ -245,7 +283,7 @@ struct ButtonDetector {
                     response: Double(responseChange), progress: progress ?? 0))
         }
         let changed = responseChange >= settings.responseThreshold
-        timeline.append(ResponseSample(stamp: frame.stamp, changed: changed))
+        timeline.append(ResponseSample(stamp: frame.stamp, changed: changed, strong: responseChange >= 2 * settings.responseThreshold))
     }
 
     private var delivered = 0
@@ -256,7 +294,11 @@ struct ButtonDetector {
         guard delivered < presses.count, let now = timeline.last?.stamp.measurementTime else { return nil }
         let press = presses[delivered]
         let next = delivered + 1 < presses.count ? presses[delivered + 1].start : candidate?.start
-        if let input = press.input, next == nil, now < input.time + 0.5 { return nil }
+        if let input = press.input, next == nil {
+            // Wait for confirmation of a weak change at the end of the window.
+            guard timeline.count > 1, (timeline[timeline.count - 2].stamp.measurementTime + now) / 2
+                > input.time + 0.5 + timeTolerance else { return nil }
+        }
         delivered += 1
         return press.pair(in: timeline, until: next ?? timeline.count)
     }
@@ -271,7 +313,7 @@ struct ButtonDetector {
             return presses[index].pair(in: timeline, until: end)
         }
         return Analysis(
-            algorithmVersion: settings.flickerCompensation ? 2 : 1, settings: settings, regions: regions,
+            algorithmVersion: Analysis.currentVersion, settings: settings, regions: regions,
             frameCount: timeline.count,
             gapCount: timeline.count { $0.stamp.gapBefore }, unstableResponse: unstableResponse, presses: results)
     }

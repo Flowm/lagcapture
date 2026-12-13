@@ -47,6 +47,10 @@ struct CompareView: View {
     var body: some View {
         let series = RunComparison.ordered(runs)
         List {
+            if Set(runs.map { $0.analysis.algorithmVersion }).count > 1 {
+                Text("These runs use different timing rules. Reprocess older runs before comparing small differences.")
+                    .foregroundStyle(.orange)
+            }
             Section("Selected runs") {
                 ForEach(series.indices, id: \.self) { i in
                     HStack {
@@ -66,6 +70,19 @@ struct CompareView: View {
                 // Keep a visible step and median even for identical calibration runs.
                 let padding = max(1, (maximum - minimum) * 1000 * 0.05)
                 let domain = max(0, minimum * 1000 - padding)...(maximum * 1000 + padding)
+                Section("Individual measurements") {
+                    Chart {
+                        ForEach(series.indices, id: \.self) { i in
+                            let samples = series[i].sorted
+                            ForEach(samples.indices, id: \.self) { j in
+                                PointMark(x: .value("Latency", samples[j] * 1000), y: .value("Run", "Run \(i+1)"))
+                                    .foregroundStyle(colors[i].opacity(0.65))
+                            }
+                        }
+                    }
+                    .chartXScale(domain: domain).frame(height: CGFloat(series.count) * 36 + 32)
+                    .chartXAxisLabel("Latency (ms)")
+                }
                 Section("Cumulative distribution") {
                     distribution(series, domain: domain)
                 }

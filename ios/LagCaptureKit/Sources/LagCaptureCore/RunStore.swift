@@ -12,6 +12,12 @@ public struct LibraryEntry: Identifiable, Sendable {
     public let movie: URL
     public let bytes: Int64
     public var id: String { run.id }
+
+    public init(run: TestRun, movie: URL, bytes: Int64) {
+        self.run = run
+        self.movie = movie
+        self.bytes = bytes
+    }
 }
 
 /// Serialize scans and writes. Only complete packages have the .lagrun extension.
@@ -66,8 +72,10 @@ public actor RunStore {
         return run
     }
 
-    public func save(_ run: TestRun) throws {
-        try write(run, in: folder(run))
+    @discardableResult public func save(_ run: TestRun) throws -> Int64 {
+        let directory = try folder(run)
+        let size = try movie(for: run).resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        return try Int64(size + write(run, in: directory))
     }
 
     public func movie(for run: TestRun) throws -> URL {
@@ -84,7 +92,10 @@ public actor RunStore {
         try files.removeItem(at: folder(run))
     }
 
+    public private(set) var unreadable: [String] = []
+
     public func library() throws -> [LibraryEntry] {
+        unreadable = []
         guard files.fileExists(atPath: root.path) else { return [] }
         let folders = try files.contentsOfDirectory(
             at: root, includingPropertiesForKeys: [.isDirectoryKey],
@@ -99,7 +110,7 @@ public actor RunStore {
                 let run = try? JSONDecoder().decode(TestRun.self, from: data),
                 run.formatVersion == 1, run.id + ".lagrun" == url.lastPathComponent,
                 let size = try? movie.resourceValues(forKeys: [.fileSizeKey]).fileSize
-            else { continue }
+            else { unreadable.append(url.lastPathComponent); continue }
             entries.append(LibraryEntry(run: run, movie: movie, bytes: Int64(size) + Int64(data.count)))
         }
         return entries.sorted { $0.run.createdAt > $1.run.createdAt }
@@ -117,11 +128,12 @@ public actor RunStore {
         return root.appending(path: run.id + ".lagrun", directoryHint: .isDirectory)
     }
 
-    private func write(_ run: TestRun, in directory: URL) throws {
+    @discardableResult private func write(_ run: TestRun, in directory: URL) throws -> Int {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(run)
         try Task.checkCancellation()
         try data.write(to: directory.appending(path: "run.json"), options: .atomic)
+        return data.count
     }
 }

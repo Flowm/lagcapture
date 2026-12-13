@@ -31,6 +31,20 @@ final class LiveSession {
     private var monitor: Task<Void, Never>?
     private var operation: Task<Void, Never>?
     private let tones = LiveTones()
+    private var finalization: UIBackgroundTaskIdentifier = .invalid
+
+    private func protectFinalization() {
+        guard finalization == .invalid else { return }
+        finalization = UIApplication.shared.beginBackgroundTask(withName: "Finish camera movie") { [weak self] in
+            self?.endFinalization()
+        }
+    }
+
+    private func endFinalization() {
+        guard finalization != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(finalization)
+        finalization = .invalid
+    }
     #if DEBUG
         private var fixture: FixtureCamera?
     #endif
@@ -180,7 +194,7 @@ final class LiveSession {
 
     func record(library: RunLibrary) {
         guard phase == .locked, let lock else { return }
-        let url = URL.documentsDirectory.appending(path: "Camera-\(UUID()).mov")
+        let url = library.captureDirectory.appending(path: "Camera-\(UUID()).mov")
         let start = Date()
         let rotation = rotation
         recordingStart = .now
@@ -189,17 +203,28 @@ final class LiveSession {
         UIApplication.shared.isIdleTimerDisabled = true
         operation = Task {
             defer {
+                endFinalization()
                 UIApplication.shared.isIdleTimerDisabled = previous
                 tones.stop()
             }
             do {
                 var device = Self.deviceModel
+                #if DEBUG
+                    if fixture != nil { device = "Simulator fixture" }
+                #endif
+                var provisional = LiveCapture(
+                    format: format, lock: lock, setup: preview.setup, cameraDrops: 0,
+                    writerStalls: 0, previewDrops: 0, maxCallbackMS: 0)
+                provisional.incomplete = true
+                try FileManager.default.createDirectory(at: library.captureDirectory, withIntermediateDirectories: true)
+                try SavedCapture(
+                    url: url, date: start, device: device, capture: provisional, regions: regions,
+                    settings: settings, details: details).checkpoint()
                 var stalls = 0
                 var previewDrops = 0
                 var callback = 0.0
                 #if DEBUG
                     if let fixture {
-                        device = "Simulator fixture"
                         try await fixture.record(to: url) { seconds in self.elapsed = seconds }
                     }
                 #endif
@@ -220,6 +245,7 @@ final class LiveSession {
                 let result = SavedCapture(
                     url: url, date: start, device: device, capture: capture,
                     regions: regions, settings: settings, details: details)
+                try result.checkpoint()
                 saved = result
                 phase = .saved
                 library.finishLive(result)
@@ -230,6 +256,7 @@ final class LiveSession {
     func stop() {
         tones.stop()
         if phase == .recording {
+            protectFinalization()
             phase = .saving
             #if DEBUG
                 fixture?.stop()
@@ -254,7 +281,9 @@ final class LiveSession {
         case .recording:
             // Finish this movie. Returning to the app must never start another recording.
             stop()
-        case .suspended, .saving, .saved, .failed:
+        case .saving:
+            protectFinalization()
+        case .suspended, .saved, .failed:
             break
         }
     }

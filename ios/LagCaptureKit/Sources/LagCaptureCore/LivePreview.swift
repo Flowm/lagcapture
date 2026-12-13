@@ -124,7 +124,7 @@ public struct LivePreview: Sendable {
     public init() {}
 }
 
-private struct CheckAccumulator {
+struct CheckAccumulator {
     var count = 0
     var maxChange: Float = 0
     private var low = Double.infinity

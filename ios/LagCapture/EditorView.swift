@@ -11,6 +11,10 @@ struct EditorView: View {
     var body: some View {
         let info = session.info
         Form {
+            if session.details.isDemo == true {
+                Text("Demo · The screen responds 50 ms after the bar crosses halfway. Tap Analyze to save the demo and check the result.")
+                    .font(.subheadline)
+            }
             RecordingPlacement(info: info, url: session.draft.movie, regions: $session.regions, image: $image)
             if info.fps < 60 {
                 Label("Below 60 fps. Frame sampling limits timing accuracy.", systemImage: "exclamationmark.triangle")

@@ -37,11 +37,11 @@ struct LiveView: View {
         .onDisappear { model.stop() }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .background { model.suspend() }
-            if phase == .active && !showDetails { model.resume(previous: library.entries.first?.run) }
+            if phase == .active && !showDetails { model.resume(previous: library.entries.first(where: { $0.run.details.isDemo != true })?.run) }
         }
         .sheet(isPresented: $showDetails, onDismiss: {
             cameraStopped = false
-            if scenePhase == .active { model.resume(previous: library.entries.first?.run) }
+            if scenePhase == .active { model.resume(previous: library.entries.first(where: { $0.run.details.isDemo != true })?.run) }
         }) {
             if cameraStopped {
                 DetailsSheet(details: model.details) { model.details = $0 }
@@ -86,8 +86,8 @@ struct LiveView: View {
                                 feedback.id("feedback")
                             }
                             VStack(spacing: 8) {
-                                meter("Input", level: model.preview.input, tint: .mint)
-                                meter("Response", level: model.preview.response, tint: .orange)
+                                meter("Input", level: model.preview.input, threshold: model.settings.inputThreshold, tint: .mint)
+                                meter("Response", level: model.preview.response, threshold: model.settings.responseThreshold, tint: .orange)
                             }
                             if framing {
                                 Picker("Format", selection: Binding(get: { model.format }, set: model.reconfigure)) {
@@ -104,6 +104,7 @@ struct LiveView: View {
                         if let lock = model.lock {
                             Section("Setup Check") {
                                 CaptureReadings(lock: lock, check: model.preview.setup)
+                                if let check = model.preview.setup { NoiseGuidance(check: check, settings: model.settings) }
                                 if let check = model.preview.setup, max(check.input.flicker, check.response.flicker) > 8
                                 {
                                     Text(
@@ -192,10 +193,17 @@ struct LiveView: View {
         }.buttonStyle(.borderedProminent).tint(tint)
     }
 
-    private func meter(_ name: String, level: Double, tint: Color) -> some View {
+    private func meter(_ name: String, level: Double, threshold: Float, tint: Color) -> some View {
         HStack {
             Text(name).frame(width: 74, alignment: .leading)
             ProgressView(value: min(level / 64, 1)).tint(tint)
+                .overlay {
+                    GeometryReader { proxy in
+                        Rectangle().frame(width: 2, height: 12)
+                            .position(x: proxy.size.width * CGFloat(threshold) / 64, y: proxy.size.height / 2)
+                    }
+                }
+                .accessibilityValue("Level \(level.formatted()), threshold \(Double(threshold).formatted())")
             Text(level.formatted(.number.precision(.fractionLength(1)))).monospacedDigit().frame(width: 48)
         }.font(.caption.weight(.medium))
     }
@@ -224,6 +232,24 @@ struct LiveView: View {
                 Text("Waiting for the first Press").foregroundStyle(.secondary)
             }
             if model.drops > 0 { Text("Camera drops: \(model.drops)").foregroundStyle(.orange) }
+        }
+    }
+}
+
+struct NoiseGuidance: View {
+    let check: SetupCheck
+    let settings: DetectionSettings
+
+    var body: some View {
+        advice("Input", noise: check.input.noise, threshold: settings.inputThreshold)
+        advice("Response", noise: check.response.noise, threshold: settings.responseThreshold)
+    }
+
+    @ViewBuilder private func advice(_ name: String, noise: Double, threshold: Float) -> some View {
+        if noise >= Double(threshold) * 0.75 {
+            let value = noise.formatted(.number.precision(.fractionLength(1)))
+            Text("\(name) noise \(value) is close to or above the threshold of \(Double(threshold).formatted()). Add light or lower sensitivity.")
+                .font(.subheadline).foregroundStyle(.orange)
         }
     }
 }

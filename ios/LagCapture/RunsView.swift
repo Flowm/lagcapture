@@ -1,4 +1,5 @@
 import LagCaptureCore
+import LagCaptureMedia
 import PhotosUI
 import SwiftUI
 
@@ -30,6 +31,7 @@ struct RunsView: View {
     @State private var choosing = false
     @State private var chosen: [String] = []
     @State private var deleting: TestRun?
+    @State private var discarding: SavedCapture?
 
     var body: some View {
         NavigationStack(path: $library.path) {
@@ -41,7 +43,31 @@ struct RunsView: View {
                         .listRowSeparator(.hidden)
                         .disabled(!library.ready)
                 }
-                if library.entries.isEmpty && library.ready {
+                if !choosing && !library.pending.isEmpty {
+                    Section("Unfinished recordings") {
+                        ForEach(library.pending, id: \.url) { capture in
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(capture.date.formatted()).font(.headline)
+                                if !capture.details.title.isEmpty { Text(capture.details.title) }
+                                if capture.capture.incomplete == true {
+                                    Text("Recording interrupted. The movie may be incomplete.").font(.caption)
+                                }
+                                HStack {
+                                    Button("Recover recording") { library.finishLive(capture) }
+                                    Spacer()
+                                    Button("Discard", role: .destructive) { discarding = capture }
+                                }.buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                }
+                if !library.unreadable.isEmpty {
+                    DisclosureGroup("Unreadable runs (\(library.unreadable.count))") {
+                        Text("These folders are still in Files. Check for missing movies or a newer app version.")
+                        ForEach(library.unreadable, id: \.self) { Text($0).font(.caption) }
+                    }
+                }
+                if library.entries.isEmpty && library.ready && library.pending.isEmpty {
                     ContentUnavailableView {
                         Label("No runs yet", systemImage: "waveform.path.ecg.rectangle")
                             .symbolRenderingMode(.hierarchical).foregroundStyle(Color.lagoon)
@@ -120,9 +146,9 @@ struct RunsView: View {
                     if let entry = library.entries.first(where: { $0.id == id }) {
                         ReviewView(entry: entry, library: library)
                     }
-                case .player(let id):
+                case .player(let id, let press):
                     if let entry = library.entries.first(where: { $0.id == id }) {
-                        ReviewPlayer(run: entry.run, library: library)
+                        ReviewPlayer(run: entry.run, library: library, initialPress: press)
                     }
                 case .compare(let ids):
                     CompareView(entries: ids.compactMap { id in library.entries.first { $0.id == id } })
@@ -137,6 +163,14 @@ struct RunsView: View {
                 ), titleVisibility: .visible, presenting: deleting
             ) { run in
                 Button("Delete Run", role: .destructive) { library.delete(run) }
+            }
+            .confirmationDialog("Discard this unfinished recording?", isPresented: Binding(
+                get: { discarding != nil }, set: { if !$0 { discarding = nil } }
+            ), titleVisibility: .visible, presenting: discarding) { capture in
+                Button("Delete recording", role: .destructive) { library.discardCapture(capture) }
+            }
+            .onChange(of: library.path) { _, path in
+                if path.isEmpty { library.refreshRecovery() }
             }
             .fileImporter(isPresented: $filePicker, allowedContentTypes: [.movie]) { result in
                 switch result {
@@ -163,7 +197,12 @@ struct RunsView: View {
                 ZStack {
                     Color.black.opacity(0.18).ignoresSafeArea()
                     VStack(spacing: 16) {
-                        ProgressView()
+                        if let progress = library.progress {
+                            ProgressView(value: progress).frame(width: 180)
+                            Text(progress.formatted(.percent)).monospacedDigit()
+                        } else {
+                            ProgressView()
+                        }
                         Text(activity.rawValue).font(.headline)
                         if activity == .preparing || activity == .analyzing {
                             Button("Cancel") { library.cancelTask() }
@@ -197,6 +236,9 @@ struct RunsView: View {
             Menu {
                 Button("Photos", systemImage: "photo.on.rectangle") { photoPicker = true }
                 Button("Files", systemImage: "folder") { filePicker = true }
+                if let url = Bundle.main.url(forResource: "UITestCalibration", withExtension: "mov") {
+                    Button("Try demo", systemImage: "play.rectangle") { library.start(.demo(url)) }
+                }
                 #if DEBUG
                     if RunLibrary.testID != nil,
                         let url = Bundle.main.url(forResource: "UITestCalibration", withExtension: "mov")
@@ -229,6 +271,7 @@ private struct RunRow: View {
                 Text(stats.map { milliseconds($0.median) } ?? "—")
                     .font(.headline.monospacedDigit()).foregroundStyle(Color.lagoon)
             }
+            if run.details.isDemo == true { Text("Synthetic calibration").foregroundStyle(.secondary) }
             Text(run.createdAt.formatted(date: .abbreviated, time: .shortened))
             HStack {
                 Text("\(stats?.count ?? 0) measurements")

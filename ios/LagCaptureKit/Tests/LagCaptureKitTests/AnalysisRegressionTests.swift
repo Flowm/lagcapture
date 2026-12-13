@@ -175,3 +175,30 @@ func realCalibrationRecordings() async throws {
         try metrics.check(url.lastPathComponent, biasLimit: frames.framePeriod, minimumCoverage: 0.9)
     }
 }
+
+@Test(arguments: [60, 120, 240])
+func movingKeyPhaseSweep(fps: Int) async throws {
+    var metrics = Accuracy()
+    for seed: UInt32 in 1...64 {
+        // Every column of the moving key is identical. Keep its full vertical resolution.
+        let s = Scenario(fps: fps, seed: seed &* 2_654_435_761, regionWidth: 2)
+        var settings = DetectionSettings()
+        settings.actuationPoint = s.actuationPoint
+        let analysis = try await Analysis.run(SyntheticFrames(s), settings: settings)
+        metrics.record(analysis, latency: s.expectedLatency, count: s.presses.count)
+    }
+    #expect(metrics.errors.count == 128)
+    try metrics.check("phase sweep \(fps)", biasLimit: 0.1 / Double(fps), minimumCoverage: 0.9)
+}
+
+@Test(arguments: [60, 120, 240], [50, 90])
+func centeredCalibration(fps: Int, percent: Int) async throws {
+    let scenario = Scenario(fps: fps, seed: 1, pattern: CalibrationPattern(crossingPercent: percent))
+    var settings = DetectionSettings()
+    settings.actuationPoint = scenario.actuationPoint
+    let report = try await Analysis.run(SyntheticFrames(scenario), settings: settings)
+    #expect(report.algorithmVersion == 3)
+    var metrics = Accuracy()
+    metrics.record(report, latency: 0.05, count: 2)
+    try metrics.check("calibration \(percent)% \(fps)", biasLimit: 0.1 / Double(fps), minimumCoverage: 1)
+}

@@ -214,6 +214,7 @@ private struct LatencyPoint: Identifiable {
 
 struct ReviewCharts: View {
     let analysis: Analysis
+    let openPress: (Int) -> Void
 
     private var points: [LatencyPoint] {
         analysis.presses.enumerated().compactMap { index, press in
@@ -254,7 +255,22 @@ struct ReviewCharts: View {
                         }
                 }
                 .chartXAxisLabel("Recording time (s)").chartYAxisLabel("Latency (ms)").frame(height: 210)
+                .chartOverlay { proxy in
+                    GeometryReader { area in
+                        if let plot = proxy.plotFrame {
+                            let rect = area[plot]
+                            Color.clear.contentShape(Rectangle()).onTapGesture { location in
+                                guard rect.contains(location),
+                                    let time: Double = proxy.value(atX: location.x - rect.minX),
+                                    let closest = data.min(by: { abs($0.time - time) < abs($1.time - time) })
+                                else { return }
+                                openPress(closest.id)
+                            }
+                        }
+                    }
+                }
                 VStack(alignment: .leading, spacing: 6) {
+                    Text("Tap a point to review the press.")
                     Text("Wide gray bars show Travel Range. Thin teal bars show sampling uncertainty.")
                     HStack {
                         Label("Flagged", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)

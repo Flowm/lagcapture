@@ -47,7 +47,8 @@ Keep UI state on the main actor and media work off it. Use Swift Charts and
 Apple frameworks only. Build the package on iOS and macOS, with camera and
 Photos code isolated where platform support differs. Media and Fixtures depend
 on Core. The app links Core and Media. The CLI and tests can also use Fixtures.
-Keep generated videos, test launch options and test data out of Release builds.
+Bundle only the short calibration demo in Release. Keep the simulated camera,
+test launch options and remaining test data in Debug.
 
 ## 1. Prove capture, import and signing
 
@@ -120,9 +121,10 @@ while device and account access are pending.
   with unchanged mean brightness.
 - [x] Recognize Rest, Travel, Hold and Release. Require Rest ≥400 ms and
   Hold 100 ms–2 s. Reject invalid or low-contrast Presses with a reason.
-  Interpolate the Progress crossing at 90%, 50% or a custom Actuation Point.
+  Interpolate continuous Progress at 90%, 50% or a custom Actuation Point.
+  For a single Rest-to-Hold jump, use the midpoint as specified in milestone 7.
   Store Travel Range and ignore releases as inputs.
-- [x] Search for the first Response Region change from Travel start until
+- [x] Search for the first confirmed Response change from Travel start until
   the earlier of the next Press or 500 ms after the Input Event. Assign
   exactly one Press Outcome. Test early, missed, rejected and measured
   cases, including adjacent Presses and end of file.
@@ -172,9 +174,9 @@ while device and account access are pending.
   label. With Expected Latency, add bias, interval coverage and worst error.
 
 **Exit check.** The [simulator tests](../ios/LagCaptureUITests/LaunchTests.swift)
-import a Debug calibration Recording, move a region, analyze, edit Expected
+import the bundled calibration Recording, move a region, analyze, edit Expected
 Latency, relaunch and reopen the run. The first Input and Response times
-(1033.33 and 1083.33 ms) and median (50.00 ms) match the CLI. A cancelled
+(1031.25 and 1081.25 ms) and median (50.00 ms) match the CLI. A cancelled
 import leaves the library empty after relaunch. The
 [package tests](../ios/LagCaptureKit/Tests/LagCaptureKitTests/RunStoreTests.swift)
 also check interrupted writes and mapping through rotation, mirroring, crop
@@ -240,7 +242,7 @@ The [simulator tests](../ios/LagCaptureUITests/LaunchTests.swift) step between
 frames 248 and 249, jump to the Response at 260, play through frame 1199
 and jump back to the Response on frame 740. They reopen an excluded Measurement after
 relaunch and cancel a region change. Reprocessing with the 90% Actuation
-Point clears the exclusion and changes the fixture median from 50 to 2.50 ms.
+Point clears the exclusion and changes the fixture median from 50 to 0.88 ms.
 Compare uses the first selected run as its baseline and opens the share sheet.
 
 The [page tests](../stimulus/calibration.test.mjs) simulate overlapping keys,
@@ -248,11 +250,82 @@ mouse and gamepad buttons, release, focus loss and disconnect. An offline
 WebKit check also verified the top band, overlapping inputs and focus loss.
 Physical gamepad and iPhone checks remain open.
 
+## 7. Measurement correctness
+
+- [x] Use actual timestamp brackets for step changes and manual events. Keep
+  interpolation for continuous Travel. Preserve old results until Reprocess.
+- [x] Center calibration transitions on the selected crossing in both the
+  page and synthetic generator. Cover 50% and 90% through Analysis.
+- [x] Clamp flicker correction and recover from a sustained change of Rest
+  without losing slow Presses or slow-motion detection.
+- [x] Check at least 100 moving-key Presses per rate with varied phase. Require
+  absolute mean signed error below 0.1 frame at 60, 120 and 240 fps, at least
+  90% sampling interval coverage and no extra or rejected Presses.
+- [ ] Film both presets at multiple refresh rates on iPhone. Check the same
+  delay across rates, including non-aligned camera and display clocks.
+
+The synthetic sweep measured 384 Presses. Absolute mean signed error stayed
+below 0.09 ms at each rate. Sampling intervals covered 375 of 384 delays.
+All Presses were measured, with no extras. These results cover the generator
+and detector. Physical timing still requires the filming check above.
+
+## 8. Noise resilience
+
+- [x] Test seeded sensor noise, isolated weak spikes, strong brief flashes
+  and brightness shifts. Confirm weak changes without delaying their timestamps.
+- [x] Warn on individual affected Presses. Give sensitivity guidance from
+  measured Rest noise in live setup and on imported Recordings.
+- [ ] Evaluate averaging stable references on high-ISO and fine-texture clips.
+  Retain cumulative slow movement and verify bias before changing thresholds.
+
+## 9. Recording reliability
+
+- [x] Preserve start time and capture metadata across interruption and relaunch.
+  Offer recovery or explicit discard, and report unreadable library folders.
+- [x] Protect movie finalization when leaving the app. Retry analysis from
+  the saved movie without requiring the original live screen.
+- [ ] Stress the encoder on device. Compare a bounded writer queue against
+  immediate append for frame loss, memory use, quality and thermal load.
+  Check low storage, OS termination and a multi-minute 1080p/240 capture.
+
+The package tests cover recovery from a valid movie and manifest, failed
+Analysis, metadata retention and unreadable packages. An interrupted writer
+can leave an unplayable movie. Verify this path on hardware before release.
+
+## 10. Frame review and corrections
+
+- [x] Cache disposable frame signals by movie identity and detector inputs.
+  Rebuild missing or invalid data. Bound memory for recently viewed frames.
+- [x] Jump from an outlier or Press to its exact event. Preserve explicit
+  frame selection during edits and update only the affected library row.
+- [x] Keep original automatic results and persistent Undo, Redo and Reset.
+  Group one-tap pairing as a single edit. Verify relaunch and Reprocess.
+- [x] Benchmark cold and warm opens and exact stepping on a two-minute
+  240 fps movie. Cover reordered HEVC frames near keyframes.
+- [ ] Repeat at 1080p on iPhone. Evaluate sequential decoding if adjacent
+  seeks still stall.
+
+A Mac Release benchmark repeated the 512 × 288 HEVC calibration clip 24 times
+without re-encoding. Opening the 28,800-frame trace took 3.45 s cold and
+0.11 s cached. Exact seeks across frames 10,000–10,119 took about 20 ms each.
+The first pass exposed a missing frame before a keyframe. Starting the reader
+eight samples earlier fixed it on both passes.
+
+## 11. Usability and polish
+
+- [x] Show analysis progress, detection thresholds on live meters and
+  larger frame jumps. Add a dot plot beside the existing Compare views.
+- [x] Offer an offline calibration demo without needing camera access.
+- [x] Build the unsigned iPhone Release configuration and check that the
+  bundled demo matches the calibration movie used in the simulator.
+- [ ] Check small screens, landscape, large type, VoiceOver and a signed
+  build on iPhone. Confirm the demo stays labeled and Live ignores its settings.
+
 ## Release checks
 
-- [ ] Run the complete Live Mode flow on the simulator with a Recording
-  injected in place of the camera. Verify that only the final Analysis is
-  saved, then check the same flow on hardware.
+- [x] Run the Live Mode flow on the simulator with a Recording injected in
+  place of the camera. Verify the saved measurements against Replay.
+- [ ] Repeat Live Mode on hardware and check that only final Analysis is saved.
 - [ ] From a clean checkout run `make fixtures`, `make test` and
   `make test-ios`. Verify a signed internal TestFlight build on an iPhone,
   including denied permissions, interrupted capture and low storage. Confirm
@@ -260,4 +333,4 @@ Physical gamepad and iPhone checks remain open.
 
 Keep [later phases](DESIGN.md#later-phases) outside v1, including tracking,
 additional Input Kinds, multiple region pairs, rolling-shutter correction,
-sub-frame Response Events and hardware validation of actuation.
+brightness-ramp interpolation and hardware validation of actuation.

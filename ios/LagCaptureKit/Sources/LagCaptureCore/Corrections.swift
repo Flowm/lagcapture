@@ -32,7 +32,7 @@ extension TestRun {
     public func addingEvent(_ kind: Correction.Kind, at frame: Int, trace: ReviewTrace) throws -> Self {
         let added = try applying(.add(event: kind, frame: frame), trace: trace)
         let presses = added.analysis.presses
-        let time = trace.points[frame].stamp.measurementTime
+        let time = try trace.event(frame, algorithmVersion: analysis.algorithmVersion).time
         guard let index = presses.lastIndex(where: { ($0.input?.time ?? $0.travel.lowerBound) <= time }),
             let input = presses[index].input, presses[index].response == nil
         else { return added }
@@ -73,7 +73,7 @@ extension TestRun {
                 ? presses.contains { $0.input?.frame == frame }
                 : responses.contains { $0.frame == frame }
             if exists && frame != except { throw CorrectionError.duplicate }
-            return try trace.event(frame)
+            return try trace.event(frame, algorithmVersion: analysis.algorithmVersion)
         }
         func revise(_ old: Press, input: Event, response: Event?) throws -> Press {
             let travel = old.manualInput == true ? input.time...input.time : old.travel
@@ -96,7 +96,8 @@ extension TestRun {
             }
             var press = Press(
                 travel: travel, hold: old.hold, rest: old.rest, input: input,
-                response: response, outcome: outcome, manualInput: old.manualInput)
+                response: response, outcome: outcome, manualInput: old.manualInput,
+                noisyResponse: old.noisyResponse, recoveredRest: old.recoveredRest)
             if case .measurement = outcome { press.excluded = old.excluded }
             return press
         }
@@ -170,13 +171,21 @@ extension TestRun {
             let next = presses.dropFirst(i + 1).first?.lastFrameBeforePress ?? .infinity
             let end = min(input.time + 0.5, next)
             let used = Set(responses.map(\.frame))
-            let found = trace.points.first {
-                let t = $0.stamp.measurementTime
-                return t > old.travel.lowerBound && t <= end
-                    && $0.response >= Double(analysis.settings.responseThreshold)
-                    && !used.contains($0.stamp.number)
+            let threshold = Double(analysis.settings.responseThreshold)
+            var response: Event?
+            for point in trace.points where point.stamp.measurementTime > old.travel.lowerBound {
+                let index = point.stamp.number
+                let event = try trace.event(index, algorithmVersion: analysis.algorithmVersion)
+                if event.time > end + 1e-9 { break }
+                guard point.response >= threshold, !used.contains(index) else { continue }
+                if analysis.algorithmVersion >= 3, point.response < 2 * threshold {
+                    guard index + 1 < trace.points.count, !trace.points[index + 1].stamp.gapBefore,
+                        trace.points[index + 1].response >= threshold,
+                        trace.points[index + 1].stamp.measurementTime <= next else { continue }
+                }
+                response = event
+                break
             }
-            let response = try found.map { try trace.event($0.stamp.number) }
             presses[i] = try revise(old, input: input, response: response)
         }
         presses.sort {
@@ -199,6 +208,56 @@ extension TestRun {
         copy.analysis.presses = presses
         copy.unpairedResponses = loose.isEmpty ? nil : loose
         copy.corrections.append(correction)
+        return copy
+    }
+}
+
+/// The baseline can include edits made by an older app. Never invent an automatic
+/// result for those runs. Each group represents one user action, including auto-pair.
+struct CorrectionHistory: Codable, Equatable, Sendable {
+    let presses: [Press]
+    let loose: [Event]?
+    let previous: [Correction]
+    var groups: [[Correction]] = []
+    var position = 0
+}
+
+extension TestRun {
+    public var canUndo: Bool { (history?.position ?? 0) > 0 }
+    public var canRedo: Bool { (history?.position ?? 0) < (history?.groups.count ?? 0) }
+
+    public func recordingEdit(_ updated: Self) throws -> Self {
+        guard id == updated.id, updated.corrections.starts(with: corrections),
+            updated.corrections.count > corrections.count else { throw CorrectionError.missingEvent }
+        var copy = updated
+        var edits = history ?? CorrectionHistory(presses: analysis.presses, loose: unpairedResponses, previous: corrections)
+        guard (0...edits.groups.count).contains(edits.position) else { throw CorrectionError.missingEvent }
+        edits.groups = Array(edits.groups.prefix(edits.position))
+        edits.groups.append(Array(updated.corrections.dropFirst(corrections.count)))
+        edits.position += 1
+        copy.history = edits
+        return copy
+    }
+
+    public func restoringBaseline() -> Self {
+        guard let history else { return self }
+        var copy = self
+        copy.analysis.presses = history.presses
+        copy.unpairedResponses = history.loose
+        copy.corrections = history.previous
+        copy.history = nil
+        return copy
+    }
+
+    public func changingHistory(redo: Bool, trace: ReviewTrace) throws -> Self {
+        guard var edits = history, (0...edits.groups.count).contains(edits.position),
+            redo ? canRedo : canUndo else { throw CorrectionError.missingEvent }
+        edits.position += redo ? 1 : -1
+        var copy = restoringBaseline()
+        for group in edits.groups.prefix(edits.position) {
+            for change in group { copy = try copy.applying(change, trace: trace) }
+        }
+        copy.history = edits
         return copy
     }
 }

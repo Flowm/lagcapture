@@ -28,7 +28,7 @@ struct FlickerCompensator {
             let offset = min(max(change.rounded(), Float(min(0, shift))), Float(max(0, shift)))
             guard offset != 0 else { return pixels }
             return vDSP.floatingPointToInteger(
-                vDSP.add(-offset, values), integerType: UInt8.self, rounding: .towardZero)
+                vDSP.clip(vDSP.add(-offset, values), to: 0...255), integerType: UInt8.self, rounding: .towardZero)
         }
         return (correct(input, baseline: inputMean), correct(response, baseline: responseMean))
     }

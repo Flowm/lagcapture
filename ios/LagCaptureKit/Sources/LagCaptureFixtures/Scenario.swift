@@ -22,6 +22,20 @@ public struct CalibrationPattern: Codable, Sendable {
 
     /// The first refresh of the Press already shows one step of Travel.
     var crossingStep: Int { (travelFrames * crossingPercent + 99) / 100 }
+
+    // Mirror the displayed bar. Only the two levels around the crossing
+    // must be symmetric. Keep a monotonic ramp on either side.
+    func fill(step: Int) -> Double {
+        guard step > 0 else { return 0 }
+        guard step < travelFrames else { return 1 }
+        let target = Double(crossingPercent) / 100
+        let gap = crossingStep == 1 ? target : crossingStep == travelFrames ? 1 - target
+            : min(0.5 / Double(travelFrames), target, 1 - target)
+        if step < crossingStep {
+            return (target - gap) * Double(step) / Double(crossingStep - 1)
+        }
+        return 1 - (1 - target - gap) * Double(travelFrames - step) / Double(travelFrames - crossingStep)
+    }
 }
 
 public struct TruePress: Codable, Sendable {
@@ -41,8 +55,9 @@ public struct Scenario: Encodable, Sendable {
     public let frameCount: Int
 
     /// Plan both Presses in seconds before choosing any camera samples.
-    public init(fps: Int, seed: UInt32, pattern: CalibrationPattern? = nil) {
+    public init(fps: Int, seed: UInt32, pattern: CalibrationPattern? = nil, regionWidth: Int = 192) {
         precondition([60, 120, 240].contains(fps))
+        precondition((1...192).contains(regionWidth))
         self.seed = seed
         self.fps = fps
         self.pattern = pattern
@@ -54,8 +69,8 @@ public struct Scenario: Encodable, Sendable {
             default: 0
             }
         regions = FrameRegions(
-            input: FrameRegion(x: 32, y: 120, width: 192, height: 48),
-            response: FrameRegion(x: 288, y: 120 + offset, width: 192, height: 48))
+            input: FrameRegion(x: 32, y: 120, width: regionWidth, height: 48),
+            response: FrameRegion(x: 288, y: 120 + offset, width: regionWidth, height: 48))
         if let pattern {
             let hz = Double(pattern.refreshHz)
             actuationPoint = Double(pattern.crossingPercent) / 100
@@ -93,7 +108,7 @@ public struct Scenario: Encodable, Sendable {
 
 /// Perturb capture independently of the continuous motion and the expected event times.
 public enum CaptureEffect: String, CaseIterable, Sendable {
-    case clean, occlusion, exposureBlur, rollingShutter, pwm, missingResponse, droppedFrame, unevenTiming, slowedExport
+    case clean, sensorNoise, occlusion, exposureBlur, rollingShutter, pwm, missingResponse, droppedFrame, unevenTiming, slowedExport
 }
 
 public struct SyntheticFrames: FrameSource {
@@ -147,7 +162,7 @@ extension Scenario {
         if let pattern {
             let tick = Int((t * Double(pattern.refreshHz) + 1e-10).rounded(.down))
             let step = tick % (2 * pattern.refreshHz) - pattern.refreshHz + 1
-            let columns = input.width * min(pattern.travelFrames, max(0, step)) / pattern.travelFrames
+            let columns = Int((Double(input.width) * pattern.fill(step: step)).rounded())
             if columns > 0 {
                 for y in 0..<input.height {
                     let start = y * input.width
@@ -189,6 +204,17 @@ extension Scenario {
             let lit = responseLit(at: t) && !(effect == .missingResponse && t < presses[0].release)
             let pulse = effect == .pwm && (t * 137).truncatingRemainder(dividingBy: 1) < 0.4
             screen = [UInt8](repeating: (lit ? 235 : 16) - (pulse ? 4 : 0), count: screen.count)
+        }
+        if effect == .sensorNoise {
+            var state = seed &+ UInt32(stamp.number) &* 2_654_435_761
+            func perturb(_ bytes: inout [UInt8]) {
+                for index in bytes.indices {
+                    state = state &* 1_664_525 &+ 1_013_904_223
+                    bytes[index] = UInt8(clamping: Int(bytes[index]) + Int(state >> 29) - 4)
+                }
+            }
+            perturb(&pixels)
+            perturb(&screen)
         }
         return RegionFrame(stamp: stamp, input: pixels, response: screen)
     }

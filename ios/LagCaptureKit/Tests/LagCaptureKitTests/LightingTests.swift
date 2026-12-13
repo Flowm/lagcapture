@@ -79,3 +79,51 @@ import Testing
         }
     }
 }
+
+@Test func mixedPixelsSaturateInsteadOfWrapping() {
+    var filter = FlickerCompensator()
+    _ = filter.adjusted(input: [16, 100], response: [235, 120], background: .init(repeating: 100, count: 24))
+    let bright = filter.adjusted(input: [16, 148], response: [235, 120], background: .init(repeating: 124, count: 24))
+    #expect(bright.0 == [0, 124])
+    let dim = filter.adjusted(input: [16, 100], response: [235, 72], background: .init(repeating: 76, count: 24))
+    #expect(dim.1 == [255, 96])
+}
+
+@Test func changedRestRecoversAfterRelease() async throws {
+    var frames = try SequenceFrames(end: 930, response: { $0 % 200 >= 165 ? 200 : 0 },
+        input: { $0 % 200 >= 150 ? 100 : 0 })
+    frames.samples = frames.samples.map { f in
+        RegionFrame(stamp: f.stamp, input: f.input.map { $0 + (f.stamp.number >= 100 ? 24 : 0) },
+            response: f.response)
+    }
+    let report = try await Analysis.run(frames)
+    #expect(report.presses.first?.recoveredRest == true)
+    #expect(report.summary.rejected == 1)
+    #expect(report.summary.measurements == 3)
+    #expect(report.presses.compactMap { $0.response?.frame } == [365, 565, 765])
+}
+
+@Test func weakResponseNeedsConfirmationWithoutMovingTheEvent() async throws {
+    let frames = try SequenceFrames(response: { [21, 52, 61, 65, 66].contains($0) ? 7 : 0 })
+    let report = try await Analysis.run(frames)
+    #expect(report.presses.first?.response?.frame == 65)
+    #expect(report.presses.first?.noisyResponse == true)
+    let flash = try await Analysis.run(SequenceFrames(response: { $0 == 65 ? 12 : 0 }))
+    #expect(flash.presses.first?.response?.frame == 65)
+    let gap = try await Analysis.run(SequenceFrames(gaps: [66], response: { $0 == 65 || $0 == 67 ? 7 : 0 }))
+    #expect(gap.summary.missed == 1)
+}
+
+@Test func importCheckMeasuresOnlyInitialRestWithoutChangingDetection() async throws {
+    let frames = try SequenceFrames(
+        response: { $0 == 21 || $0 >= 65 ? 200 : 0 },
+        input: { $0 < 40 ? UInt8($0 % 2 * 5) : (50..<150).contains($0) ? 100 : 0 })
+    let baseline = try await Analysis.run(frames)
+    let report = try await Analysis.run(frames, frameHeight: 1)
+    let check = try #require(report.initialCheck)
+    #expect(check.samples == 40)
+    #expect(check.input.noise == 5)
+    #expect(check.unstableResponse)
+    #expect(baseline.initialCheck == nil)
+    #expect(report.presses == baseline.presses)
+}

@@ -13,18 +13,18 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 ### Presses and Input Events
 - **Press Protocol:** the user holds the button about 1 s, then pauses about 1 s. A **Press** is accepted with a **Hold** of 100 ms–2 s and a **Rest** of at least 400 ms. That gives about 30 Measurements per minute.
 - **Progress:** for each frame, the Input Region is compared pixel by pixel with a Rest reference image and a Hold reference image, giving a value from 0 (Rest) to 1 (Hold). Comparing whole images, not average brightness, still detects a key that moves without changing the region's average brightness.
-- **Input Event:** the moment Progress crosses the **Actuation Point**, interpolated between frames. Presets: mouse and gamepad buttons 90% (noise means 100% is never reliably reached), mechanical keys 50%, or a custom value ([ADR 0003](adr/0003-input-event-at-actuation-point-via-press-protocol.md)).
+- **Input Event:** the first crossing of the **Actuation Point**. Interpolate continuous Progress between neighboring timestamps. For a single jump from Rest to Hold, use the bracket midpoint. Presets: mouse and gamepad buttons 90% (noise means 100% is never reliably reached), mechanical keys 50%, or a custom value ([ADR 0003](adr/0003-input-event-at-actuation-point-via-press-protocol.md)).
 - The Actuation Point is an assumption about the device. Results are described as *estimated from actuation*, and each Measurement also stores its **Travel Range**: the Latency if the button registered at the very start or the very end of Travel.
 
 ### Response Events and outcomes
-- **Response Event:** the first change from rest in the Response Region after the start of Travel. The search window ends 500 ms after the Input Event, or at the start of the next Press if that comes first.
+- **Response Event:** the first confirmed change from rest in the Response Region after the start of Travel. Use the midpoint between the preceding frame and the first changed frame. Keep the latter frame for navigation. A weak change needs a second consecutive sample above threshold. A change at least twice the threshold can last a single frame. The search window ends 500 ms after the Input Event, or at the start of the next Press if that comes first.
 - Every Press has exactly one **Press Outcome**:
   - **Measurement:** the Response Event follows the Input Event within the window.
   - **Rejected Press:** the Press doesn't fit the protocol, or its Rest and Hold images differ too little to measure ("too little contrast"). Stored with the reason. No other method is tried.
   - **Early Response:** the Response Event comes during Travel but before the Input Event. This usually means the Actuation Point is set too late.
   - **Missed Response:** no Response Event within the window.
 - The count of each outcome is shown. A warning appears when Early and Missed Responses together exceed 5% of all Presses, because leaving them out skews the results (with a late Actuation Point, the excluded Early Responses are mostly the fast ones).
-- v1 assumes the Response Region is still before it reacts, and warns when it isn't.
+- Flag Presses with unstable Response baselines. Show measured Rest noise alongside sensitivity guidance, including on imports. Keep Sensitivity under user control.
 - Releases are ignored.
 
 ### Uncertainty and dropped frames
@@ -40,6 +40,12 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 
 ### Input Kind
 - **Input Kind** is part of the run format, but only `button` is implemented. A joystick can reuse the button detector, with the deadzone as its Actuation Point. Mouse movement needs a new detector that finds the first frame of movement.
+
+### Detector revisions and recovery
+- Algorithm 3 uses the same midpoint convention for manual events and detected steps, including gaps. Frame zero has no earlier observation and keeps its timestamp. Preserve the full sampling brackets. The algorithm version identifies detector behavior independently of settings such as flicker reduction.
+- Keep saved measurements unchanged on open. Show when a run uses older timing and require explicit Reprocess to upgrade. Warn when comparing different revisions.
+- Clamp flicker-adjusted samples to the 8-bit range. Keep a fixed Rest during normal detection so slow motion remains visible. After a failed return from Hold, reject an ambiguous Press and establish a new stable Rest. Preserve the original Hold duration for slow-motion suggestions.
+- Validate latency against independently phased synthetic Presses and physical recordings. The synthetic mean error target is below one tenth of a frame at every supported rate. Report sampling interval coverage separately.
 
 ## Modes and data
 
@@ -58,7 +64,7 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 ### Storage ([ADR 0002](adr/0002-test-runs-are-folder-packages.md))
 - Each **Test Run** is a folder named like `20261213T143052Z-7f3a.lagrun/`, containing `recording.mov` and a versioned `run.json`.
 - The folder name is an ISO 8601 UTC timestamp (it sorts correctly as text) plus a random suffix, and it never changes.
-- Imported runs are named by import time. The video's original recording date is stored in a separate field.
+- Live runs use the recording start time, including on retry. Imported runs are named by import time. The video's original recording date is stored in a separate field.
 - `run.json` stores the format version and the analysis algorithm version. It is written to a temporary file and then moved into place, so an interrupted save never leaves a half-written file.
 - The Recording is always kept, and the library shows each run's size. Deleting a run deletes its whole folder.
 
@@ -67,16 +73,22 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 - Details recorded automatically: date, device, capture format, fps, locked camera values, orientation, stabilization state, Setup Check results, Timing Source and app version.
 
 ### Reprocessing
-- A new **Analysis** with changed **Detection Settings**. It asks for confirmation, then discards all **Corrections**.
+- Reprocess uses the current algorithm and selected **Detection Settings**. Ask for confirmation and clear **Corrections** only after successful replacement.
+
+### Recovery and review performance
+- Pause the preview while editing live Run details and restore setup afterwards. Persist a live capture manifest alongside the temporary movie so launch can offer recovery or discard. Preserve start time, setup and original format on retry. Protect finalization when backgrounded. Never resume recording automatically.
+- Report unreadable packages in the library without removing them. Keep recording, writer and preview drop counts distinct. A bounded writer buffer must demonstrate improved throughput on hardware before adoption.
+- Cache only derived frame signals and crossings on disk. Check movie identity, settings, regions, frame count and algorithm revision. Fall back to the original Recording if the cache cannot be used. Keep decoded images in a bounded memory cache.
+- Keep a baseline before the first edit and group related Corrections for persistent undo and redo. Reset restores the baseline after confirmation. A successful Reprocess replaces the baseline and clears history. Preserve older edits if their original baseline is unavailable.
 
 ## Screens
 
-- **Home:** the Runs library, newest first, showing title, date, sample count and median for each run. Actions: New Live Run, Import Video, and selecting several runs to open Compare. No tabs.
+- **Home:** the Runs library, newest first, showing title, date, sample count and median for each run. Actions: New Live Run, Import Video, and selecting several runs to open Compare. Show progress while analyzing and offer a labeled offline demo. The demo uses a bundled synthetic movie with preselected regions and a 50 ms delay. It becomes a saved run only after Analysis. No tabs.
 - **Live:**
-  - Drag and resize the regions on the camera preview, with pinch-to-zoom. The previous run's regions and settings are the starting point.
+  - Drag and resize the regions on the camera preview, with pinch-to-zoom. Start with the most recent non-demo run's regions and settings.
   - The preview follows the interface orientation. The movie stores its starting orientation as a track transform. Regions remain in unrotated sensor coordinates.
   - Run details and Actuation Point share one section in both setup screens.
-  - A live signal meter for each region. Optional flicker reduction estimates common brightness changes outside the two regions for preview, Replay and frame review. It defaults to off and leaves the movie and Setup Check unchanged.
+  - A live signal meter for each region with its detection threshold. Optional flicker reduction estimates common brightness changes outside the two regions for preview, Replay and frame review. It defaults to off and leaves the movie and Setup Check unchanged.
   - Setup Check warnings after Lock. When returning from the background, reopen the preview with the same settings and regions, and repeat Lock if it was active. Never restart recording automatically.
   - Show each Press Outcome with its reason. One Guide button controls visual prompts, the alternating one-second press and release tones, and outcome sounds. The guide starts off.
 - **Region editor for imported videos:** the same editor, shown on a paused frame you can scrub to. Place Input below Response in the displayed orientation by default.
@@ -86,9 +98,9 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
   - Latency over time with uncertainty bars and Travel Range, with flagged and excluded Measurements marked, plus a histogram.
   - The frame player displays region outlines and event markers. One timeline plots Input and Response on a shared brightness scale with their Sensitivity thresholds. Progress and the Actuation Point are optional and hidden by default. Tap or drag to seek, zoom near a frame, step one frame at a time or jump between events.
   - Corrections in the player: move, delete or add an event, change a pairing, accept a Rejected Press, exclude a Measurement. Accepting a Rejected Press that has no usable Hold requires choosing the Input Event frame by hand.
-  - Add Input or Response at the current frame with one tap. Automatically pair compatible unmatched events within the search window. Confirm the new frame when moving an event. Offer one-step undo while the player is open.
-  - A Detection Settings editor with Reprocess.
-- **Compare:** 2–6 runs, with an overlaid cumulative distribution (CDF) chart, a box plot per run, and a side-by-side stats table showing each run's median difference from the first selected run.
+  - Add Input or Response at the current frame with one tap. Automatically pair compatible unmatched events within the search window. Confirm the new frame when moving an event. Offer Undo, Redo and Reset across launches.
+  - Open frame review directly from a Press or latency chart point. Offer single-frame and ten-frame steps. Show the algorithm revision and a Detection Settings editor with Reprocess.
+- **Compare:** 2–6 runs, with an overlaid cumulative distribution (CDF) chart, individual sample dots, a box plot per run, and a side-by-side stats table showing each run's median difference from the first selected run.
 - **Original video export:** Review and Compare offer the saved movie files through the share sheet, without overlays or re-encoding.
 - **CSV export:**
   - One row per Press, with every Press Outcome included.
@@ -111,9 +123,9 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 ### Calibration Pattern
 - A self-running pattern that follows the Press Protocol (1 s press, 1 s pause) with no input needed.
 - A **fake button rectangle** animates a Travel: a bar fills over a set number of refresh frames, then stays full for the Hold.
-- A **response rectangle** turns white a set number of refresh frames after the bar crosses a chosen fraction.
+- Center the two adjacent fill levels around the chosen crossing where possible. Avoid resting exactly on the threshold for a whole refresh. A **response rectangle** turns white a set number of refresh frames after the bar crosses a chosen fraction.
 - **Adjustable settings:** delay (in refresh frames, also shown in ms), Travel duration, the crossing fraction (matching the app's Actuation Point), and the response rectangle's position (beside the bar by default, or higher or lower on the screen to measure rolling-shutter and scanout effects).
-- **Why the result is exact:** both rectangles use the same transition on the same screen, so screen pixel response time and panel delay cancel out. Side by side at the same height, display scanout and camera rolling shutter cancel out too. The true Latency is a whole number of refresh intervals.
+- **Reference delay:** both rectangles use the same transition on the same screen, so screen pixel response time and panel delay cancel out. Side by side at the same height, display scanout and camera rolling shutter cancel out too. The programmed delay is a whole number of refresh intervals. Camera sampling and different physical pixel transitions can still affect measured latency.
 - The page measures the display's refresh rate and shows the resulting true Latency, to enter as the run's Expected Latency. It counts missed browser frames, and marks or pauses any cycle where one happened.
 - What it can't check: whether the Actuation Point matches a real button.
 
@@ -128,10 +140,10 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 
 ### Tests
 - Swift Testing.
-- **Synthetic videos:** the generator first simulates each Press over continuous time (button travel, actuation, display response), then renders frames from it. It covers uneven travel, the finger covering the key, exposure blur, rolling shutter, compression, PWM flicker, missing responses, dropped frames, uneven frame timing, slowed-down exports, and different frame phases relative to events. This keeps it from simply reproducing what the detector assumes. Fixtures exist at 60, 120 and 240 fps.
+- **Synthetic videos:** the generator first simulates each Press over continuous time (button travel, actuation, display response), then renders frames from it. It covers seeded sensor noise, uneven travel, the finger covering the key, exposure blur, rolling shutter, compression, PWM flicker, missing responses, dropped frames, uneven frame timing, slowed-down exports, and different frame phases relative to events. This keeps it from simply reproducing what the detector assumes. Fixtures exist at 60, 120 and 240 fps.
 - Tests check bias, false detections, rejection rates, and whether Uncertainty Intervals contain the true Latency as often as they should.
 - The generator also renders the Calibration Pattern, so a synthetic and a real fixture of the same pattern can be compared directly.
-- **Real fixtures:** once the core works, a few iPhone recordings of the Calibration Pattern at several delays and refresh rates go into `Fixtures/real/`. Their Expected Latency is exact, so the regression tests check accuracy, not just consistency.
+- **Real fixtures:** once the core works, a few iPhone recordings of the Calibration Pattern at several delays and refresh rates go into `Fixtures/real/`. Compare measurements with the programmed delay to check signed error and interval coverage.
 - `make test` runs the core tests on the Mac, `make test-ios` runs the simulator tests, and `make fixtures` regenerates the synthetic videos.
 
 ### Build and signing

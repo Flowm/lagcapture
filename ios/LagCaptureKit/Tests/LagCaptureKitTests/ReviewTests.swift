@@ -1,9 +1,9 @@
 import Foundation
 import LagCaptureFixtures
-import LagCaptureMedia
 import Testing
 
 @testable import LagCaptureCore
+@testable import LagCaptureMedia
 
 private func snapshot(_ frames: SequenceFrames) async throws -> (TestRun, ReviewTrace) {
     let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
@@ -17,12 +17,24 @@ private func snapshot(_ frames: SequenceFrames) async throws -> (TestRun, Review
     return (TestRun(draft: draft, appVersion: "1", recording: info, details: RunDetails(), analysis: analysis), trace)
 }
 
+@Test func manualTimingKeepsLegacySemanticsAcrossGaps() async throws {
+    let (_, trace) = try await snapshot(SequenceFrames(gaps: [64]))
+    let current = try trace.event(64, algorithmVersion: Analysis.currentVersion)
+    #expect(current.bracket == 0.63...0.65)
+    #expect(current.time == 0.64)
+    for version in [1, 2] {
+        let legacy = try trace.event(64, algorithmVersion: version)
+        #expect(legacy.time == 0.65 && legacy.bracket == current.bracket)
+    }
+    #expect(try trace.event(0, algorithmVersion: Analysis.currentVersion).time == 0)
+}
+
 @Test func correctionsUpdateEventsAndInclusion() async throws {
     let (run, trace) = try await snapshot(SequenceFrames(gaps: [64]))
     let moved = try run.applying(.move(press: 1, event: .input, frame: 51), trace: trace)
     let next = try moved.applying(.move(press: 1, event: .response, frame: 64), trace: trace)
     let m = try #require(next.analysis.summary.statistics)
-    #expect(abs(m.median - 0.14) < 1e-10)
+    #expect(abs(m.median - 0.135) < 1e-10)
     #expect(next.analysis.summary.flagged == 1)
     #expect(next.analysis.presses.first?.response?.bracket == 0.63...0.65)
     let excluded = try next.applying(.exclude(press: 1), trace: trace)
@@ -86,9 +98,9 @@ private func snapshot(_ frames: SequenceFrames) async throws -> (TestRun, Review
     run.analysis.presses += [early.analysis.presses[0], missed.analysis.presses[0], rejected.analysis.presses[0]]
     let expected = [
         "run_id,run_title,expected_latency_ms,press_index,input_kind,outcome,reason,input_event_s,response_event_s,latency_ms,lower_ms,upper_ms,travel_range_lower_ms,travel_range_upper_ms,flagged,excluded,travel_ms,hold_ms",
-        "1,button,measurement,,0.499000000,0.650000000,151.000000,140.000000,160.000000,150.000000,160.000000,false,true,10.000000,1000.000000",
-        "2,button,early_response,,0.700000000,0.650000000,,,,,,,,10.000000,1000.000000",
-        "3,button,missed_response,,0.499000000,,,,,,,,,10.000000,1000.000000",
+        "1,button,measurement,,0.495000000,0.645000000,150.000000,140.000000,160.000000,145.000000,155.000000,false,true,10.000000,1000.000000",
+        "2,button,early_response,,0.695000000,0.645000000,,,,,,,,10.000000,1000.000000",
+        "3,button,missed_response,,0.495000000,,,,,,,,,10.000000,1000.000000",
         "4,button,rejected,held too briefly,,,,,,,,,,10.000000,30.000000",
     ]
     let prefix = "\(run.id),\"Pad, \"\"A\"\"\nsecond line\",150.000000,"
@@ -121,6 +133,16 @@ private func snapshot(_ frames: SequenceFrames) async throws -> (TestRun, Review
     let run = try await store.commit(draft, recording: info, details: RunDetails(), analysis: analysis, appVersion: "1")
     let url = try await store.movie(for: run)
     let movie = try await ReviewMovie(url: url, run: run)
+    let cached = TraceCache.location(url)
+    defer { ReviewMovie.discardCache(for: url) }
+    let bytes = try Data(contentsOf: cached)
+    #expect(try PropertyListDecoder().decode(TraceCache.self, from: bytes).trace.matches(run.analysis))
+    let warm = try await ReviewMovie(url: url, run: run)
+    #expect(warm.trace.points.count == movie.trace.points.count)
+    try Data([0]).write(to: cached)
+    let repaired = try await ReviewMovie(url: url, run: run)
+    #expect(repaired.trace.matches(run.analysis))
+    #expect(try Data(contentsOf: cached).count > 1)
     let points = movie.trace.points
     #expect(points.count == 1200)
     #expect(points[248].progress >= 0.5 && points[247].progress < 0.5)
@@ -131,7 +153,8 @@ private func snapshot(_ frames: SequenceFrames) async throws -> (TestRun, Review
         let image = try await movie.image(at: index)
         #expect(image.width == 512 && image.height == 288)
     }
-    let changed = try run.applying(.exclude(press: 1), trace: movie.trace)
+    let changed = try run.recordingEdit(run.applying(.exclude(press: 1), trace: movie.trace))
+    #expect(changed.canUndo)
     try await store.save(changed)
     var invalid = settings
     invalid.minimumHold = -1
@@ -148,6 +171,11 @@ private func snapshot(_ frames: SequenceFrames) async throws -> (TestRun, Review
     try await Replay.reprocess(changed, settings: settings, regions: regions, in: store)
     let new = try #require(try await store.library().first?.run)
     #expect(new.regions[1].rect == regions.response && new.analysis.regions == regions)
+    #expect(!movie.trace.matches(new.analysis))
+    #expect(!new.canUndo && !new.canRedo)
+    let replaced = try await ReviewMovie(url: url, run: new)
+    #expect(replaced.trace.matches(new.analysis))
+    #expect(!replaced.trace.matches(run.analysis))
     #expect(new.corrections.isEmpty && new.analysis.summary.excluded == 0)
     #expect(new.regions[0].sensitivity == 0.62 && new.analysis.settings == settings)
 }
@@ -177,4 +205,18 @@ private func snapshot(_ frames: SequenceFrames) async throws -> (TestRun, Review
         .addingEvent(.input, at: 110, trace: trace)
     #expect(ambiguous.unpairedResponses?.count == 2)
     #expect(ambiguous.analysis.summary.missed == 1)
+}
+
+@Test func correctionHistorySurvivesReopeningAndBranchesByAction() async throws {
+    let (run, trace) = try await snapshot(SequenceFrames())
+    let a = try run.recordingEdit(run.addingEvent(.input, at: 110, trace: trace))
+    let b = try a.recordingEdit(a.addingEvent(.response, at: 115, trace: trace))
+    let reopened = try JSONDecoder().decode(TestRun.self, from: JSONEncoder().encode(b))
+    let previous = try reopened.changingHistory(redo: false, trace: trace)
+    #expect(previous.analysis == a.analysis && previous.responses == a.responses)
+    #expect(try previous.changingHistory(redo: true, trace: trace) == b)
+    #expect(try previous.changingHistory(redo: false, trace: trace).analysis == run.analysis)
+    let branch = try previous.recordingEdit(previous.addingEvent(.response, at: 116, trace: trace))
+    #expect(!branch.canRedo)
+    #expect(branch.restoringBaseline() == run)
 }

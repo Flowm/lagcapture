@@ -21,12 +21,17 @@ The simulator default is iPhone 18 Pro. Override it with
 `make test-ios DESTINATION='platform=iOS Simulator,id=<UDID>'`.
 The Mac tests cover detection, video geometry, exact frame reads, Corrections,
 CSV output, saving, interrupted imports and Reprocess.
-The simulator tests use an isolated library and a Debug-only copy of
+The simulator tests use an isolated library and the bundled demo copy of
 `calibration-240.mov` in `ios/LagCapture/UITestCalibration.mov`. They check
 region placement, Review, relaunch, cancellation, deletion, Compare, the
 share sheet and Live Mode with a simulated camera.
 
 ## Analyze a Recording on iPhone
+
+For a camera-free walkthrough, choose **Import Video › Try demo › Analyze**.
+The bundled five-second movie has regions, a 50% Actuation Point and a 50 ms
+reference delay already set. It saves as a labeled demo in Runs. Live setup
+skips demos when restoring previous settings.
 
 1. In **Runs**, choose **Import Video** and select **Files** or **Photos**.
    Photos requests access to the original video. A clip below 60 fps triggers
@@ -59,7 +64,10 @@ An orange triangle marks a gap and a cross marks an exclusion. Exclusions
 stay on the timeline and in the CSV. Statistics, the histogram and Compare
 use only included Measurements.
 
-1. In **Frame review**, tap or drag the timeline to seek. Input and
+1. Tap a point on the latency chart or expand a Press and choose **Review
+   this press** to jump to its event. In **Frame review**, drag the timeline
+   to seek or step by one or ten frames. The first open reads the movie.
+   Later opens can reuse cached signals, which iOS may discard. Input and
    Response share a brightness scale. Turn on **Progress** to overlay
    button travel as a percentage. **Near frame** zooms in for precise edits.
    Dashes mark detection thresholds and triangles mark events.
@@ -68,7 +76,9 @@ use only included Measurements.
    and is at most 500 ms earlier. The search stops at the next Press.
    If you add the Input second, the app pairs it only if exactly one
    unpaired Response fits. **Undo** reverses the last edit and any pairing
-   it made.
+   it made. **Edit history** also offers **Redo** and **Reset corrections**.
+   History survives relaunch. Reset returns to the state before the first
+   tracked edit, keeping any older corrections made before history was available.
    Expand the Press row for manual pairing, exclusions, moving or deleting
    events. To move an event, choose **Move**, scrub and tap **Use frame**.
 3. To accept a Rejected Press, use the estimated crossing if offered, or
@@ -128,6 +138,13 @@ and your settings intact. If the camera was locked, it meters and locks
 again. Switching apps during recording ends the recording. Returning
 does not start another recording.
 
+After an interruption, check **Runs › Unfinished recordings**. Choose
+**Recover recording** to retry Analysis with the original start time and
+settings, or **Discard** to remove the temporary files. Keep the matching
+`Camera-<id>.mov` and `Camera-<id>.json` files together until recovery finishes.
+An interrupted movie may be unplayable. Runs also lists unreadable saved
+folders so you can inspect them in Files.
+
 ### Reduce lighting flicker
 
 If both meters jump with the scene still, try **Reduce lighting flicker**
@@ -171,7 +188,7 @@ in **New Live Run**. In a Debug build, add the launch arguments
 Compare saved frame counts, gaps, writer stalls and preview drops with an
 undelayed run at the same rate. Reanalyze the saved movie with the same
 regions and settings and compare the event times and statistics. The test
-camera, fixture and delay option are excluded from Release builds.
+camera and delay option are excluded from Release builds.
 
 ## Analyze a Recording on the Mac
 
@@ -206,13 +223,22 @@ ios/LagCaptureKit/.build/release/lagcapture analyze Fixtures/synthetic/calibrati
 - Text times are milliseconds. JSON times are seconds, with zero-based frame
   numbers. The event frame is the upper end of its sampling bracket.
 
-Analysis v1 uses Accelerate to compare matching brightness pixels. It detects
+Algorithm 3 uses Accelerate to compare matching brightness pixels. It detects
 Travel when the mean absolute difference from Rest reaches `18 − 16 × Sensitivity`
 luma levels. The Hold must differ from Rest by at least twice that threshold.
 Progress is the distance from Rest divided by the sum of distances from Rest
-and Hold. The detector interpolates the first Actuation Point crossing and
-uses the first visibly changed response frame. An unstable candidate that
-would need more than 64 MiB of Input history is rejected. Sensitivity defaults
+and Hold. The detector interpolates continuous Travel. Abrupt Rest-to-Hold
+jumps, Response Events and manual frame choices use the midpoint of the
+actual timestamp bracket. Frame zero keeps its timestamp. A weak Response needs a second consecutive
+sample above threshold. A single frame at twice the threshold is sufficient.
+An unstable candidate that would need more than 64 MiB of Input history
+is rejected. Older saved measurements retain their original timing until
+**Reprocess**.
+
+Live meters mark the detection thresholds. Setup Check uses the initial
+Rest on import and suggests more light or lower Sensitivity when noise
+approaches a threshold. Expand a Press with a warning to check for movement
+before the Press or a change in the resting image. Sensitivity defaults
 and stability limits still need validation on real recordings.
 
 ## First milestone checks
@@ -297,8 +323,12 @@ on real recordings. Device accuracy remains unverified.
   Intervals, both before and after HEVC encoding. Limit absolute bias to
   0.1 ms for the aligned Calibration Pattern and one camera period for the
   moving key. Check both events individually within one camera period.
+- At each rate, test 128 moving-key Presses with varied timing. Require
+  absolute mean signed error below 0.1 frame, at least 90% interval coverage
+  and no extra or rejected Presses. Check both centered calibration presets
+  (50% and 90%) with the same bias limit and full coverage.
 - At 240 fps, sweep three seeds with uneven Travel and different frame phases.
-  Test partial occlusion, blur, rolling shutter, PWM, missing responses, a
+  Test sensor noise, occlusion, blur, rolling shutter, PWM, missing responses, a
   dropped response frame, irregular timestamps and an 8× slowdown. Require
   zero false detections and rejections. Limit absolute bias to one frame,
   or two for the deliberately dropped frame. Require 80% interval coverage,

@@ -1,6 +1,6 @@
 import Foundation
 
-public struct SignalPoint: Sendable {
+public struct SignalPoint: Codable, Sendable {
     public let stamp: FrameStamp
     public let input, response: Double
     public internal(set) var progress = 0.0
@@ -12,11 +12,24 @@ final class SignalRecorder {
     var crossings: [Double: Event] = [:]
 }
 
-public struct ReviewTrace: Sendable {
+public struct ReviewTrace: Codable, Sendable {
     public let points: [SignalPoint]
     let crossings: [Double: Event]
     let settings: DetectionSettings
     let regions: FrameRegions
+
+    public func matches(_ analysis: Analysis) -> Bool {
+        guard points.count == analysis.frameCount, !points.isEmpty,
+            settings == analysis.settings, regions == analysis.regions else { return false }
+        for (index, point) in points.enumerated() {
+            let stamp = point.stamp
+            guard stamp.number == index, stamp.presentationTime.isFinite, stamp.measurementTime.isFinite,
+                point.input.isFinite, point.response.isFinite, point.progress.isFinite,
+                index == 0 || (stamp.presentationTime > points[index - 1].stamp.presentationTime
+                    && stamp.measurementTime > points[index - 1].stamp.measurementTime) else { return false }
+        }
+        return crossings.values.allSatisfy { points.indices.contains($0.frame) && $0.time.isFinite }
+    }
 
     public static func read<S: FrameSource>(_ frames: S, settings: DetectionSettings) async throws -> Self {
         try settings.validate()
@@ -58,12 +71,13 @@ public struct ReviewTrace: Sendable {
         return crossings[press.travel.lowerBound]
     }
 
-    func event(_ index: Int) throws -> Event {
+    func event(_ index: Int, algorithmVersion: Int) throws -> Event {
         guard points.indices.contains(index) else { throw CorrectionError.invalidFrame }
         let time = points[index].stamp.measurementTime
         let start = points[max(0, index - 1)].stamp.measurementTime
         let end = index == 0 && points.count > 1 ? points[1].stamp.measurementTime : time
-        return Event(time: time, frame: index, bracket: start...end)
+        let estimate = algorithmVersion >= 3 ? (start + time) / 2 : time
+        return Event(time: estimate, frame: index, bracket: start...end)
     }
 }
 

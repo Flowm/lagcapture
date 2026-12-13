@@ -25,7 +25,7 @@ public struct FrameRegions: Codable, Equatable, Sendable {
 }
 
 /// A zero-based presentation index, original seek time and scaled time in seconds.
-public struct FrameStamp: Equatable, Sendable {
+public struct FrameStamp: Equatable, Codable, Sendable {
     public let number: Int
     public let presentationTime: Double
     public let measurementTime: Double

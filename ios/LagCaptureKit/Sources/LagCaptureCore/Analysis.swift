@@ -70,31 +70,55 @@ public struct Press: Codable, Equatable, Sendable {
     public let outcome: PressOutcome
     public var excluded = false
     public var manualInput: Bool?
+    public var noisyResponse: Bool?
+    public var recoveredRest: Bool?
 }
 
 public struct Analysis: Codable, Equatable, Sendable {
+    public static let currentVersion = 3
     public let algorithmVersion: Int
     public let settings: DetectionSettings
     public let regions: FrameRegions
     public let frameCount: Int
     public let gapCount: Int
     public let unstableResponse: Bool
+    public var initialCheck: SetupCheck?
     public var presses: [Press]
     public var summary: AnalysisSummary { AnalysisSummary(presses) }
 
-    public static func run<S: FrameSource>(_ frames: S, settings: DetectionSettings = .init()) async throws -> Analysis
-    {
+    public static func run<S: FrameSource>(
+        _ frames: S, settings: DetectionSettings = .init(), frameHeight: Int? = nil,
+        progress: (@Sendable (Double) -> Void)? = nil
+    ) async throws -> Analysis {
         try settings.validate()
         var detector = ButtonDetector(settings: settings)
         let regions = frames.regions
+        var input = CheckAccumulator()
+        var response = CheckAccumulator()
+        var lastProgress = -Double.infinity
         for try await frame in frames {
             try Task.checkCancellation()
             guard regions.input.matches(frame.input), regions.response.matches(frame.response) else {
                 throw AnalysisError.invalidRegion
             }
+            if frameHeight != nil && frame.stamp.measurementTime < min(settings.minimumRest, 0.5) {
+                input.add(frame.input, white: 235)
+                response.add(frame.response, white: 235)
+            }
+            if let progress, frame.stamp.measurementTime - lastProgress >= 0.25 {
+                lastProgress = frame.stamp.measurementTime
+                progress(lastProgress)
+            }
             detector.consume(frame)
         }
-        return try detector.finish(regions: regions)
+        var result = try detector.finish(regions: regions)
+        if let frameHeight, input.count >= 2 {
+            result.initialCheck = SetupCheck(
+                input: input.result, response: response.result, samples: input.count,
+                unstableResponse: response.maxChange >= settings.responseThreshold,
+                heightWarning: regions.heightWarning(frameHeight: frameHeight))
+        }
+        return result
     }
 }
 

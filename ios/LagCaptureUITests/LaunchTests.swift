@@ -245,6 +245,11 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.buttons["Correct events"].waitForExistence(timeout: 10))
         app.buttons["Correct events"].tap()
         XCTAssertTrue(app.buttons["Include Measurement"].waitForExistence(timeout: 10))
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(app.buttons["Exclude Measurement"].waitForExistence(timeout: 5))
+        app.buttons["Edit history"].tap()
+        app.buttons["Redo"].tap()
+        XCTAssertTrue(app.buttons["Include Measurement"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["Detection Settings"].tap()
         app.buttons["Place regions"].tap()
@@ -257,7 +262,7 @@ final class LaunchTests: XCTestCase {
         app.buttons["Replace Analysis"].tap()
         let median = app.staticTexts["Median latency"]
         XCTAssertTrue(median.waitForExistence(timeout: 8))
-        XCTAssertTrue(median.wait(for: \.label, toEqual: "2.50 ms", timeout: 8), median.label)
+        XCTAssertTrue(median.wait(for: \.label, toEqual: "0.88 ms", timeout: 8), median.label)
         app.buttons["Frame review"].tap()
         XCTAssertTrue(app.buttons["Correct events"].waitForExistence(timeout: 10))
         app.buttons["Correct events"].tap()
@@ -369,6 +374,27 @@ final class LaunchTests: XCTestCase {
             app.debugDescription)
     }
 
+    func testDemoAndDirectReview() {
+        let app = launch()
+        app.buttons["Import Video"].tap()
+        app.buttons["Try demo"].tap()
+        XCTAssertTrue(app.buttons["Analyze"].waitForExistence(timeout: 8))
+        app.buttons["Analyze"].tap()
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 12))
+        XCTAssertEqual(app.staticTexts["Median latency"].label, "50.00 ms")
+        let press = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Press 2'")).firstMatch
+        for _ in 0..<4 where !press.isHittable { app.swipeUp() }
+        press.tap()
+        app.buttons["Review this press"].tap()
+        let current = app.staticTexts["Current frame"]
+        XCTAssertTrue(current.waitForExistence(timeout: 10))
+        XCTAssertTrue(current.label.contains("728"))
+        app.buttons["Forward ten frames"].tap()
+        XCTAssertTrue(current.label.contains("738"))
+        app.buttons["Back ten frames"].tap()
+        XCTAssertTrue(current.label.contains("728"))
+    }
+
     func testCalibrationReplay() {
         let app = launch()
         importMovie(app)
@@ -397,13 +423,15 @@ final class LaunchTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["Median latency"].label, "50.00 ms")
         app.swipeUp()
         XCTAssertTrue(app.staticTexts["Interval coverage"].exists)
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Press 1'")).firstMatch.tap()
+        let press = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Press 1'")).firstMatch
+        for _ in 0..<4 where !press.isHittable { app.swipeUp() }
+        press.tap()
         let input = app.staticTexts["Input Event time"]
         let response = app.staticTexts["Response Event time"]
         if !response.exists { app.swipeUp() }
         guard input.waitForExistence(timeout: 3), response.exists else { return XCTFail(app.debugDescription) }
-        XCTAssertEqual(input.label.replacingOccurrences(of: ",", with: ""), "1033.33 ms")
-        XCTAssertEqual(response.label.replacingOccurrences(of: ",", with: ""), "1083.33 ms")
+        XCTAssertEqual(input.label.replacingOccurrences(of: ",", with: ""), "1031.25 ms")
+        XCTAssertEqual(response.label.replacingOccurrences(of: ",", with: ""), "1081.25 ms")
         for _ in 0..<4 where !app.buttons["Delete Run"].isHittable { app.swipeUp() }
         app.buttons["Delete Run"].tap()
         app.sheets.buttons["Delete Run"].tap()
