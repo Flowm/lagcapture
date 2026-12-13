@@ -1,0 +1,79 @@
+import AVFoundation
+import LagCaptureCore
+
+/// Pull one decoded frame at a time in presentation order. Each pass opens its own reader.
+public struct RecordingFrames: FrameSource {
+    public let regions: FrameRegions
+    public var framePeriod: Double { clock.framePeriod }
+    private let url: URL
+    private let clock: FrameClock
+
+    public init(url: URL, regions: FrameRegions, nominalFPS: Double, timeScale: Double = 1) throws {
+        self.url = url
+        self.regions = regions
+        clock = try FrameClock(nominalFPS: nominalFPS, timeScale: timeScale)
+    }
+
+    public func makeAsyncIterator() -> Iterator {
+        Iterator(source: self, clock: clock)
+    }
+
+    public struct Iterator: AsyncIteratorProtocol {
+        fileprivate let source: RecordingFrames
+        fileprivate var clock: FrameClock
+        fileprivate var reader: AVAssetReader?
+        fileprivate var provider: AVAssetReaderOutput.Provider<CMReadySampleBuffer<CMSampleBuffer.DynamicContent>>?
+
+        public mutating func next() async throws -> RegionFrame? {
+            try Task.checkCancellation()
+            if reader == nil {
+                let asset = AVURLAsset(url: source.url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+                guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+                    throw DiagnosticError.unavailable("This file has no video track.")
+                }
+                let reader = try AVAssetReader(asset: asset)
+                let output = AVAssetReaderTrackOutput(
+                    track: track,
+                    outputSettings: [
+                        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+                    ])
+                guard reader.canAdd(output) else { throw DiagnosticError.unavailable("Cannot decode the video.") }
+                provider = reader.outputProvider(for: output)
+                try reader.start()
+                self.reader = reader
+            }
+            while let buffer = try await provider?.next() {
+                guard buffer.sampleCount > 0 else { continue }
+                let stamp = try clock.next(presentationTime: buffer.presentationTimeStamp.seconds)
+                let regions = source.regions
+                return try buffer.withUnsafeSampleBuffer { sample in
+                    guard let image = sample.imageBuffer,
+                        CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess
+                    else { throw DiagnosticError.unavailable("Cannot read the decoded image.") }
+                    defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
+                    let width = CVPixelBufferGetWidthOfPlane(image, 0)
+                    let height = CVPixelBufferGetHeightOfPlane(image, 0)
+                    guard regions.input.fits(width: width, height: height),
+                        regions.response.fits(width: width, height: height),
+                        let base = CVPixelBufferGetBaseAddressOfPlane(image, 0)
+                    else { throw DiagnosticError.unavailable("Both regions must fit in the video frame.") }
+                    let stride = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
+                    func pixels(_ region: FrameRegion) -> [UInt8] {
+                        var bytes: [UInt8] = []
+                        bytes.reserveCapacity(region.width * region.height)
+                        for y in region.y..<(region.y + region.height) {
+                            let row = base.advanced(by: y * stride + region.x).assumingMemoryBound(to: UInt8.self)
+                            bytes.append(contentsOf: UnsafeBufferPointer(start: row, count: region.width))
+                        }
+                        return bytes
+                    }
+                    return RegionFrame(stamp: stamp, input: pixels(regions.input), response: pixels(regions.response))
+                }
+            }
+            guard reader?.status == .completed else {
+                throw reader?.error ?? DiagnosticError.unavailable("Decoding stopped early.")
+            }
+            return nil
+        }
+    }
+}

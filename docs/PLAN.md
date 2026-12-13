@@ -87,27 +87,29 @@ while device and account access are pending.
 
 ## 2. Establish independent timing references
 
-- [ ] Define a frame source as an `AsyncSequence` of numbered, timestamped
+- [x] Define a frame source as an `AsyncSequence` of numbered, timestamped
   frames carrying the region data needed by Analysis. Use presentation
   timestamps relative to the Recording's start. Preserve raw timestamps for
   seeking. Apply Time Scale once when deriving measurement times, including
   the nominal period used to detect gaps. Test nonzero starts, irregular
   spacing and different processing speeds.
-- [ ] Simulate Presses in continuous time first, then sample and render at
+- [x] Simulate Presses in continuous time first, then sample and render at
   60, 120 and 240 fps. Save each seed, region placement, true event times
   and Expected Latency independently of detection. Have `make fixtures`
   regenerate synthetic videos without touching real ones.
-- [ ] Build the offline Calibration Pattern. Measure refresh rate, animate
+- [x] Build the offline Calibration Pattern. Measure refresh rate, animate
   Travel and Hold, schedule the response in refresh frames from the chosen
   crossing, and display the resulting milliseconds. Allow changes to Travel,
   crossing fraction, delay and rectangle height. Count missed refreshes and
   mark affected cycles. Render the same pattern in the generator.
 
-**Exit check.** For a known delay, verify the rendered crossing and response
-frame numbers against the scenario before running the detector. Film the
-side-by-side pattern at equal height for accuracy tests. Keep height offsets
-as separate experiments. The pattern cannot validate a real switch's Actuation
-Point.
+**Exit checks**
+
+- [x] Verify the rendered crossing and response frame numbers against the
+  known delay before running the detector. See [Timing references](../README.md#timing-references).
+- [ ] Film the side-by-side pattern at equal height for accuracy tests.
+  Keep height offsets as separate experiments. The pattern cannot validate
+  a real switch's Actuation Point.
 
 ## 3. Measure a Recording from the CLI
 

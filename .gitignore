@@ -7,3 +7,4 @@ xcuserdata/
 *.xcuserstate
 *.xcarchive/
 *.ipa
+/Fixtures/synthetic/

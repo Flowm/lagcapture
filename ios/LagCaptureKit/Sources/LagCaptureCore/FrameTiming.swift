@@ -27,8 +27,11 @@ public struct FrameTiming: Sendable {
         span = times[times.count - 1] - times[0]
         medianInterval = (intervals[(intervals.count - 1) / 2] + intervals[intervals.count / 2]) / 2
         longestInterval = intervals[intervals.count - 1]
-        // Subtracting timestamps far from zero can round an exact cutoff upward.
-        let tolerance = max(times[0].ulp, times[times.count - 1].ulp)
-        gapCount = intervals.count { $0 > 1.5 / nominalFPS + tolerance }
+        var clock = try FrameClock(nominalFPS: nominalFPS)
+        var gaps = 0
+        for time in times {
+            if try clock.next(presentationTime: time).gapBefore { gaps += 1 }
+        }
+        gapCount = gaps
     }
 }

@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LagCapture · Calibration Pattern</title>
+<style>
+:root {
+  color-scheme: dark;
+  --ink: #f0f3f5;
+  --muted: #a4afb9;
+  --line: #303943;
+  --mint: #65e9c2;
+  --orange: #ffba7d;
+  font: 16px/1.5 system-ui, sans-serif;
+  background: #101419;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+* { box-sizing: border-box }
+body { margin: 0 }
+main { width: min(1120px, 92%); margin: auto; padding: 3vh 0 }
+header, .brand, .actions, .status, .readout { display: flex; align-items: center; gap: 12px }
+header, .readout { justify-content: space-between }
+header { border-bottom: 1px solid var(--line); padding-bottom: 20px; flex-wrap: wrap }
+.brand { font-size: 19px; font-weight: 650; letter-spacing: -.5px }
+.brand svg { width: 32px; color: var(--mint) }
+button, input, select {
+  font: inherit; color: inherit; background: #192028; border: 1px solid #39444f;
+  border-radius: 8px; padding: 9px 13px; font-variant-numeric: tabular-nums;
+}
+button, select { cursor: pointer }
+button:hover, select:hover { background: #25303a }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--mint) }
+.actions { gap: 8px; font-size: 14px }
+.readout { flex-wrap: wrap; margin: 3vh 0 2vh }
+h1 { margin: 0; font-size: clamp(24px, 3.2vw, 40px); letter-spacing: -.04em; font-weight: 580 }
+.status { color: var(--mint); font-size: 15px; gap: 8px; margin-top: 6px }
+.status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor }
+.status[data-warning="true"] { color: var(--orange) }
+small, .caption { color: var(--muted); font-size: 14px }
+output { display: block; font-size: clamp(28px, 4vw, 50px); font-weight: 550; letter-spacing: -.04em; line-height: 1.15 }
+.readout aside { text-align: right }
+.stage {
+  --offset: clamp(50px, 11vh, 118px);
+  display: grid; grid-template-columns: repeat(2, 1fr); align-items: center; gap: 9%;
+  height: calc(var(--offset) * 3.7); padding: 0 6%;
+  background: #060809; border: 1px solid var(--line); border-radius: 14px;
+}
+.target { position: relative; height: min(8vh, 8vw); min-height: 34px; background: black;
+  outline: 1px solid #525c66; outline-offset: 6px }
+.target span { position: absolute; bottom: calc(100% + 15px); color: var(--muted);
+  font: 12px ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase }
+#bar { height: 100%; background: white; width: 0 }
+#marker { position: absolute; top: calc(100% + 12px); transform: translateX(-50%);
+  border: 6px solid transparent; border-bottom: 9px solid var(--mint); border-top: 0 }
+#response[data-position="higher"] { transform: translateY(calc(-1 * var(--offset))) }
+#response[data-position="lower"] { transform: translateY(var(--offset)) }
+#response[data-lit="true"] { background: white }
+.telemetry { display: flex; gap: 1rem 2rem; flex-wrap: wrap; padding: 14px 0 24px; color: var(--muted); font-size: 14px }
+.telemetry b { color: var(--ink); font-weight: 550 }
+#missed[data-warning="true"] { color: var(--orange) }
+.settings { display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); padding: 22px 0 12px }
+label { font-size: 14px; color: var(--muted) }
+input, select { display: block; width: 100%; margin-top: 6px; color: var(--ink); font-size: 17px }
+p { max-width: 82ch; margin: 10px 0 }
+@media (max-width: 680px) {
+  .settings { grid-template-columns: 1fr 1fr }
+  .readout aside { text-align: left }
+  .actions { gap: 4px }
+  .telemetry { gap: 5px 16px }
+  .stage { --offset: 70px }
+  .target span { font-size: 10px }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+        <path d="M3 11V4h7m12 0h7v7m0 10v7h-7m-12 0H3v-7M1 16h9l4-7 5 14 4-7h8"/>
+      </svg>
+      LagCapture
+    </div>
+    <div class="actions">
+      <button id="restart">Recheck refresh rate</button>
+      <button id="pause">Pause</button>
+      <button id="fullscreen">Full screen</button>
+    </div>
+  </header>
+  <div class="readout">
+    <div>
+      <h1>Calibration Pattern</h1>
+      <div class="status" id="status">Measuring refresh rate…</div>
+    </div>
+    <aside><small>Expected Latency</small><output id="latency">— ms</output></aside>
+  </div>
+  <div class="stage">
+    <div class="target"><span>Input</span><div id="bar"></div><i id="marker"></i></div>
+    <div class="target" id="response"><span>Response</span></div>
+  </div>
+  <div class="telemetry">
+    <span>Refresh rate &nbsp;<b id="rate">— Hz</b></span>
+    <span>Cycle &nbsp;<b id="cycle">—</b></span>
+    <span>Missed refreshes &nbsp;<b id="missed">0</b></span>
+    <span>Last skipped cycle &nbsp;<b id="skipped">—</b></span>
+  </div>
+  <div class="settings" id="settings">
+    <label>Delay · frames<input id="delay" type="number" value="3" min="0" max="120" required></label>
+    <label>Travel · frames<input id="travel" type="number" value="6" min="1" max="120" required></label>
+    <label>Actuation Point · %<input id="crossing" type="number" value="50" min="1" max="100" required></label>
+    <label>Response position<select id="position">
+      <option value="beside">Beside input</option>
+      <option value="higher">Higher</option>
+      <option value="lower">Lower</option>
+    </select></label>
+  </div>
+  <p class="caption">Frame both rectangles tightly. Match the Actuation Point in LagCapture and enter the Expected Latency shown above. Keep the rectangles level for accuracy checks. Offset the response to explore scanout and rolling shutter.</p>
+  <p class="caption">Use a fixed display refresh rate. Recheck after switching displays. Skip marked cycles when comparing results.</p>
+</main>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const bar = byId("bar"), response = byId("response"), statusLine = byId("status");
+const controls = ["delay", "travel", "crossing"].map(byId);
+let period, halfCycle, delay, travel, crossing, tick, last, cycle, missed, samples;
+let paused = false, valid = false;
+
+function setStatus(text, warning = false) {
+  statusLine.textContent = text;
+  statusLine.dataset.warning = String(warning);
+}
+
+function draw(step) {
+  const fill = Math.max(0, Math.min(1, step / travel));
+  bar.style.width = (fill * 100) + "%";
+  response.dataset.lit = String(step >= crossing + delay);
+}
+
+function configure() {
+  const [d, t, percent] = controls.map(control => control.valueAsNumber);
+  valid = false;
+  tick = 0;
+  cycle = 1;
+  missed = 0;
+  last = undefined;
+  byId("cycle").textContent = "—";
+  byId("skipped").textContent = "—";
+  byId("missed").textContent = "0";
+  byId("missed").dataset.warning = "false";
+  byId("latency").textContent = "— ms";
+  bar.style.width = "0%";
+  response.dataset.lit = "false";
+  response.dataset.position = byId("position").value;
+  if (controls.some(control => !control.checkValidity())) {
+    setStatus("Enter whole numbers within the field limits.", true);
+    return;
+  }
+  byId("marker").style.left = percent + "%";
+  if (!period) {
+    setStatus(paused ? "Paused" : "Measuring refresh rate…");
+    return;
+  }
+  if (t + d > halfCycle) {
+    setStatus("Travel plus delay must fit in " + halfCycle + " frames.", true);
+    return;
+  }
+  travel = t;
+  delay = d;
+  crossing = Math.ceil(travel * percent / 100);
+  byId("latency").textContent = (delay * period).toFixed(2) + " ms";
+  valid = true;
+  setStatus(paused ? "Paused" : "Running");
+}
+
+function measure() {
+  samples = [];
+  period = undefined;
+  byId("rate").textContent = "— Hz";
+  configure();
+}
+
+function refresh(now) {
+  requestAnimationFrame(refresh);
+  if (paused || document.hidden) return;
+  const elapsed = last === undefined ? 0 : now - last;
+  last = now;
+  if (!period) {
+    if (elapsed > 0) samples.push(elapsed);
+    if (samples.length < 60) return;
+    const median = samples.slice().sort((a, b) => a - b)[30];
+    const clean = samples.filter(ms => ms > median * 0.75 && ms < median * 1.25);
+    if (clean.length < 48 || median > 42) {
+      samples = [];
+      setStatus("Unstable refresh rate. Retrying…", true);
+      return;
+    }
+    period = clean.reduce((sum, ms) => sum + ms, 0) / clean.length;
+    halfCycle = Math.round(1000 / period);
+    byId("rate").textContent = (1000 / period).toFixed(2) + " Hz";
+    configure();
+    return;
+  }
+  if (!valid) return;
+  if (elapsed > 1.5 * period) {
+    missed += Math.round(elapsed / period) - 1;
+    byId("missed").textContent = String(missed);
+    byId("missed").dataset.warning = "true";
+    byId("skipped").textContent = String(cycle);
+    setStatus("Cycle " + cycle + " skipped · restarting at Rest", true);
+    draw(0);
+    cycle++;
+    tick = 0;
+    return;
+  }
+  if (tick === 2 * halfCycle) {
+    tick = 0;
+    cycle++;
+  }
+  if (tick === 0) byId("cycle").textContent = String(cycle);
+  // One second at Rest. The first visible Travel step is numbered one.
+  const step = tick - halfCycle + 1;
+  if (step === 1) setStatus("Running");
+  if (tick === 0 || step > 0 && step <= Math.max(travel, crossing + delay)) draw(step);
+  tick++;
+}
+
+byId("settings").addEventListener("input", configure);
+byId("restart").onclick = measure;
+byId("pause").onclick = () => {
+  paused = !paused;
+  byId("pause").textContent = paused ? "Resume" : "Pause";
+  configure();
+};
+byId("fullscreen").hidden = !document.fullscreenEnabled;
+byId("fullscreen").onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    setStatus("Full screen unavailable.", true);
+  }
+};
+document.addEventListener("fullscreenchange", () => {
+  byId("fullscreen").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
+  measure();
+});
+document.addEventListener("visibilitychange", measure);
+measure();
+requestAnimationFrame(refresh);
+</script>
+</body>
+</html>

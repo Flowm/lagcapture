@@ -1,8 +1,10 @@
 # LagCapture
 
 An iPhone input-to-photon latency tester. The [v1 design](docs/DESIGN.md)
-and [build plan](docs/PLAN.md) describe the full app. The current build checks
-camera throughput and video timing. It does not measure button latency yet.
+and [build plan](docs/PLAN.md) describe the full app. The iPhone diagnostic
+build checks camera throughput and video timing. The fixture generator and
+offline Calibration Pattern provide known delays for testing the upcoming
+latency detector.
 
 ## Build and test
 
@@ -47,3 +49,33 @@ before provisioning. Camera and Photos videos remain in Files under
    `ios/LagCapture.xcodeproj` and the shared scheme for Xcode Cloud. Build
    and test pull requests on the simulator. Archive `main` with cloud-managed
    signing for internal TestFlight. Verify both workflows from a clean clone.
+
+## Timing references
+
+Run `make fixtures` on the Mac to regenerate six five-second HEVC movies under
+`Fixtures/synthetic/`. The generator replaces its own files there and leaves
+`Fixtures/real/` alone. Each movie has a JSON file with its seed, frame rate,
+region rectangles in encoded pixels, true event times and Expected Latency.
+All times in these files are seconds from the first frame.
+
+- `button-{60,120,240}` samples the same two continuous Presses at each
+  frame rate. A bright key moves against a dark background with constant
+  mean brightness. The display reacts 37 ms after the midpoint of Travel.
+- `calibration-{60,120,240}` films a simulated 60 Hz display at each camera
+  rate. With six refreshes of Travel, a 50% Actuation Point and three
+  refreshes of delay, the Expected Latency is 50 ms. At 240 fps the first
+  Input Event is on frame 248 and the Response Event is on frame 260,
+  counting from zero.
+
+Open [the Stimulus Page](stimulus/index.html) directly on the display under
+test. It runs offline and starts the Calibration Pattern after measuring 60
+refresh intervals. Use a fixed refresh rate. Film both rectangles at the
+same height, excluding the outlines, labels and green marker from the regions.
+Set the app's Actuation Point to match the page when analyzing the Recording.
+Use the displayed Expected Latency for that display's measured rate. A missed
+refresh cancels the cycle and returns both rectangles to Rest. Discard that
+cycle from accuracy checks. The pattern checks timing through the video
+pipeline. It cannot establish when a physical switch actuates.
+
+Run `node --test stimulus/calibration.test.mjs` to exercise the page script
+with simulated refresh timestamps. The page itself needs no Node installation.

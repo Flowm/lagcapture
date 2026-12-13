@@ -7,10 +7,16 @@ let package = Package(
     products: [
         .library(name: "LagCaptureCore", targets: ["LagCaptureCore"]),
         .library(name: "LagCaptureMedia", targets: ["LagCaptureMedia"]),
+        .executable(name: "lagcapture-fixtures", targets: ["GenerateFixtures"]),
     ],
     targets: [
         .target(name: "LagCaptureCore"),
         .target(name: "LagCaptureMedia", dependencies: ["LagCaptureCore"]),
-        .testTarget(name: "LagCaptureKitTests", dependencies: ["LagCaptureCore", "LagCaptureMedia"]),
+        .target(name: "LagCaptureFixtures", dependencies: ["LagCaptureCore"]),
+        .executableTarget(name: "GenerateFixtures", dependencies: ["LagCaptureFixtures"]),
+        .testTarget(
+            name: "LagCaptureKitTests",
+            dependencies: ["LagCaptureCore", "LagCaptureMedia", "LagCaptureFixtures"]
+        ),
     ]
 )
