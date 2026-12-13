@@ -4,7 +4,7 @@ import SwiftUI
 struct LagCaptureApp: App {
     var body: some Scene {
         WindowGroup {
-            DiagnosticsView()
+            RunsView()
         }
     }
 }

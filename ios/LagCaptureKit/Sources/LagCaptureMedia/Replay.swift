@@ -1,0 +1,47 @@
+import AVFoundation
+import LagCaptureCore
+
+public enum Replay {
+    public static func info(
+        for url: URL, source: TimingSource, originalDate: Date? = nil,
+        device: String? = nil
+    ) async throws -> RecordingInfo {
+        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        guard let track = try await asset.loadTracks(withMediaType: .video).first,
+            let format = try await track.load(.formatDescriptions).first
+        else { throw DiagnosticError.unavailable("Select a file with a readable video track.") }
+        let (fps, transform) = try await track.load(.nominalFrameRate, .preferredTransform)
+        let duration = try await asset.load(.duration).seconds
+        let dimensions = format.dimensions
+        guard fps.isFinite, fps > 0, duration.isFinite, duration > 0,
+            dimensions.width > 0, dimensions.height > 0, transform.a * transform.d != transform.b * transform.c
+        else { throw DiagnosticError.unavailable("This video has invalid dimensions or timing.") }
+        let date = try? await asset.load(.creationDate)?.load(.dateValue)
+        let codec = CMFormatDescriptionGetMediaSubType(format)
+        let letters = [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: codec >> $0) }
+        return RecordingInfo(
+            source: source, recordedAt: originalDate ?? date, width: Int(dimensions.width),
+            height: Int(dimensions.height), fps: Double(fps), duration: duration,
+            codec: String(decoding: letters, as: UTF8.self), transform: transform, device: device,
+            stabilizationEnabled: source == .liveCamera ? false : nil)
+    }
+
+    public static func image(for url: URL, at seconds: Double) async throws -> CGImage {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.apertureMode = .encodedPixels
+        generator.maximumSize = CGSize(width: 1920, height: 1920)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        return try await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 60_000)).image
+    }
+
+    public static func analyze(
+        _ url: URL, nominalFPS: Double, regions: FrameRegions,
+        settings: DetectionSettings
+    ) async throws -> Analysis {
+        let frames = try RecordingFrames(
+            url: url, regions: regions, nominalFPS: nominalFPS, timeScale: settings.timeScale)
+        return try await Analysis.run(frames, settings: settings)
+    }
+}

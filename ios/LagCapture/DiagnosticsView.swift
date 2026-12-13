@@ -10,100 +10,99 @@ struct DiagnosticsView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    VStack(alignment: .leading, spacing: 16) {
-                        HStack(spacing: 12) {
-                            Image(systemName: "video.fill")
-                                .font(.title2)
-                                .foregroundStyle(.teal)
-                            VStack(alignment: .leading) {
-                                Text("Camera test").font(.headline)
-                                Text("1080p  ·  240 fps  ·  HEVC")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "video.fill")
+                            .font(.title2)
+                            .foregroundStyle(.teal)
+                        VStack(alignment: .leading) {
+                            Text("Camera test").font(.headline)
+                            Text("1080p  ·  240 fps  ·  HEVC")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
                         }
-                        Button {
-                            if model.phase == .recording {
-                                model.stop()
-                            } else {
-                                Task { await model.record() }
-                            }
-                        } label: {
-                            Label(
-                                model.phase == .recording ? "Stop recording" : "Start recording",
-                                systemImage: model.phase == .recording ? "stop.fill" : "record.circle"
-                            )
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .tint(model.phase == .recording ? .red : .accentColor)
-                        .disabled(model.phase != .idle && model.phase != .recording)
-                    }
-                    .padding(.vertical, 6)
-                } header: {
-                    Text("Frame timing")
-                } footer: {
-                    Text(
-                        "Record for several minutes on an iPhone. Stop to compare camera drops with gaps in the saved video."
-                    )
-                }
-
-                Section {
-                    PhotosPicker(selection: $selection, matching: .videos, photoLibrary: .shared()) {
-                        Label("Choose video", systemImage: "photo.on.rectangle")
                     }
                     Button {
-                        showFiles = true
+                        if model.phase == .recording {
+                            model.stop()
+                        } else {
+                            Task { await model.record() }
+                        }
                     } label: {
-                        Label("Open file", systemImage: "folder")
+                        Label(
+                            model.phase == .recording ? "Stop recording" : "Start recording",
+                            systemImage: model.phase == .recording ? "stop.fill" : "record.circle"
+                        )
+                        .frame(maxWidth: .infinity)
                     }
-                } header: {
-                    Text("Inspect a video")
-                } footer: {
-                    Text(
-                        "Photos loads the original video, including from iCloud. Camera and Photos copies stay in Files under On My iPhone › LagCapture."
-                    )
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .tint(model.phase == .recording ? .red : .accentColor)
+                    .disabled(model.phase != .idle && model.phase != .recording)
                 }
-                .disabled(model.phase != .idle)
-
-                if model.phase != .idle && model.phase != .recording {
-                    HStack {
-                        ProgressView()
-                        Text(model.phase.message)
-                    }
-                }
-                if let timing = model.timing { results(timing) }
-                if let metrics = model.metrics { capture(metrics) }
-            }
-            .navigationTitle("LagCapture")
-            .onChange(of: selection) { _, item in
-                guard let item else { return }
-                selection = nil
-                Task { await model.readPhoto(item.itemIdentifier) }
-            }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .background { model.stop() }
-            }
-            .fileImporter(isPresented: $showFiles, allowedContentTypes: [.movie]) { result in
-                switch result {
-                case .success(let url): Task { await model.readFile(url) }
-                case .failure(let error): model.problem = error.localizedDescription
-                }
-            }
-            .alert(
-                "Check incomplete",
-                isPresented: Binding(
-                    get: { model.problem != nil }, set: { if !$0 { model.problem = nil } }
+                .padding(.vertical, 6)
+            } header: {
+                Text("Frame timing")
+            } footer: {
+                Text(
+                    "Record for several minutes on an iPhone. Stop to compare camera drops with gaps in the saved video."
                 )
-            ) {
-                Button("OK") { model.problem = nil }
-            } message: {
-                Text(model.problem ?? "")
             }
+
+            Section {
+                PhotosPicker(selection: $selection, matching: .videos, photoLibrary: .shared()) {
+                    Label("Choose video", systemImage: "photo.on.rectangle")
+                }
+                Button {
+                    showFiles = true
+                } label: {
+                    Label("Open file", systemImage: "folder")
+                }
+            } header: {
+                Text("Inspect a video")
+            } footer: {
+                Text(
+                    "Photos loads the original video, including from iCloud. Camera and Photos copies stay in Files under On My iPhone › LagCapture."
+                )
+            }
+            .disabled(model.phase != .idle)
+
+            if model.phase != .idle && model.phase != .recording {
+                HStack {
+                    ProgressView()
+                    Text(model.phase.message)
+                }
+            }
+            if let timing = model.timing { results(timing) }
+            if let metrics = model.metrics { capture(metrics) }
+        }
+        .navigationTitle("Diagnostics")
+        .navigationBarBackButtonHidden(model.phase != .idle)
+        .onChange(of: selection) { _, item in
+            guard let item else { return }
+            selection = nil
+            Task { await model.readPhoto(item.itemIdentifier) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { model.stop() }
+        }
+        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.movie]) { result in
+            switch result {
+            case .success(let url): Task { await model.readFile(url) }
+            case .failure(let error): model.problem = error.localizedDescription
+            }
+        }
+        .alert(
+            "Check incomplete",
+            isPresented: Binding(
+                get: { model.problem != nil }, set: { if !$0 { model.problem = nil } }
+            )
+        ) {
+            Button("OK") { model.problem = nil }
+        } message: {
+            Text(model.problem ?? "")
         }
     }
 

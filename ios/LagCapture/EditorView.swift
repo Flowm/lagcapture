@@ -1,0 +1,208 @@
+import LagCaptureCore
+import LagCaptureMedia
+import SwiftUI
+
+struct EditorView: View {
+    @Bindable var session: ReplaySession
+    let library: RunLibrary
+    @State private var seconds = 0.0
+    @State private var image: CGImage?
+    @State private var error: String?
+    @State private var custom = false
+    @State private var showDetails = false
+
+    var body: some View {
+        let info = session.info
+        Form {
+            Section {
+                VStack(spacing: 10) {
+                    RegionEditor(
+                        size: CGSize(width: info.width, height: info.height), orientation: info.transform,
+                        regions: $session.regions
+                    ) {
+                        if let image {
+                            Image(decorative: image, scale: 1).resizable()
+                        } else if let error {
+                            Text(error).font(.caption).foregroundStyle(.white)
+                        } else {
+                            ProgressView().tint(.white)
+                        }
+                    }
+                    .frame(height: previewHeight)
+                    .accessibilityIdentifier("Video frame")
+                    .task(id: seconds) {
+                        do {
+                            if image != nil { try await Task.sleep(for: .milliseconds(50)) }
+                            let frame = try await Replay.image(for: session.draft.movie, at: seconds)
+                            try Task.checkCancellation()
+                            image = frame
+                            error = nil
+                        } catch {
+                            if !Task.isCancelled { self.error = error.localizedDescription }
+                        }
+                    }
+                    HStack {
+                        Text("\(seconds.formatted(.number.precision(.fractionLength(2)))) s").monospacedDigit()
+                        Slider(value: $seconds, in: 0...max(0.001, info.duration - 1 / info.fps))
+                            .accessibilityLabel("Scrub Recording")
+                        Text("\(info.fps.formatted(.number.precision(.fractionLength(0...2)))) fps")
+                    }
+                    .font(.caption.weight(.medium))
+                    if let error, image != nil { Text(error).font(.caption).foregroundStyle(.red) }
+                }
+            } footer: {
+                Text(
+                    "Drag the boxes over the button and screen. Drag a corner dot to resize. Pinch to zoom and double-tap to reset."
+                )
+            }
+            if info.fps < 60 {
+                Label("Below 60 fps. Frame sampling limits timing accuracy.", systemImage: "exclamationmark.triangle")
+                    .font(.subheadline).foregroundStyle(.orange)
+            }
+            Section("Actuation Point") {
+                Picker(
+                    "Actuation Point",
+                    selection: Binding(
+                        get: { custom ? 2 : session.settings.actuationPoint == 0.5 ? 0 : 1 },
+                        set: { choice in
+                            custom = choice == 2
+                            if !custom { session.settings.actuationPoint = choice == 0 ? 0.5 : 0.9 }
+                        }
+                    )
+                ) {
+                    Text("Key · 50%").tag(0)
+                    Text("Button · 90%").tag(1)
+                    Text("Custom").tag(2)
+                }.pickerStyle(.segmented)
+                if custom {
+                    Slider(value: $session.settings.actuationPoint, in: 0.01...1, step: 0.01) {
+                        Text("Actuation Point")
+                    } minimumValueLabel: {
+                        Text("1%")
+                    } maximumValueLabel: {
+                        Text(session.settings.actuationPoint.formatted(.percent)).monospacedDigit()
+                    }
+                }
+            }
+            Section("Sensitivity") {
+                sensitivity("Input", color: .mint, value: $session.settings.inputSensitivity)
+                sensitivity("Response", color: .orange, value: $session.settings.responseSensitivity)
+            }
+            Section {
+                Button("Run details", systemImage: "square.and.pencil") { showDetails = true }
+                LabeledContent("Timing Source", value: info.source.label)
+                LabeledContent("Time Scale", value: scaleText(session.settings.timeScale))
+            }
+        }
+        .navigationTitle("Place regions")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { library.discard() } }
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button {
+                library.analyze(session)
+            } label: {
+                Label("Analyze", systemImage: "waveform.path.ecg").font(.headline).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent).controlSize(.large)
+            .disabled(image == nil || library.activity != nil)
+            .padding(.horizontal).padding(.vertical, 8).background(.bar)
+        }
+        .sheet(isPresented: $showDetails) {
+            DetailsSheet(details: session.details) { session.details = $0 }
+        }
+        .alert(
+            "Was this video slowed down?",
+            isPresented: Binding(
+                get: { session.suggestedScale != nil }, set: { if !$0 { session.suggestedScale = nil } }
+            ), presenting: session.suggestedScale
+        ) { scale in
+            Button("Apply \(scaleText(scale)) and analyze") {
+                session.settings.timeScale = scale
+                library.analyze(session)
+            }
+            Button("Keep file timing") { library.analyze(session, keepOriginal: true) }
+        } message: { scale in
+            Text(
+                "Most Holds are about \(Int(1 / scale)) seconds long. If this was a slow-motion export, use \(scaleText(scale)) of the file time to estimate the original timing."
+            )
+        }
+    }
+
+    private var previewHeight: CGFloat {
+        let size = CGRect(x: 0, y: 0, width: session.info.width, height: session.info.height).applying(
+            session.info.transform)
+        return size.height > size.width ? 350 : 210
+    }
+
+    private func sensitivity(_ label: String, color: Color, value: Binding<Double>) -> some View {
+        HStack {
+            Circle().fill(color).frame(width: 10, height: 10)
+            Text(label).font(.subheadline).frame(width: 78, alignment: .leading)
+            Slider(value: value, in: 0...1, step: 0.01).accessibilityLabel(label + " Sensitivity")
+            Text(value.wrappedValue.formatted(.percent)).font(.caption.monospacedDigit()).frame(width: 41)
+        }
+    }
+}
+
+struct DetailsSheet: View {
+    @State var details: RunDetails
+    let save: (RunDetails) async throws -> Void
+    @State private var problem: String?
+    @State private var saving = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Title", text: $details.title)
+                TextField("Description", text: $details.description, axis: .vertical).lineLimit(3...6)
+                Section("Expected Latency") {
+                    HStack {
+                        TextField(
+                            "Optional",
+                            value: Binding(
+                                get: { details.expectedLatency.map { $0 * 1000 } },
+                                set: { details.expectedLatency = $0.map { $0 / 1000 } }
+                            ), format: .number
+                        ).keyboardType(.decimalPad)
+                        Text("ms").foregroundStyle(.secondary)
+                    }
+                }
+                if let problem { Text(problem).foregroundStyle(.red) }
+            }
+            .navigationTitle("Run details").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        saving = true
+                        Task {
+                            do {
+                                try await save(details)
+                                dismiss()
+                            } catch { problem = error.localizedDescription }
+                            saving = false
+                        }
+                    }.disabled(saving || (details.expectedLatency ?? 0) < 0)
+                }
+            }
+        }
+    }
+}
+
+extension TimingSource {
+    var label: String {
+        switch self {
+        case .photosOriginal: "Photos original"
+        case .file: "File"
+        case .liveCamera: "Live camera"
+        }
+    }
+}
+
+func scaleText(_ scale: Double) -> String {
+    scale.formatted(.number.precision(.fractionLength(0...3))) + "×"
+}

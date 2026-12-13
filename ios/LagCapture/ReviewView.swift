@@ -1,0 +1,145 @@
+import LagCaptureCore
+import SwiftUI
+
+struct ReviewView: View {
+    let entry: LibraryEntry
+    let library: RunLibrary
+    @State private var editing = false
+    @State private var deleting = false
+
+    private var run: TestRun { entry.run }
+
+    var body: some View {
+        let analysis = run.analysis
+        let summary = analysis.summary
+        let metrics = ReviewMetrics(analysis: analysis, expectedLatency: run.details.expectedLatency)
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(run.displayTitle).font(.headline)
+                    if !run.details.description.isEmpty {
+                        Text(run.details.description).foregroundStyle(.secondary)
+                    }
+                    Text(run.createdAt.formatted(date: .abbreviated, time: .shortened))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    if let stats = summary.statistics {
+                        Text(milliseconds(stats.median))
+                            .font(.system(size: 44, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Color.lagoon).minimumScaleFactor(0.6)
+                            .accessibilityIdentifier("Median latency")
+                        Text(
+                            "Median latency · estimated from actuation at \(analysis.settings.actuationPoint.formatted(.percent))"
+                        )
+                        .font(.subheadline)
+                    } else {
+                        Text("No included Measurements").font(.headline)
+                    }
+                }.padding(.vertical, 6)
+            }
+            if summary.responseWarning || analysis.unstableResponse || run.recording.fps < 60 {
+                Section {
+                    if summary.responseWarning {
+                        Text("Early and Missed Responses exceed 5% of Presses. Statistics may be biased.")
+                    }
+                    if analysis.unstableResponse { Text("The Response Region changed during Rest.") }
+                    if run.recording.fps < 60 { Text("Recording below 60 fps. Check timing accuracy.") }
+                }.foregroundStyle(.orange)
+            }
+            if let stats = summary.statistics {
+                Section("Latency") {
+                    LabeledContent("P95", value: milliseconds(stats.p95))
+                    LabeledContent(
+                        "Min / max", value: "\(milliseconds(stats.minimum)) / \(milliseconds(stats.maximum))")
+                    LabeledContent("Mean", value: milliseconds(stats.mean))
+                    if let jitter = stats.jitter { LabeledContent("Jitter (σ)", value: milliseconds(jitter)) }
+                    if let interval = metrics.typicalInterval {
+                        LabeledContent(
+                            "Typical interval",
+                            value: "\(milliseconds(interval.lowerBound)) – \(milliseconds(interval.upperBound))")
+                    }
+                    if let clean = summary.unflagged {
+                        LabeledContent("Unflagged median", value: milliseconds(clean.median))
+                        LabeledContent("Unflagged P95", value: milliseconds(clean.p95))
+                    }
+                }
+            }
+            if let expected = run.details.expectedLatency {
+                Section("Accuracy") {
+                    LabeledContent("Expected Latency", value: milliseconds(expected))
+                    if let bias = metrics.bias, let coverage = metrics.coverage, let worst = metrics.worstError {
+                        LabeledContent("Bias", value: milliseconds(bias))
+                        LabeledContent(
+                            "Interval coverage", value: coverage.formatted(.percent.precision(.fractionLength(0...1))))
+                        LabeledContent("Worst absolute error", value: milliseconds(worst))
+                    }
+                }
+            }
+            Section("Press Outcomes") {
+                LabeledContent("Measurements", value: summary.measurements.formatted())
+                LabeledContent("Rejected Presses", value: summary.rejected.formatted())
+                LabeledContent("Early Responses", value: summary.early.formatted())
+                LabeledContent("Missed Responses", value: summary.missed.formatted())
+                LabeledContent("Flagged Measurements", value: summary.flagged.formatted())
+            }
+            if !analysis.presses.isEmpty {
+                Section("Presses") {
+                    ForEach(Array(analysis.presses.enumerated()), id: \.offset) { index, press in
+                        DisclosureGroup {
+                            if let input = press.input { eventRow("Input", event: input) }
+                            if let response = press.response { eventRow("Response", event: response) }
+                            LabeledContent("Hold", value: milliseconds(press.hold))
+                        } label: {
+                            LabeledContent("Press \(index + 1)", value: outcome(press))
+                        }
+                    }
+                }
+            }
+            Section("Recording") {
+                LabeledContent("Timing Source", value: run.recording.source.label)
+                LabeledContent("Time Scale", value: scaleText(analysis.settings.timeScale))
+                if let date = run.recording.recordedAt { LabeledContent("Recorded", value: date.formatted()) }
+                LabeledContent(
+                    "Format", value: "\(run.recording.width) × \(run.recording.height) · \(run.recording.codec)")
+                LabeledContent("Frame rate", value: "\(run.recording.fps.formatted()) fps")
+                LabeledContent("Frames", value: analysis.frameCount.formatted())
+                LabeledContent("Gaps", value: analysis.gapCount.formatted())
+                LabeledContent("Size", value: ByteCountFormatter.string(fromByteCount: entry.bytes, countStyle: .file))
+            }
+            Button("Delete Run", role: .destructive) { deleting = true }
+        }
+        .monospacedDigit()
+        .navigationTitle("Review")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { Button("Edit") { editing = true } }
+        }
+        .sheet(isPresented: $editing) {
+            DetailsSheet(details: run.details) { details in
+                var edited = run
+                edited.details = details
+                try await library.save(edited)
+            }
+        }
+        .confirmationDialog("Delete this run and its Recording?", isPresented: $deleting, titleVisibility: .visible) {
+            Button("Delete Run", role: .destructive) { library.delete(run) }
+        }
+    }
+
+    private func eventRow(_ name: String, event: Event) -> some View {
+        LabeledContent {
+            Text(milliseconds(event.time)).accessibilityIdentifier("\(name) Event time")
+        } label: {
+            Text("\(name) · frame \(event.frame)")
+        }
+    }
+
+    private func outcome(_ press: Press) -> String {
+        switch press.outcome {
+        case .measurement(let measurement):
+            milliseconds(measurement.latency) + (measurement.flagged ? " · flagged" : "")
+        case .earlyResponse: "Early Response"
+        case .missedResponse: "Missed Response"
+        case .rejected(let reason): reason.rawValue
+        }
+    }
+}

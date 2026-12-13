@@ -37,10 +37,40 @@
             await AVCaptureDevice.requestAccess(for: .video)
         }
 
+        public func startPreview() async throws {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                queue.async {
+                    do {
+                        try self.startSession()
+                        continuation.resume()
+                    } catch { continuation.resume(throwing: error) }
+                }
+            }
+        }
+
+        @MainActor public func previewLayer() -> AVCaptureVideoPreviewLayer {
+            let layer = AVCaptureVideoPreviewLayer(session: session)
+            layer.videoGravity = .resizeAspect
+            if let connection = layer.connection, connection.isVideoRotationAngleSupported(0) {
+                connection.videoRotationAngle = 0
+            }
+            return layer
+        }
+
+        private func startSession() throws {
+            if session.inputs.isEmpty {
+                try configure()
+            } else if !session.isRunning {
+                throw DiagnosticError.unavailable("Camera interrupted. Return to Runs and start again.")
+            }
+            if !session.isRunning { session.startRunning() }
+            guard session.isRunning else { throw DiagnosticError.unavailable("The camera could not start.") }
+        }
+
         public func record(to url: URL) -> AsyncThrowingStream<CaptureMetrics, Error> {
             AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
                 queue.async { [self] in
-                    guard self.updates == nil, self.session.inputs.isEmpty else {
+                    guard self.updates == nil, self.writer == nil else {
                         continuation.finish(
                             throwing: DiagnosticError.unavailable("Start a new camera test for each Recording."))
                         return
@@ -48,11 +78,8 @@
                     self.updates = continuation
                     continuation.onTermination = { [weak self] _ in self?.stop() }
                     do {
-                        try self.configure(url)
-                        self.session.startRunning()
-                        guard self.session.isRunning else {
-                            throw DiagnosticError.unavailable("The camera could not start.")
-                        }
+                        try self.startSession()
+                        try self.prepareWriter(url)
                         self.updates?.yield(self.metrics)
                     } catch {
                         self.finish(error)
@@ -65,7 +92,7 @@
             queue.async { self.finish() }
         }
 
-        private func configure(_ url: URL) throws {
+        private func configure() throws {
             guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
                 let format = device.formats.first(where: { format in
                     let size = format.formatDescription.dimensions
@@ -117,7 +144,9 @@
             NotificationCenter.default.addObserver(
                 self, selector: #selector(interrupted), name: AVCaptureSession.runtimeErrorNotification, object: session
             )
+        }
 
+        private func prepareWriter(_ url: URL) throws {
             let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
             let settings: [String: Any] = [
                 AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: 1920, AVVideoHeightKey: 1080,
@@ -136,7 +165,7 @@
         public func captureOutput(
             _ output: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection
         ) {
-            metrics.cameraDrops += 1
+            if updates != nil { metrics.cameraDrops += 1 }
         }
 
         public func captureOutput(
@@ -191,11 +220,12 @@
         }
 
         private func finish(_ error: Error? = nil, interrupted: Bool = false) {
-            guard let updates else { return }
+            let updates = self.updates
             self.updates = nil
             NotificationCenter.default.removeObserver(self)
             output.setSampleBufferDelegate(nil, queue: nil)
-            session.stopRunning()
+            if session.isRunning { session.stopRunning() }
+            guard let updates else { return }
             guard let writer, firstTime != nil, error == nil else {
                 writer?.cancelWriting()
                 updates.finish(throwing: error ?? DiagnosticError.unavailable("No frames were recorded."))

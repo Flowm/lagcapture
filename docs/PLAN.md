@@ -152,28 +152,34 @@ while device and account access are pending.
 
 ## 4. Analyze an imported Recording on iPhone
 
-- [ ] Store each Test Run under its immutable UTC timestamp and random suffix
+- [x] Store each Test Run under its immutable UTC timestamp and random suffix
   in `<id>.lagrun/`. Copy the Recording into `recording.mov` and atomically
   replace `run.json` via a temporary file. Persist format and algorithm versions,
   creation and original dates, metadata, Detection Settings, events, outcomes
   and Corrections. Test interrupted writes, incomplete imports and relaunch.
-- [ ] Build Home as a newest-first folder scan with title, date, size,
+- [x] Build Home as a newest-first folder scan with title, date, size,
   Measurement count and median. Support title, description, Expected Latency,
   whole-run deletion, New Live Run and import. Use a single navigation stack.
-- [ ] Import from Files and Photos, retaining Timing Source. Warn below
+- [x] Import from Files and Photos, retaining Timing Source. Warn below
   60 fps. When most Holds are rejected as too long and cluster near 4× or 8×,
   offer a Time Scale correction. Show and persist the user's choice.
-- [ ] Share one draggable, resizable region editor between a scrubbable
+- [x] Share one draggable, resizable region editor between a scrubbable
   paused frame and the live preview. Store a list with placement method, role,
   frame coordinates and independent Sensitivity. Verify orientation, crop and
   zoom mapping. Start with one manually placed pair and `button`.
-- [ ] Show the final Analysis in Review with outcome counts, flagged count,
+- [x] Show the final Analysis in Review with outcome counts, flagged count,
   statistics, typical Uncertainty Interval and the “estimated from actuation”
   label. With Expected Latency, add bias, interval coverage and worst error.
 
-**Exit check.** Inject a Recording in a Debug simulator test, place regions,
-analyze, relaunch and reopen it. Compare events and numbers with the CLI for
-the same settings. Verify a cancelled import leaves no broken library entry.
+**Exit check.** The [simulator tests](../ios/LagCaptureUITests/LaunchTests.swift)
+import a Debug calibration Recording, move a region, analyze, edit Expected
+Latency, relaunch and reopen the run. The first Input and Response times
+(1033.33 and 1083.33 ms) and median (50.00 ms) match the CLI. A cancelled
+import leaves the library empty after relaunch. The
+[package tests](../ios/LagCaptureKit/Tests/LagCaptureKitTests/RunStoreTests.swift)
+also check interrupted writes and mapping through rotation, mirroring, crop
+and zoom. Camera and original Photos timing still need the hardware checks
+in milestone 1.
 
 ## 5. Complete Live Mode
 

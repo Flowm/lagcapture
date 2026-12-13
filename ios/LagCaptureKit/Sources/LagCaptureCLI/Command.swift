@@ -17,7 +17,6 @@ private struct Options {
     let regions: FrameRegions
     var settings = DetectionSettings()
     var fps: Double?
-    var timeScale = 1.0
     var json = false
     var exclusions: Set<Int> = []
 
@@ -48,7 +47,7 @@ private struct Options {
                 }
             case "--input-sensitivity": settings.inputSensitivity = try number(value)
             case "--response-sensitivity": settings.responseSensitivity = try number(value)
-            case "--time-scale": timeScale = try number(value)
+            case "--time-scale": settings.timeScale = try number(value)
             case "--fps": fps = try number(value)
             case "--exclude":
                 guard let index = Int(value), index >= 1 else { throw UsageError("Press numbers start at 1.") }
@@ -108,10 +107,8 @@ struct Command {
             } else {
                 fps = try await RecordingInspector.nominalFPS(options.video)
             }
-            let source = try RecordingFrames(
-                url: options.video, regions: options.regions, nominalFPS: fps,
-                timeScale: options.timeScale)
-            var analysis = try await Analysis.run(source, settings: options.settings)
+            var analysis = try await Replay.analyze(
+                options.video, nominalFPS: fps, regions: options.regions, settings: options.settings)
             for index in options.exclusions.sorted() {
                 guard analysis.presses.indices.contains(index - 1),
                     case .measurement = analysis.presses[index - 1].outcome
@@ -119,7 +116,7 @@ struct Command {
                 analysis.presses[index - 1].excluded = true
             }
             let report = Report(
-                analysis: analysis, summary: analysis.summary, nominalFPS: fps, timeScale: options.timeScale)
+                analysis: analysis, summary: analysis.summary, nominalFPS: fps, timeScale: options.settings.timeScale)
             if options.json {
                 let encoder = JSONEncoder()
                 encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

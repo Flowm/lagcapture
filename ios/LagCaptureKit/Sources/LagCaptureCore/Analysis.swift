@@ -1,5 +1,6 @@
 /// All event times and intervals are seconds on the scaled Recording timeline.
 public struct DetectionSettings: Codable, Equatable, Sendable {
+    public var timeScale = 1.0
     public var actuationPoint = 0.9
     public var inputSensitivity = 0.75
     public var responseSensitivity = 0.75
@@ -14,7 +15,7 @@ public struct DetectionSettings: Codable, Equatable, Sendable {
     var responseThreshold: Float { Float(18 - 16 * responseSensitivity) }
 
     func validate() throws {
-        guard actuationPoint > 0, actuationPoint <= 1,
+        guard timeScale.isFinite, timeScale > 0, actuationPoint > 0, actuationPoint <= 1,
             (0...1).contains(inputSensitivity), (0...1).contains(responseSensitivity),
             minimumRest.isFinite, minimumRest >= 0, minimumHold > 0,
             maximumHold.isFinite, maximumHold >= minimumHold

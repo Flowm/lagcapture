@@ -1,10 +1,10 @@
 # LagCapture
 
 An iPhone input-to-photon latency tester. The [v1 design](docs/DESIGN.md)
-and [build plan](docs/PLAN.md) describe the full app. The iPhone diagnostic
-build checks camera throughput and video timing. The Mac CLI measures button
-latency from saved Recordings. The fixture generator and offline Calibration
-Pattern provide known delays for testing the detector.
+and [build plan](docs/PLAN.md) describe the full app. The iPhone app and Mac
+CLI use the same analysis to measure button latency from video. The fixture
+generator and offline Calibration Pattern provide known delays for testing
+the detector.
 
 ## Build and test
 
@@ -19,10 +19,44 @@ make test-ios
 
 The simulator default is iPhone 18 Pro. Override it with
 `make test-ios DESTINATION='platform=iOS Simulator,id=<UDID>'`.
-The Mac tests write and read a short HEVC movie with one missing frame.
-The simulator test checks launch and recovery when the camera is unavailable.
+The Mac tests cover detection, video geometry, saving and interrupted imports.
+The simulator tests use an isolated library and a Debug-only copy of
+`calibration-240.mov` in `ios/LagCapture/UITestCalibration.mov`. They check
+region placement, Review, editing, relaunch, cancellation, deletion and
+camera unavailability.
 
-## Analyze a Recording
+## Analyze a Recording on iPhone
+
+1. In **Runs**, choose **Import Video** and select **Files** or **Photos**.
+   Photos requests access to the original video. A clip below 60 fps triggers
+   a warning about the limits of frame sampling.
+2. Scrub to a frame where both changes are visible. Drag **Input** over the
+   button and **Response** over the part of the screen that changes. Drag
+   the corner dots to resize. Pinch to zoom and double-tap to reset the view.
+3. Choose the Actuation Point and adjust each region's Sensitivity as needed.
+   For the calibration fixture, select **Key · 50%** and enter 50 ms as the
+   Expected Latency under **Run details**.
+4. Choose **Analyze**. If more than half of all Presses are rejected for long
+   Holds within 20% of four or eight seconds, the app offers to multiply file
+   times by 0.25 or 0.125. Accept only for a known slow-motion export.
+5. In **Review**, expand a Press to inspect event frames and times. The typical
+   interval uses the median of the lower bounds and the median of the upper
+   bounds. **Edit** lets you change the title, description or Expected Latency.
+   The accuracy section shows mean signed error, interval coverage and worst
+   absolute error for included Measurements.
+
+Runs are stored under **On My iPhone › LagCapture › Runs**. Each
+`<id>.lagrun` contains a copy of the video and a versioned `run.json`.
+A run appears after Analysis finishes. Cancelling an import leaves the
+original untouched. Swipe a run to delete its whole folder.
+
+**New Live Run** currently uses the 1080p/240 fps rear camera on supported
+iPhones. Place the regions on the preview, record, then check the saved
+video in the same editor before choosing **Analyze**. If you cancel, the
+camera movie stays in Files. Format selection, Lock, Setup Check and live
+measurements are planned for milestone 5.
+
+## Analyze a Recording on the Mac
 
 From the repository root, generate a known 50 ms delay and analyze it.
 
@@ -66,7 +100,8 @@ and stability limits still need validation on real recordings.
 
 ## First milestone checks
 
-Use a Release build on a physical iPhone for the throughput check. Select a
+Open **Diagnostics** using the gauge button in **Runs**. Use a Release
+build on a physical iPhone for the throughput check. Select a
 development team for signing and confirm the bundle ID `org.frcy.app.lagcapture`
 before provisioning. Camera and Photos videos remain in Files under
 **On My iPhone › LagCapture**. Remove diagnostic copies there when finished.

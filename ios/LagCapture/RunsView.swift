@@ -1,0 +1,193 @@
+import LagCaptureCore
+import PhotosUI
+import SwiftUI
+
+extension Color {
+    static let lagoon = Color(
+        uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0.26, green: 0.90, blue: 0.79, alpha: 1)
+                : UIColor(red: 0, green: 0.43, blue: 0.40, alpha: 1)
+        })
+}
+
+extension TestRun {
+    var displayTitle: String {
+        details.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Run · " + createdAt.formatted(date: .abbreviated, time: .shortened) : details.title
+    }
+}
+
+func milliseconds(_ value: Double) -> String {
+    (value * 1000).formatted(.number.precision(.fractionLength(2))) + " ms"
+}
+
+struct RunsView: View {
+    @State private var library = RunLibrary()
+    @State private var filePicker = false
+    @State private var photoPicker = false
+    @State private var selection: PhotosPickerItem?
+    @State private var deleting: TestRun?
+
+    var body: some View {
+        NavigationStack(path: $library.path) {
+            List {
+                actions
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                    .disabled(!library.ready)
+                if library.entries.isEmpty && library.ready {
+                    ContentUnavailableView {
+                        Label("No runs yet", systemImage: "waveform.path.ecg.rectangle")
+                            .symbolRenderingMode(.hierarchical).foregroundStyle(Color.lagoon)
+                    } description: {
+                        Text("Capture or import a video that shows both the button and the screen.")
+                    }
+                    .padding(.top, 44)
+                    .listRowBackground(Color.clear)
+                } else {
+                    Section("Recent runs") {
+                        ForEach(library.entries) { entry in
+                            NavigationLink(value: Route.review(entry.id)) {
+                                RunRow(entry: entry)
+                            }
+                            .swipeActions {
+                                Button("Delete", role: .destructive) { deleting = entry.run }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Runs")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(value: Route.diagnostics) {
+                        Label("Diagnostics", systemImage: "gauge.with.dots.needle.67percent")
+                    }
+                }
+            }
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .editor:
+                    if let session = library.editor { EditorView(session: session, library: library) }
+                case .review(let id):
+                    if let entry = library.entries.first(where: { $0.id == id }) {
+                        ReviewView(entry: entry, library: library)
+                    }
+                case .diagnostics: DiagnosticsView()
+                case .live: LiveView(library: library)
+                }
+            }
+            .confirmationDialog(
+                "Delete this run and its Recording?",
+                isPresented: Binding(
+                    get: { deleting != nil }, set: { if !$0 { deleting = nil } }
+                ), titleVisibility: .visible, presenting: deleting
+            ) { run in
+                Button("Delete Run", role: .destructive) { library.delete(run) }
+            }
+            .fileImporter(isPresented: $filePicker, allowedContentTypes: [.movie]) { result in
+                switch result {
+                case .success(let url): library.start(.file(url))
+                case .failure(let error): library.problem = error.localizedDescription
+                }
+            }
+            .photosPicker(isPresented: $photoPicker, selection: $selection, matching: .videos, photoLibrary: .shared())
+            .onChange(of: selection) { _, item in
+                guard let item else { return }
+                selection = nil
+                guard let id = item.itemIdentifier else {
+                    library.problem = "Allow access to this video in Photos settings."
+                    return
+                }
+                library.start(.photos(id))
+            }
+        }
+        .tint(.lagoon)
+        .task { await library.launch() }
+        .disabled(library.activity != nil)
+        .overlay {
+            if let activity = library.activity {
+                ZStack {
+                    Color.black.opacity(0.18).ignoresSafeArea()
+                    VStack(spacing: 16) {
+                        ProgressView()
+                        Text(activity.rawValue).font(.headline)
+                        if activity == .preparing || activity == .analyzing {
+                            Button("Cancel") { library.cancelTask() }
+                        }
+                    }
+                    .padding(28)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
+                }
+            }
+        }
+        .alert(
+            "Couldn’t complete the run",
+            isPresented: Binding(
+                get: { library.problem != nil }, set: { if !$0 { library.problem = nil } }
+            )
+        ) {
+            Button("OK") {}
+        } message: {
+            Text(library.problem ?? "")
+        }
+    }
+
+    private var actions: some View {
+        VStack(spacing: 12) {
+            Button {
+                library.path.append(.live)
+            } label: {
+                Label("New Live Run", systemImage: "video.fill").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            Menu {
+                Button("Photos", systemImage: "photo.on.rectangle") { photoPicker = true }
+                Button("Files", systemImage: "folder") { filePicker = true }
+                #if DEBUG
+                    if RunLibrary.testID != nil,
+                        let url = Bundle.main.url(forResource: "UITestCalibration", withExtension: "mov")
+                    {
+                        Button("Calibration fixture") { library.start(.file(url)) }
+                    }
+                #endif
+            } label: {
+                Label("Import Video", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+        }
+        .labelStyle(.titleAndIcon)
+        .font(.headline)
+        .controlSize(.large)
+        .padding(.vertical, 4)
+    }
+}
+
+private struct RunRow: View {
+    let entry: LibraryEntry
+
+    var body: some View {
+        let run = entry.run
+        let stats = run.analysis.summary.statistics
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(run.displayTitle).font(.headline).foregroundStyle(.primary).lineLimit(1)
+                Spacer()
+                Text(stats.map { milliseconds($0.median) } ?? "—")
+                    .font(.headline.monospacedDigit()).foregroundStyle(Color.lagoon)
+            }
+            Text(run.createdAt.formatted(date: .abbreviated, time: .shortened))
+            HStack {
+                Text("\(stats?.count ?? 0) measurements")
+                Text("·")
+                Text(ByteCountFormatter.string(fromByteCount: entry.bytes, countStyle: .file))
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+}
