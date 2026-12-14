@@ -24,17 +24,31 @@ private func midpoint(_ interval: ClosedRange<Double>) -> Double {
     (interval.lowerBound + interval.upperBound) / 2
 }
 
-// These assertions describe two immutable traces. They do not grade hardware accuracy.
-@Test(arguments: ["16b146e9", "9508db1a"])
-func recordedCalibrationTiming(id: String) throws {
+// These expectations describe two immutable traces. They do not grade hardware accuracy.
+struct OpticalTrace: Sendable {
+    let id: String
+    let rises, falls: Int
+    let medianMS: Double
+    let covered, simultaneous, shorter, flagged: Int
+
+    static let recordings = [
+        OpticalTrace(id: "16b146e9", rises: 26, falls: 25, medianMS: 29.09,
+            covered: 7, simultaneous: 19, shorter: 13, flagged: 0),
+        OpticalTrace(id: "9508db1a", rises: 29, falls: 30, medianMS: 62.33,
+            covered: 10, simultaneous: 24, shorter: 12, flagged: 1),
+    ]
+}
+
+@Test(arguments: OpticalTrace.recordings)
+func recordedCalibrationTiming(expected: OpticalTrace) throws {
+    let id = expected.id
     let pattern = try RecordedPattern.load(id)
-    let first = id == "16b146e9"
     let requested = pattern.expectedLatency
     for level in [80, 125, 170] {
         let rises = try pattern.opticalIntervals(rising: true, threshold: level)
         let falls = try pattern.opticalIntervals(rising: false, threshold: level)
-        try #require(rises.count == (first ? 26 : 29))
-        try #require(falls.count == (first ? 25 : 30))
+        try #require(rises.count == expected.rises)
+        try #require(falls.count == expected.falls)
         let delays = rises.map(midpoint).sorted()
         let median = (delays[(delays.count - 1) / 2] + delays[delays.count / 2]) / 2
         let bias = delays.reduce(0, +) / Double(delays.count) - requested
@@ -43,22 +57,23 @@ func recordedCalibrationTiming(id: String) throws {
         print("Optical \(id) luma \(level): median \(String(format: "%.2f", median * 1000)) ms, "
             + "bias \(String(format: "%.2f", bias * 1000)) ms, covered \(covered)/\(rises.count), "
             + "same-frame releases \(simultaneous)/\(falls.count)")
-        #expect(abs(median * 1000 - (first ? 29.09 : 62.33)) < 0.01)
+        #expect(abs(median * 1000 - expected.medianMS) < 0.01)
         #expect(bias < -pattern.framePeriod)
         #expect(falls.allSatisfy { $0.contains(0) })
         if level == 125 {
-            #expect(covered == (first ? 7 : 10))
-            #expect(simultaneous == (first ? 19 : 24))
+            #expect(covered == expected.covered)
+            #expect(simultaneous == expected.simultaneous)
             let shorter = Double(pattern.delayFrames - 1) / pattern.refreshHz
-            #expect(rises.count { $0.contains(shorter) } == (first ? 13 : 12))
+            #expect(rises.count { $0.contains(shorter) } == expected.shorter)
         }
     }
 }
 
 // Hold the camera clock fixed, including gaps. Replace only the luma values
 // with ideal one-step targets and sweep the first edge across its sample interval.
-@Test(arguments: ["16b146e9", "9508db1a"])
-func recordedCalibrationClock(id: String) async throws {
+@Test(arguments: OpticalTrace.recordings)
+func recordedCalibrationClock(expected: OpticalTrace) async throws {
+    let id = expected.id
     let trace = try RecordedPattern.load(id)
     try #require(trace.travelFrames == 1 && trace.actuationPoint == 0.5)
     let first = try #require(trace.crossings(1).first)
@@ -81,7 +96,7 @@ func recordedCalibrationClock(id: String) async throws {
         let report = try await Analysis.run(ideal, settings: settings)
         #expect(report.gapCount == trace.gapCount)
         #expect(report.presses.count == trace.pressCount)
-        #expect(report.summary.flagged == (id == "16b146e9" ? 0 : 1))
+        #expect(report.summary.flagged == expected.flagged)
         for press in report.presses {
             guard case .measurement(let measurement) = press.outcome else {
                 Issue.record("Expected an ideal step measurement, got \(press.outcome)")
