@@ -1,5 +1,5 @@
 PRODUCT_BUNDLE_IDENTIFIER = org.frcy.app.lagcapture
-MARKETING_VERSION = 0.1
+MARKETING_VERSION = 1.0
 CURRENT_PROJECT_VERSION = 1
 INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
 INFOPLIST_KEY_UILaunchScreen_Generation = YES
@@ -10,3 +10,4 @@ INFOPLIST_FILE = Config/Info.plist
 INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES
 SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+EXCLUDED_SOURCE_FILE_NAMES[config=Release] = $(inherited) UITestCalibration.mov

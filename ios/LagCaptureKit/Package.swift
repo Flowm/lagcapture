@@ -15,7 +15,7 @@ let package = Package(
         .target(name: "LagCaptureMedia", dependencies: ["LagCaptureCore"]),
         .target(name: "LagCaptureFixtures", dependencies: ["LagCaptureCore"]),
         .executableTarget(name: "LagCaptureCLI", dependencies: ["LagCaptureCore", "LagCaptureMedia"]),
-        .executableTarget(name: "GenerateFixtures", dependencies: ["LagCaptureFixtures"]),
+        .executableTarget(name: "GenerateFixtures", dependencies: ["LagCaptureFixtures", "LagCaptureCore"]),
         .testTarget(
             name: "LagCaptureKitTests",
             dependencies: ["LagCaptureCore", "LagCaptureMedia", "LagCaptureFixtures"]

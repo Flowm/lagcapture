@@ -17,8 +17,10 @@ struct ReviewView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    if run.details.isDemo == true { Text("Synthetic calibration").foregroundStyle(.secondary) }
                     Text(run.displayTitle).font(.headline)
+                    if run.details.isDemo == true {
+                        Text("Simulated recording · \(run.recording.fps.formatted()) fps").foregroundStyle(.secondary)
+                    }
                     if !run.details.description.isEmpty {
                         Text(run.details.description).foregroundStyle(.secondary)
                     }

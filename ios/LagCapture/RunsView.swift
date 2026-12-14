@@ -98,8 +98,13 @@ struct RunsView: View {
                             .symbolRenderingMode(.hierarchical).foregroundStyle(Color.lagoon)
                     } description: {
                         Text("Capture or import a video that shows both the button and the screen.")
+                    } actions: {
+                        Button("Start tutorial", systemImage: "play.circle") {
+                            library.path.append(.tutorial)
+                        }
+                        .buttonStyle(.bordered)
                     }
-                    .padding(.top, 44)
+                    .padding(.top, 20)
                     .listRowBackground(Color.clear)
                 } else {
                     Section {
@@ -145,6 +150,10 @@ struct RunsView: View {
                 case .compare(let ids):
                     CompareView(entries: ids.compactMap { id in library.entries.first { $0.id == id } })
                 case .diagnostics: DiagnosticsView()
+                case .privacy: PrivacyView()
+                case .support: SupportView()
+                case .tutorial:
+                    TutorialView { library.start(.demo(.gameMode)) }
                 case .live: LiveView(library: library)
                 }
             }
@@ -253,9 +262,17 @@ struct RunsView: View {
                 .disabled(chosen.isEmpty)
             }
         } else {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItemGroup(placement: .topBarLeading) {
                 NavigationLink(value: Route.diagnostics) {
                     Label("Diagnostics", systemImage: "gauge.with.dots.needle.67percent")
+                }
+                NavigationLink(value: Route.privacy) {
+                    Label("Privacy", systemImage: "hand.raised")
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(value: Route.support) {
+                    Label("Support", systemImage: "questionmark.circle")
                 }
             }
             if !library.entries.isEmpty {
@@ -277,8 +294,10 @@ struct RunsView: View {
             Menu {
                 Button("Photos", systemImage: "photo.on.rectangle") { photoPicker = true }
                 Button("Files", systemImage: "folder") { filePicker = true }
-                if let url = Bundle.main.url(forResource: "UITestCalibration", withExtension: "mov") {
-                    Button("Try demo", systemImage: "play.rectangle") { library.start(.demo(url)) }
+                Section("Try a demo") {
+                    ForEach(DemoRecording.allCases, id: \.self) { demo in
+                        Button(demo.rawValue, systemImage: "play.rectangle") { library.start(.demo(demo)) }
+                    }
                 }
                 #if DEBUG
                     if RunLibrary.testID != nil,
@@ -291,12 +310,6 @@ struct RunsView: View {
                 Label("Import Video", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
-            if let policy = URL(string: "https://satvis.space/data/privacy") {
-                Link("Privacy Policy", destination: policy)
-                    .font(.footnote)
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
-            }
         }
         .labelStyle(.titleAndIcon)
         .font(.headline)
@@ -325,7 +338,7 @@ private struct RunRow: View {
                 Text(stats.map { milliseconds($0.median) } ?? "—")
                     .font(.headline.monospacedDigit()).foregroundStyle(Color.lagoon)
             }
-            if run.details.isDemo == true { Text("Synthetic calibration").foregroundStyle(.secondary) }
+            if run.details.isDemo == true { Text("Simulated recording").foregroundStyle(.secondary) }
             let date = Text(run.createdAt.formatted(date: .abbreviated, time: .shortened))
             if let baseline {
                 // Reserve the same space when the baseline moves or Compare becomes unavailable.

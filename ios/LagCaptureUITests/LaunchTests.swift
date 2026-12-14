@@ -2,6 +2,9 @@ import XCTest
 
 @MainActor
 final class LaunchTests: XCTestCase {
+    // Reading the whole HEVC fixture can take longer on a shared simulator host.
+    private let movieTimeout: TimeInterval = 45
+
     private func launch(testFormats: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
@@ -11,6 +14,72 @@ final class LaunchTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.navigationBars["Runs"].waitForExistence(timeout: 10))
         return app
+    }
+
+    func testTutorialAndDemo() {
+        let app = launch()
+        let start = app.buttons["Start tutorial"]
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        start.tap()
+        let input = app.descendants(matching: .any)["Move Input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 15), app.debugDescription)
+        let original = input.value as? String
+        let center = input.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        center.press(forDuration: 0.15, thenDragTo: center.withOffset(CGVector(dx: 24, dy: 0)))
+        XCTAssertNotEqual(input.value as? String, original)
+        app.buttons["Reset boxes"].tap()
+        XCTAssertEqual(input.value as? String, original)
+        app.buttons["Press the key"].tap()
+        let flash = app.buttons["Show the flash"]
+        XCTAssertTrue(flash.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        flash.tap()
+        let open = app.buttons["Open Game Mode demo"]
+        XCTAssertTrue(open.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        open.tap()
+        XCTAssertTrue(app.buttons["Analyze"].wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 8))
+
+        start.tap()
+        app.segmentedControls.buttons["Screen flash"].tap()
+        XCTAssertTrue(open.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        open.tap()
+        XCTAssertTrue(app.buttons["Analyze"].wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        app.analyzeDemo()
+        XCTAssertTrue(app.staticTexts["Demo · Game Mode"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Support"].tap()
+        app.buttons["Tutorial"].tap()
+        XCTAssertTrue(app.buttons["Press the key"].waitForExistence(timeout: 10))
+        app.buttons["Record your setup"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Choose New Live Run'"))
+            .firstMatch.waitForExistence(timeout: 5))
+    }
+
+    func testSupportWithoutPermissions() {
+        let app = launch()
+        app.buttons["Support"].tap()
+        XCTAssertTrue(app.navigationBars["Support"].waitForExistence(timeout: 5))
+        let permissions = app.buttons["Camera or Photos access is blocked"]
+        permissions.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Open Settings"].waitForExistence(timeout: 5))
+        permissions.tap()
+        let recovery = app.buttons["A recording was interrupted"]
+        recovery.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Recover recording'"))
+            .firstMatch.waitForExistence(timeout: 5))
+        recovery.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'LagCapture ' AND label CONTAINS 'iOS '"))
+            .firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Share support details"].tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 5) || app.buttons["Copy"].exists)
+    }
+
+    func testPrivacyWithoutPermissions() {
+        let app = launch()
+        app.buttons["Privacy"].tap()
+        XCTAssertTrue(app.navigationBars["Privacy"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["Privacy policy"].exists)
     }
 
     func testDiagnosticsLaunchWithoutPermissions() {
@@ -73,7 +142,7 @@ final class LaunchTests: XCTestCase {
 
     private func detectCalibration(_ app: XCUIApplication) {
         app.buttons["Auto-detect"].tap()
-        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 45))
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: movieTimeout))
     }
 
     func testFullScreenCameraAndReset() {
@@ -117,16 +186,16 @@ final class LaunchTests: XCTestCase {
         reset.tap()
         app.alerts.buttons["Cancel"].tap()
         let outcome = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Press 1'")).firstMatch
-        XCTAssertTrue(outcome.waitForExistence(timeout: 20))
+        XCTAssertTrue(outcome.waitForExistence(timeout: movieTimeout))
         reset.tap()
         app.alerts.buttons["Discard and restart"].tap()
         XCTAssertTrue(app.staticTexts["Waiting for the first Press"].waitForExistence(timeout: 3))
         XCTAssertEqual(guide.label, "Rhythm guide on")
         XCTAssertTrue(reset.exists)
         XCTAssertFalse(start.exists)
-        XCTAssertTrue(outcome.waitForExistence(timeout: 20))
+        XCTAssertTrue(outcome.waitForExistence(timeout: movieTimeout))
         app.buttons["Stop recording"].tap()
-        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 45))
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: movieTimeout))
         XCTAssertEqual(app.staticTexts["Median latency"].label, "50.00 ms")
         app.launch()
         XCTAssertTrue(app.navigationBars["Runs"].waitForExistence(timeout: 6))
@@ -154,7 +223,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(reset.wait(for: \.isHittable, toEqual: true, timeout: 3))
         XCTAssertGreaterThan(app.buttons["Stop recording"].frame.width, 72)
         app.buttons["Stop recording"].tap()
-        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 45))
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: movieTimeout))
     }
 
     func testLiveCaptureReplaysAndRestoresSettings() {
@@ -181,9 +250,9 @@ final class LaunchTests: XCTestCase {
         XCTAssertEqual(rhythm.label, "Rhythm guide on")
         start.tap()
         let outcome = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Press 1'")).firstMatch
-        guard outcome.waitForExistence(timeout: 20) else { return XCTFail(app.debugDescription) }
+        guard outcome.waitForExistence(timeout: movieTimeout) else { return XCTFail(app.debugDescription) }
         app.buttons["Stop recording"].tap()
-        guard app.navigationBars["Review"].waitForExistence(timeout: 45) else { return XCTFail(app.debugDescription) }
+        guard app.navigationBars["Review"].waitForExistence(timeout: movieTimeout) else { return XCTFail(app.debugDescription) }
         XCTAssertTrue(app.staticTexts["Live run"].exists)
         XCTAssertEqual(app.staticTexts["Median latency"].label, "50.00 ms")
         app.swipeUp()
@@ -217,7 +286,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(alert.buttons["Delete recording"].waitForExistence(timeout: 4))
         alert.buttons["Cancel"].tap()
         recover.tap()
-        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 45))
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: movieTimeout))
         XCTAssertTrue(app.staticTexts["Live run"].exists)
         app.launch()
         let saved = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Live run'"))
@@ -284,7 +353,7 @@ final class LaunchTests: XCTestCase {
                 timeout: 6))
         start.tap()
         app.buttons["Stop recording"].tap()
-        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: movieTimeout))
         XCTAssertTrue(app.staticTexts["Monitor A"].exists)
     }
 
@@ -338,7 +407,7 @@ final class LaunchTests: XCTestCase {
         detectCalibration(app)
         chooseKey(app)
         app.buttons["Analyze"].tap()
-        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 45))
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: movieTimeout))
         XCTAssertEqual(app.staticTexts["Median latency"].label, "50.00 ms")
     }
 
@@ -419,12 +488,12 @@ final class LaunchTests: XCTestCase {
         placeCalibrationRegions(app)
         if mechanical { chooseKey(app) }
         app.buttons["Analyze"].tap()
-        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: movieTimeout))
     }
 
     private func timeline(_ app: XCUIApplication) -> XCUIElement {
         let chart = app.descendants(matching: .any)["Signal timeline"]
-        XCTAssertTrue(chart.waitForExistence(timeout: 30))
+        XCTAssertTrue(chart.waitForExistence(timeout: movieTimeout))
         return chart
     }
 
@@ -487,7 +556,7 @@ final class LaunchTests: XCTestCase {
         app.alerts.buttons["Cancel"].tap()
         app.buttons["Cancel"].tap()
         app.buttons["Frame review"].tap()
-        XCTAssertTrue(app.buttons["Correct events"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Correct events"].waitForExistence(timeout: movieTimeout))
         app.buttons["Correct events"].tap()
         XCTAssertTrue(app.buttons["Include Measurement"].waitForExistence(timeout: 10))
         app.buttons["Undo"].tap()
@@ -507,9 +576,9 @@ final class LaunchTests: XCTestCase {
         app.buttons["Replace Analysis"].tap()
         let median = app.staticTexts["Median latency"]
         XCTAssertTrue(median.waitForExistence(timeout: 8))
-        XCTAssertTrue(median.wait(for: \.label, toEqual: "0.88 ms", timeout: 8), median.label)
+        XCTAssertTrue(median.wait(for: \.label, toEqual: "0.88 ms", timeout: movieTimeout), median.label)
         app.buttons["Frame review"].tap()
-        XCTAssertTrue(app.buttons["Correct events"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Correct events"].waitForExistence(timeout: movieTimeout))
         app.buttons["Correct events"].tap()
         XCTAssertTrue(app.buttons["Exclude Measurement"].waitForExistence(timeout: 10))
     }
@@ -519,13 +588,16 @@ final class LaunchTests: XCTestCase {
         analyzeFixture(app, mechanical: true)
         app.buttons["Frame review"].tap()
         let edit = app.buttons["Correct events"]
-        XCTAssertTrue(edit.waitForExistence(timeout: 10))
+        XCTAssertTrue(edit.waitForExistence(timeout: movieTimeout))
         edit.tap()
         app.buttons["Move Response"].tap()
         let chart = timeline(app)
         XCTAssertEqual(position(chart), 260)
         advanceOneFrame(chart)
-        app.buttons["Use frame 261"].tap()
+        let useFrame = app.buttons["Use frame 261"]
+        XCTAssertTrue(useFrame.wait(for: \.isEnabled, toEqual: true, timeout: movieTimeout))
+        useFrame.tap()
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
         edit.tap()
         XCTAssertTrue(app.staticTexts["Show frame 261"].exists)
         app.buttons["Undo"].tap()
@@ -624,11 +696,10 @@ final class LaunchTests: XCTestCase {
     func testDeleteMultipleRuns() {
         let app = launch()
         for _ in 0..<7 {
-            app.buttons["Import Video"].tap()
-            app.buttons["Try demo"].tap()
+            importMovie(app)
             XCTAssertTrue(app.buttons["Analyze"].waitForExistence(timeout: 8))
             app.buttons["Analyze"].tap()
-            XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 12))
+            XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: movieTimeout))
             app.navigationBars.buttons.firstMatch.tap()
         }
         let select = app.buttons["Select"]
@@ -687,17 +758,10 @@ final class LaunchTests: XCTestCase {
         XCTAssertFalse(select.exists)
     }
 
-    private func analyzeDemo(_ app: XCUIApplication) {
-        app.buttons["Import Video"].tap()
-        app.buttons["Try demo"].tap()
-        XCTAssertTrue(app.buttons["Analyze"].waitForExistence(timeout: 8))
-        app.buttons["Analyze"].tap()
-        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 30))
-    }
-
     func testReprocessRequiresValidHoldLimits() {
         let app = launch()
-        analyzeDemo(app)
+        app.openDemo("Standard")
+        app.analyzeDemo()
         app.buttons["Detection Settings"].tap()
         let maximum = app.textFields["Maximum Hold"]
         if !maximum.isHittable { app.swipeUp() }
@@ -719,7 +783,8 @@ final class LaunchTests: XCTestCase {
 
     func testCompareAndShareInSelectionOrder() {
         let app = launch()
-        analyzeDemo(app)
+        app.openDemo("Standard")
+        app.analyzeDemo()
         app.buttons["Edit"].tap()
         let title = app.textFields["Title"]
         title.tap()
@@ -739,8 +804,8 @@ final class LaunchTests: XCTestCase {
         let first = app.descendants(matching: .any)["Comparison run 1"]
         guard first.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         XCTAssertTrue(first.label.contains("First"))
-        XCTAssertTrue(first.label.contains("Synthetic calibration"))
-        XCTAssertFalse(app.descendants(matching: .any)["Comparison run 2"].label.contains("Synthetic calibration"))
+        XCTAssertTrue(first.label.contains("Simulated recording"))
+        XCTAssertFalse(app.descendants(matching: .any)["Comparison run 2"].label.contains("Simulated recording"))
         app.buttons["Export"].tap()
         XCTAssertTrue(app.buttons["Share original videos"].waitForExistence(timeout: 4))
         app.buttons["Export CSV"].tap()
@@ -751,24 +816,22 @@ final class LaunchTests: XCTestCase {
 
     func testDemoAndDirectReview() {
         let app = launch()
-        app.buttons["Import Video"].tap()
-        app.buttons["Try demo"].tap()
-        XCTAssertTrue(app.buttons["Analyze"].waitForExistence(timeout: 8))
+        app.openDemo("Game Mode")
         XCTAssertTrue(app.buttons["Run details"].isHittable)
         chooseKey(app, verifyOnly: true)
-        app.buttons["Analyze"].tap()
-        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 30))
-        XCTAssertEqual(app.staticTexts["Median latency"].label, "50.00 ms")
+        app.analyzeDemo()
+        XCTAssertTrue(app.staticTexts["Demo · Game Mode"].exists)
+        XCTAssertTrue(app.staticTexts["Median latency"].label.hasPrefix("29."))
         let press = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Press 2'")).firstMatch
         for _ in 0..<4 where !press.isHittable { app.swipeUp() }
         press.tap()
         app.buttons["Review this press"].tap()
         let chart = timeline(app)
-        XCTAssertEqual(position(chart), 728)
+        XCTAssertEqual(position(chart), 366)
         app.buttons["Previous Press"].tap()
-        XCTAssertEqual(position(chart), 248)
+        XCTAssertEqual(position(chart), 126)
         app.buttons["Next Press"].tap()
-        XCTAssertEqual(position(chart), 728)
+        XCTAssertEqual(position(chart), 366)
     }
 
     func testCalibrationReplay() {
@@ -785,7 +848,7 @@ final class LaunchTests: XCTestCase {
         chooseKey(app)
         app.buttons["Analyze"].tap()
         let review = app.navigationBars["Review"]
-        guard review.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
+        guard review.waitForExistence(timeout: movieTimeout) else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(app.staticTexts["Median latency"].label, "50.00 ms")
         app.buttons["Edit"].tap()
         app.textFields["Optional"].tap()

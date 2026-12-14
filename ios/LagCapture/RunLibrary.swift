@@ -7,13 +7,22 @@ enum Route: Hashable {
     case review(String)
     case player(String, press: Int? = nil)
     case compare([String])
-    case live, diagnostics
+    case live, diagnostics, privacy, support, tutorial
 }
 
 enum ImportSource {
     case file(URL)
     case photos(String)
-    case demo(URL)
+    case demo(DemoRecording)
+}
+
+extension DemoRecording {
+    func movieURL() throws -> URL {
+        guard let url = Bundle.main.url(forResource: resource, withExtension: "mov") else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        return url
+    }
 }
 
 @Observable
@@ -121,10 +130,10 @@ final class RunLibrary {
                     try await store.copy(url, into: draft)
                     timing = .file
                     title = url.deletingPathExtension().lastPathComponent
-                case .demo(let url):
-                    try await store.copy(url, into: draft)
+                case .demo(let demo):
+                    try await store.copy(demo.movieURL(), into: draft)
                     timing = .file
-                    title = "Demo · 50 ms"
+                    title = "Demo · " + demo.rawValue
                 case .photos(let id):
                     date = try await PhotoRecording.copyOriginal(identifier: id, to: draft.movie)
                     timing = .photosResource
@@ -136,11 +145,8 @@ final class RunLibrary {
                 session.details.title = title
                 if case .demo = source {
                     session.details.isDemo = true
-                    session.details.expectedLatency = 0.05
-                    session.settings.actuationPoint = 0.5
-                    session.regions = FrameRegions(
-                        input: FrameRegion(x: 32, y: 120, width: 192, height: 48),
-                        response: FrameRegion(x: 288, y: 120, width: 192, height: 48))
+                    session.settings = DemoRecording.settings
+                    session.regions = DemoRecording.regions
                 }
                 editor = session
                 path = [.editor]
@@ -190,7 +196,7 @@ final class RunLibrary {
             }
             let run = try await store.commit(
                 session.draft, recording: session.info, details: session.details,
-                analysis: analysis, appVersion: appVersion)
+                analysis: analysis, appVersion: AppInfo.version)
             try await review(run)
         }
     }
@@ -209,14 +215,10 @@ final class RunLibrary {
 
     func finishLive(_ saved: SavedCapture) {
         perform(.analyzing) { [self] in
-            let run = try await saved.analyze(in: store, appVersion: appVersion, progress: reporter(duration: 1))
+            let run = try await saved.analyze(in: store, appVersion: AppInfo.version, progress: reporter(duration: 1))
             discardCapture(saved)
             try await review(run)
         }
-    }
-
-    private var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
 
     private func review(_ run: TestRun) async throws {
