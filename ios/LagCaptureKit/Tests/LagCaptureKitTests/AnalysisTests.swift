@@ -5,7 +5,7 @@ import Testing
 
 /// Hundredths of a second make protocol boundaries and interpolated crossings explicit.
 struct SequenceFrames: FrameSource {
-    let regions = FrameRegions(
+    var regions = FrameRegions(
         input: .init(x: 0, y: 0, width: 2, height: 1),
         response: .init(x: 2, y: 0, width: 1, height: 1))
     let framePeriod = 0.01
@@ -197,4 +197,49 @@ func interpolatesProgress(point: Double) async throws {
     #expect(saved == report)
     #expect(saved.summary.statistics == nil)
     #expect(saved.summary.flagged == 1)
+}
+
+@Test func lowActuationIncludesMotionBelowTheThreshold() async throws {
+    var settings = DetectionSettings()
+    settings.actuationPoint = 0.1
+    var frames = try SequenceFrames(input: {
+        $0 < 50 || $0 >= 150 ? 0 : UInt8(min(100, ($0 - 49) * 5))
+    })
+    frames.regions = FrameRegions(input: .init(x: 0, y: 0, width: 2, height: 1, detectedContrast: 100),
+        response: frames.regions.response)
+    let report = try await Analysis.run(frames, settings: settings)
+    let press = try #require(report.presses.first)
+    #expect(press.input?.time == 0.51)
+    #expect(press.input?.bracket == 0.50...0.51)
+    #expect(press.travel.lowerBound == 0.49)
+    guard case .measurement(let measurement) = press.outcome else {
+        Issue.record("Missing low-actuation Measurement")
+        return
+    }
+    #expect(measurement.uncertainty.contains(0.135))
+    let trace = try await ReviewTrace.read(frames, settings: settings)
+    #expect(trace.points[51].progress == 0.1)
+    let old = try await ReviewTrace.read(frames, settings: settings, revision: 4)
+    #expect(old.crossings[0.52]?.time == 0.525)
+
+    settings.actuationPoint = 0.01
+    let slow = try SequenceFrames(input: {
+        $0 < 50 || $0 >= 150 ? 0 : UInt8(min(100, ($0 - 49) * 2))
+    })
+    let manual = try await Analysis.run(slow, settings: settings)
+    #expect(manual.presses.first?.input?.time == 0.495)
+}
+
+@Test func lowActuationKeepsResponseAndGapInTheSearchWindow() async throws {
+    let frames = try SequenceFrames(gaps: [51], response: { $0 == 52 ? 200 : 0 }, input: {
+        $0 < 50 || $0 >= 175 ? 0 : UInt8(min(100, $0 - 49))
+    })
+    var settings = DetectionSettings()
+    settings.actuationPoint = 0.015
+    let report = try await Analysis.run(frames, settings: settings)
+    #expect(report.summary.flagged == 1)
+    #expect(report.presses.first?.response?.time == 0.51)
+    #expect(report.presses.first?.input?.bracket == 0.50...0.52)
+    let trace = try await ReviewTrace.read(frames, settings: settings)
+    #expect(trace.points[51].response == 200)
 }

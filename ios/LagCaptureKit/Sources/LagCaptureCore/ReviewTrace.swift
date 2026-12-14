@@ -2,7 +2,8 @@ import Foundation
 
 public struct SignalPoint: Codable, Sendable {
     public let stamp: FrameStamp
-    public let input, response: Double
+    public let input: Double
+    public internal(set) var response: Double
     public internal(set) var progress = 0.0
 }
 

@@ -14,6 +14,14 @@ private struct Sample {
     let pixels: [UInt8]
 }
 
+/// Sub-threshold motion can cross a low Actuation Point before a Press
+/// is confirmed. Retain the rising part of the signal, never camera buffers.
+private struct Approach {
+    let sample: Sample
+    let change: Float
+    let priorResponse: [UInt8]
+}
+
 /// Keep only the Input images needed to revisit Travel after finding the Hold.
 /// Once the button is still, only the Hold reference and timing are needed.
 private final class Candidate {
@@ -226,6 +234,7 @@ struct ButtonDetector {
     private var restStart = 0.0
     private var refreshRest = false
     private var candidate: Candidate?
+    private var approach: [Approach] = []
     private var previousResponse: [UInt8] = []
     private var responseReference: [UInt8] = []
     private var timeline: [ResponseSample] = []
@@ -244,6 +253,44 @@ struct ButtonDetector {
         responseThreshold = regions?.response.threshold(settings.responseThreshold) ?? settings.responseThreshold
         self.settings = settings
         self.trace = trace
+    }
+
+    private mutating func rememberApproach(_ sample: Sample, change: Float) {
+        // Accepted Holds are at least twice the threshold. Only points
+        // below halfway can cross before detection.
+        guard revision >= 5, settings.actuationPoint < 0.5, !refreshRest else { return }
+        if change == 0 || change < (approach.last?.change ?? 0) {
+            approach.removeAll(keepingCapacity: true)
+        }
+        let limit = min(64, 8 * 1024 * 1024 / (sample.pixels.count + previousResponse.count))
+        guard change > 0, limit > 0 else { return }
+        if approach.count >= limit { approach.removeFirst() }
+        approach.append(Approach(sample: sample, change: change, priorResponse: previousResponse))
+    }
+
+    private mutating func beginTravel(_ sample: Sample, rest: Sample) {
+        let start = timeline.count - approach.count
+        let baseline = Sample(stamp: timeline[start - 1].stamp, pixels: rest.pixels)
+        responseReference = approach.first?.priorResponse ?? previousResponse
+        let press = Candidate(start: start,
+            restDuration: (approach.first?.sample.stamp.measurementTime ?? sample.stamp.measurementTime) - restStart,
+            rest: baseline, first: sample, inputThreshold: inputThreshold, legacyHold: revision < 4)
+        if !approach.isEmpty {
+            // Response search and gap flags must cover the same earlier
+            // frames as interpolation, including changes during Travel.
+            press.travel.insert(contentsOf: approach.map(\.sample), at: 0)
+            for i in approach.indices {
+                let pixels = i + 1 < approach.count ? approach[i + 1].priorResponse : previousResponse
+                let change = difference(responseReference, pixels)
+                timeline[start + i] = ResponseSample(stamp: approach[i].sample.stamp,
+                    changed: change >= responseThreshold, strong: change >= 2 * responseThreshold)
+                trace?.points[start + i].response = Double(change)
+            }
+            approach.removeAll(keepingCapacity: true)
+        }
+        press.noisyResponse = noisyRest
+        candidate = press
+        noisyRest = false
     }
 
     mutating func consume(_ raw: RegionFrame) {
@@ -281,11 +328,7 @@ struct ButtonDetector {
                 }
             } else {
                 refreshRest = false
-                responseReference = previousResponse
-                candidate = Candidate(start: timeline.count, restDuration: now - restStart,
-                    rest: rest, first: sample, inputThreshold: inputThreshold, legacyHold: revision < 4)
-                candidate?.noisyResponse = noisyRest
-                noisyRest = false
+                beginTravel(sample, rest: rest)
             }
         } else {
             if let candidate {
@@ -306,7 +349,9 @@ struct ButtonDetector {
                 if refreshRest && now - restStart >= min(0.15, settings.minimumRest / 2) {
                     self.rest = sample
                     refreshRest = false
+                    approach.removeAll(keepingCapacity: true)
                 } else {
+                    rememberApproach(sample, change: inputChange)
                     // Keep a fixed Rest image so slow cumulative changes still start Travel.
                     self.rest = Sample(stamp: frame.stamp, pixels: rest.pixels)
                 }
