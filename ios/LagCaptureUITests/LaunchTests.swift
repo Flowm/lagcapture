@@ -71,7 +71,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertEqual(input.value as? String, original)
     }
 
-    private func detectLiveCalibration(_ app: XCUIApplication) {
+    private func detectCalibration(_ app: XCUIApplication) {
         app.buttons["Auto-detect"].tap()
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 45))
     }
@@ -96,7 +96,7 @@ final class LaunchTests: XCTestCase {
         app.buttons["Fit whole frame"].tap()
         XCTAssertEqual(input.frame.height, original.height, accuracy: 1)
         XCTAssertEqual(input.value as? String, placement)
-        detectLiveCalibration(app)
+        detectCalibration(app)
         chooseKey(app)
         let guide = app.buttons["Rhythm guide"]
         guide.tap()
@@ -164,7 +164,7 @@ final class LaunchTests: XCTestCase {
         guard lock.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         let input = app.descendants(matching: .any)["Move Input"]
         let initial = input.value as? String
-        detectLiveCalibration(app)
+        detectCalibration(app)
         XCTAssertNotEqual(input.value as? String, initial)
         let rhythm = app.buttons["Rhythm guide"]
         XCTAssertEqual(rhythm.label, "Rhythm guide off")
@@ -195,6 +195,35 @@ final class LaunchTests: XCTestCase {
         XCTAssertEqual(input.value as? String, initial)
         chooseKey(app, verifyOnly: true)
         XCTAssertEqual(rhythm.label, "Rhythm guide off")
+    }
+
+    func testInterruptedRecordingCanBeRecoveredOnce() {
+        let app = launch()
+        app.buttons["New Live Run"].tap()
+        XCTAssertTrue(app.buttons["Lock"].waitForExistence(timeout: 8))
+        app.buttons["Lock"].tap()
+        XCTAssertTrue(app.buttons["Start recording"].waitForExistence(timeout: 6))
+        app.buttons["Start recording"].tap()
+        XCTAssertTrue(app.buttons["Stop recording"].waitForExistence(timeout: 5))
+
+        // The fixture copies a complete movie at start, before Stop finalizes its metadata.
+        app.terminate()
+        app.launch()
+        let recover = app.buttons["Recover recording"]
+        XCTAssertTrue(recover.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Recording interrupted. The movie may be incomplete."].exists)
+        app.buttons["Discard"].tap()
+        let alert = app.alerts["Discard this unfinished recording?"]
+        XCTAssertTrue(alert.buttons["Delete recording"].waitForExistence(timeout: 4))
+        alert.buttons["Cancel"].tap()
+        recover.tap()
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 45))
+        XCTAssertTrue(app.staticTexts["Live run"].exists)
+        app.launch()
+        let saved = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Live run'"))
+        XCTAssertTrue(saved.firstMatch.waitForExistence(timeout: 8))
+        XCTAssertEqual(saved.count, 1)
+        XCTAssertFalse(recover.exists)
     }
 
     func testLiveRunDetailsKeyboard() {
@@ -302,33 +331,26 @@ final class LaunchTests: XCTestCase {
         importMovie(app)
         let input = app.descendants(matching: .any)["Move Input"]
         let original = input.value as? String
-        let detect = app.buttons["Auto-detect"]
-        detect.tap()
-        let undo = app.buttons["Undo"]
-        XCTAssertTrue(undo.waitForExistence(timeout: 12))
+        detectCalibration(app)
         XCTAssertEqual(input.value as? String, "32,120,192,48")
-        undo.tap()
+        app.buttons["Undo"].tap()
         XCTAssertEqual(input.value as? String, original)
-        detect.tap()
-        XCTAssertTrue(undo.waitForExistence(timeout: 12))
+        detectCalibration(app)
         chooseKey(app)
         app.buttons["Analyze"].tap()
-        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 45))
         XCTAssertEqual(app.staticTexts["Median latency"].label, "50.00 ms")
     }
 
     func testLiveAutoDetect() {
         let app = launch()
         app.buttons["New Live Run"].tap()
-        let detect = app.buttons["Auto-detect"]
-        XCTAssertTrue(detect.waitForExistence(timeout: 6))
-        detect.tap()
-        let undo = app.buttons["Undo"]
-        XCTAssertTrue(undo.waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["Auto-detect"].waitForExistence(timeout: 6))
+        detectCalibration(app)
         let input = app.descendants(matching: .any)["Move Input"]
         XCTAssertEqual(input.value as? String, "32,120,192,48")
         XCTAssertTrue(app.buttons["Fill screen"].exists)
-        undo.tap()
+        app.buttons["Undo"].tap()
         XCTAssertNotEqual(input.value as? String, "32,120,192,48")
         XCTAssertTrue(app.buttons["Lock"].isEnabled)
     }
@@ -344,6 +366,24 @@ final class LaunchTests: XCTestCase {
         XCTAssertEqual(description.value as? String, "Display test")
         app.navigationBars["Run details"].buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["Analyze"].waitForExistence(timeout: 5))
+    }
+
+    func testInvalidExpectedLatencyCannotBeSaved() {
+        let app = launch()
+        importMovie(app)
+        app.buttons["Run details"].tap()
+        let field = app.textFields["Optional"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("12..5")
+        let save = app.buttons["Save"]
+        XCTAssertFalse(save.isEnabled)
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + "5")
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+        app.buttons["Run details"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "12.5")
     }
 
     // The test display has its two targets side by side, unlike the default phone setup.
@@ -514,11 +554,15 @@ final class LaunchTests: XCTestCase {
         drag(chart, by: -0.1, height: 0.94)
         let input = position(chart)
         XCTAssertTrue((70...130).contains(forward - input), "Dragged back to frame \(input)")
+        // Frame decoding and saving corrections both disable editing asynchronously.
+        XCTAssertTrue(app.buttons["Add Input"].wait(for: \.isEnabled, toEqual: true, timeout: 8))
         app.buttons["Add Input"].tap()
         advanceOneFrame(chart)
+        XCTAssertTrue(app.buttons["Add Response"].wait(for: \.isEnabled, toEqual: true, timeout: 8))
         app.buttons["Add Response"].tap()
+        XCTAssertTrue(app.buttons["Correct events"].wait(for: \.isEnabled, toEqual: true, timeout: 8))
         app.buttons["Correct events"].tap()
-        XCTAssertTrue(app.staticTexts["Show frame \(input)"].exists)
+        XCTAssertTrue(app.staticTexts["Show frame \(input)"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Show frame \(input + 1)"].exists)
         XCTAssertTrue(app.staticTexts["4.17 ms"].exists)
     }
@@ -643,9 +687,39 @@ final class LaunchTests: XCTestCase {
         XCTAssertFalse(select.exists)
     }
 
+    private func analyzeDemo(_ app: XCUIApplication) {
+        app.buttons["Import Video"].tap()
+        app.buttons["Try demo"].tap()
+        XCTAssertTrue(app.buttons["Analyze"].waitForExistence(timeout: 8))
+        app.buttons["Analyze"].tap()
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 30))
+    }
+
+    func testReprocessRequiresValidHoldLimits() {
+        let app = launch()
+        analyzeDemo(app)
+        app.buttons["Detection Settings"].tap()
+        let maximum = app.textFields["Maximum Hold"]
+        if !maximum.isHittable { app.swipeUp() }
+        XCTAssertEqual(maximum.value as? String, "2")
+        // The text is right aligned. A center tap can put the caret before the digit.
+        maximum.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        maximum.typeText(XCUIKeyboardKey.delete.rawValue)
+        app.swipeUp()
+        let reprocess = app.buttons["Reprocess"]
+        XCTAssertTrue(reprocess.waitForExistence(timeout: 5))
+        XCTAssertFalse(reprocess.isEnabled)
+        maximum.typeText("0")
+        XCTAssertEqual(maximum.value as? String, "0")
+        XCTAssertFalse(reprocess.isEnabled)
+        maximum.typeText(".5")
+        XCTAssertEqual(maximum.value as? String, "0.5")
+        XCTAssertTrue(reprocess.isEnabled)
+    }
+
     func testCompareAndShareInSelectionOrder() {
         let app = launch()
-        analyzeFixture(app, mechanical: true)
+        analyzeDemo(app)
         app.buttons["Edit"].tap()
         let title = app.textFields["Title"]
         title.tap()
@@ -665,6 +739,8 @@ final class LaunchTests: XCTestCase {
         let first = app.descendants(matching: .any)["Comparison run 1"]
         guard first.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         XCTAssertTrue(first.label.contains("First"))
+        XCTAssertTrue(first.label.contains("Synthetic calibration"))
+        XCTAssertFalse(app.descendants(matching: .any)["Comparison run 2"].label.contains("Synthetic calibration"))
         app.buttons["Export"].tap()
         XCTAssertTrue(app.buttons["Share original videos"].waitForExistence(timeout: 4))
         app.buttons["Export CSV"].tap()

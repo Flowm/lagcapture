@@ -164,10 +164,13 @@ struct RunsView: View {
             } message: { _ in
                 Text("This can’t be undone. Original videos imported from Photos or Files are kept.")
             }
-            .confirmationDialog("Discard this unfinished recording?", isPresented: Binding(
+            .alert("Discard this unfinished recording?", isPresented: Binding(
                 get: { discarding != nil }, set: { if !$0 { discarding = nil } }
-            ), titleVisibility: .visible, presenting: discarding) { capture in
+            ), presenting: discarding) { capture in
                 Button("Delete recording", role: .destructive) { library.discardCapture(capture) }
+                Button("Cancel", role: .cancel) {}
+            } message: { capture in
+                Text("The recording from \(capture.date.formatted()) will be permanently deleted.")
             }
             .onChange(of: library.path) { _, path in
                 if path.isEmpty { library.refreshRecovery() }
@@ -288,6 +291,12 @@ struct RunsView: View {
                 Label("Import Video", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
+            if let policy = URL(string: "https://satvis.space/data/privacy") {
+                Link("Privacy Policy", destination: policy)
+                    .font(.footnote)
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
+            }
         }
         .labelStyle(.titleAndIcon)
         .font(.headline)

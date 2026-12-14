@@ -148,7 +148,7 @@ struct LiveView: View {
                 symbol: fit ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left") {
                 fit.toggle()
             }
-            Button(action: model.toggleGuide) {
+            Button { model.toggleGuide(forPlacement: search.searching) } label: {
                 HStack(spacing: 5) {
                     Image(systemName: model.rhythm ? "metronome.fill" : "metronome")
                     Text("Guide")
@@ -186,10 +186,13 @@ struct LiveView: View {
                 feedback
             } else if search.searching {
                 VStack(spacing: 6) {
+                    Text(model.guidePress ? "Press" : "Release")
+                        .font(.headline).foregroundStyle(model.guidePress ? Color.lagoon : .white)
                     ProgressView(timerInterval: search.started...search.started.addingTimeInterval(RegionDiscovery.duration),
-                        countsDown: false) { Text("Press and release twice. Keep the camera still.") }
+                        countsDown: false) { Text("Keep repeating until both boxes are found.") }
                         .font(.caption).tint(.lagoon)
                 }
+                .task(id: search.request) { await model.guide(forPlacement: true) }
             } else if model.phase == .framing || model.phase == .locked {
                 setupControls
             }

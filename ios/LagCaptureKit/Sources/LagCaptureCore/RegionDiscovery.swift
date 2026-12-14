@@ -2,6 +2,8 @@
 /// Event timing always comes from a new pass over the original frames.
 public struct RegionDiscovery: Sendable {
     public static let duration = 8.0
+    package static let firstCheck = 2.0
+    package static let checkInterval = 0.5
     private let width, height, columns, rows: Int
     private var frames = [[UInt8]]()
     private var times = [Double]()
@@ -14,13 +16,17 @@ public struct RegionDiscovery: Sendable {
         rows = height / scale
     }
 
+    /// Movie readers can skip the plane lock between grid samples.
+    package func needsSample(at time: Double) -> Bool {
+        time.isFinite && time - (times.last ?? -.infinity) >= 1 / 65.0
+            && time - (times.first ?? time) <= Self.duration
+    }
+
     /// The caller owns and locks the encoded luma plane. Subsample in place
     /// so the capture queue never retains buffers from the camera pool.
     public mutating func sample(_ base: UnsafeRawPointer, stride: Int, time: Double, width: Int, height: Int) {
-        guard width == self.width, height == self.height else { return }
-        guard time.isFinite, columns >= 4, rows >= 4, stride >= width,
-            time - (times.last ?? -.infinity) >= 1 / 65.0,
-            time - (times.first ?? time) <= Self.duration else { return }
+        guard width == self.width, height == self.height, columns >= 4, rows >= 4,
+            stride >= width, needsSample(at: time) else { return }
         let bytes = base.assumingMemoryBound(to: UInt8.self)
         let cols = columns, lines = rows
         let pixels = [UInt8](unsafeUninitializedCapacity: cols * lines) { out, count in
@@ -47,6 +53,11 @@ public struct RegionDiscovery: Sendable {
             x < other.x + other.w + margin && other.x < x + w + margin
                 && y < other.y + other.h + margin && other.y < y + h + margin
         }
+        func stable(comparedWith other: Patch) -> Bool {
+            let width = max(0, min(x + w, other.x + other.w) - max(x, other.x))
+            let height = max(0, min(y + h, other.y + other.h) - max(y, other.y))
+            return width * height * 4 >= max(area, other.area) * 3
+        }
     }
 
     private struct Flash {
@@ -54,7 +65,8 @@ public struct RegionDiscovery: Sendable {
         let strength: Int
         let edges: [Int]
         // Favor a coherent area over tiny fragments of a moving hand.
-        var score: Int { strength * min(12, edges.count) * min(50, box.area) }
+        static let fullWeightArea = 50
+        var score: Int { strength * min(12, edges.count) * min(Self.fullWeightArea, box.area) }
     }
 
     /// Require two separate, sustained rises. This discards isolated motion,
@@ -160,11 +172,11 @@ public struct RegionDiscovery: Sendable {
 
     /// Score local motion that repeats before a screen transition and
     /// persists through it. Reflections that start with the flash score zero.
-    private func motion(before screen: Flash) throws -> Patch? {
+    private func motion(before screen: Flash, excludingLast: Bool = false) throws -> Patch? {
         var sums = [Double](repeating: 0, count: columns * rows)
         var squares = sums
         var events = 0
-        for edge in screen.edges {
+        for edge in screen.edges.dropLast(excludingLast ? 1 : 0) {
             try Task.checkCancellation()
             func at(_ offset: Double) -> [UInt8]? {
                 times.lastIndex { $0 <= times[edge] + offset }.map { frames[$0] }
@@ -218,7 +230,7 @@ public struct RegionDiscovery: Sendable {
         return result
     }
 
-    private func region(_ box: Patch, edges: [Int]) -> FrameRegion? {
+    private func region(_ box: Patch, edges: [Int], early: Bool) -> FrameRegion? {
         var deltas = [Int]()
         for t in edges {
             guard let before = times.lastIndex(where: { $0 <= times[t] - 0.2 }) else { continue }
@@ -232,6 +244,7 @@ public struct RegionDiscovery: Sendable {
             deltas.append(sum / box.area)
         }
         guard !deltas.isEmpty else { return nil }
+        if early && (deltas.count != edges.count || deltas.contains(where: { $0 < 24 })) { return nil }
         let contrast = deltas.sorted()[deltas.count / 2]
         guard contrast >= 24 else { return nil }
         let x = box.x * width / columns, y = box.y * height / rows
@@ -240,36 +253,56 @@ public struct RegionDiscovery: Sendable {
             detectedContrast: UInt8(contrast))
     }
 
-    public func discover() throws -> FrameRegions? {
+    /// During a scan, accept only strong repeated evidence. Use the original
+    /// full-window scoring at the deadline or at the end of a short movie.
+    public func discover(early: Bool = false) throws -> FrameRegions? {
         try Task.checkCancellation()
         guard frames.count >= 10 else { return nil }
         let patches = components(try rises())
         let flashes = patches.prefix(20).compactMap(flash).sorted { $0.score > $1.score }
-        guard var screen = flashes.first else { return nil }
+        guard let strongest = flashes.first else { return nil }
+        var screen = strongest
         // A calibration bar and the display step are similarly sized.
         // Keep the whole bar for Progress, even when it fills in one refresh.
         var button: Patch?
-        for other in flashes.dropFirst() where other.strength * 2 >= screen.strength {
-            let a = screen.box, b = other.box
+        for other in flashes.dropFirst() where other.strength * 2 >= strongest.strength {
+            let a = strongest.box, b = other.box
             guard min(a.w, b.w) * 2 >= max(a.w, b.w), min(a.h, b.h) * 2 >= max(a.h, b.h),
                 !a.intersects(b) else { continue }
-            if precedes(other, screen) {
-                button = b
-                break
-            }
-            if precedes(screen, other) {
-                button = a
-                screen = other
-                break
-            }
+            let otherFirst = precedes(other, strongest)
+            let strongestFirst = precedes(strongest, other)
+            guard otherFirst || strongestFirst else { continue }
+            // More than one plausible pair, or inconsistent ordering, needs the full scan.
+            if early && (button != nil || (otherFirst && strongestFirst)) { return nil }
+            button = otherFirst ? b : a
+            screen = otherFirst ? strongest : other
+            if !early { break }
         }
-        if button == nil { button = try motion(before: screen) }
+        if early {
+            // Tiny fragments of a moving hand can dominate the first two
+            // flashes. Wait for the full scan below the area cap in Flash.score.
+            guard screen.box.area >= Flash.fullWeightArea, let last = times.last,
+                let edge = screen.edges.last, last - times[edge] >= 0.15 else { return nil }
+            if let button {
+                guard button.area >= Flash.fullWeightArea else { return nil }
+            } else if screen.edges.count < 3 { return nil }
+        }
+        if button == nil {
+            guard let motionBox = try motion(before: screen) else { return nil }
+            if early {
+                // Require a new press to confirm the same moving edge. Two
+                // snapshots of a single hold provide no additional evidence.
+                guard let prior = try motion(before: screen, excludingLast: true),
+                    motionBox.stable(comparedWith: prior) else { return nil }
+            }
+            button = motionBox
+        }
         guard let button else { return nil }
         let b = screen.box
         let dx = b.w / 4, dy = b.h / 4
         let center = Patch(x: b.x + dx, y: b.y + dy, w: b.w - 2 * dx, h: b.h - 2 * dy)
-        guard let input = region(button, edges: screen.edges),
-            let response = region(center, edges: screen.edges) else { return nil }
+        guard let input = region(button, edges: screen.edges, early: early),
+            let response = region(center, edges: screen.edges, early: early) else { return nil }
         return FrameRegions(input: input, response: response)
     }
 }

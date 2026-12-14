@@ -9,6 +9,7 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 ### Regions and settings
 - Each run has one **Input Region** over the button and one **Response Region** on the screen. Store their placement method and rectangles in encoded pixels. Manual placement remains available at all times during framing.
 - **Auto-detect** scans up to eight seconds from the import or reprocessing scrubber, or the live preview before Lock. Sample a reduced luma grid at up to 65 Hz. Find repeated bright steps on the display and a separate change that consistently precedes them. Prefer a whole filling bar for calibration and a stable moving edge for physical buttons. Keep the two regions fixed during Analysis.
+- Check placement after two seconds and every half second thereafter. Large paired changes can finish after two repetitions. For motion, require at least three responses and confirm that adding the latest press preserves at least 75% of the moving patch. For tiny or ambiguous targets, use the full scan. In Live, repeat visual press and release prompts, with tones when Guide is on. Cancel, camera suspension and unsuccessful searches preserve the prior boxes.
 - Let users cancel, undo or adjust a suggestion. Leave the existing boxes intact on failure. No preview movie is written. Compute all event times in a separate pass over the original frames.
 - Each region has its own **Sensitivity**, because a moving key and a changing screen look very different.
 
@@ -123,19 +124,20 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 `stimulus/index.html` is a single offline file with no dependencies, opened on the machine under test. It has two modes.
 
 ### Input mode
-- The screen is black and turns white the moment any key, mouse button or gamepad button is pressed. It turns black again when all inputs are released.
-- Default browser actions (scrolling, the context menu, find) are blocked where the browser allows it. Some reserved system shortcuts can't be blocked.
-- A band mode limits the white area to a horizontal stripe at the top, middle or bottom of the screen.
-- On first click the page offers fullscreen and pointer lock. It shows when it loses focus or a gamepad disconnects.
-- Browsers only report gamepad input when the page polls for it, once per display refresh. Gamepad latency on this page therefore includes at least one extra refresh interval, with no guaranteed upper limit. The page says so.
+- Keep the controls and stats visible while the test runs. A key, mouse button over the target or gamepad button lights the target until all inputs are released. Keep page controls and keyboard navigation usable.
+- The target can light entirely or show a horizontal band at the top, middle or bottom. Preview the selected area before starting. The header offers fullscreen for both modes. Pointer lock is optional.
+- Stop on Escape, Stop test, mode change, focus loss or gamepad disconnect. Explain interruptions. Poll gamepads once per animation callback and warn that short taps can be missed.
+- Count a hold from the first press until the last release. Show completed presses, the last input source, last and mean hold time, and the preceding rest. Preserve totals until reset or reload. Exclude interrupted holds and gaps across stops. These are browser observations. Optical latency requires the camera.
 
 ### Calibration Pattern
 - A self-running pattern that follows the Press Protocol (1 s press, 1 s pause) with no input needed.
 - A **fake button rectangle** shows a bar filling over a set number of refresh frames. Reserve at least 100 ms for the full Hold, counting the first full refresh.
 - Center the two adjacent fill levels around the chosen crossing where possible. Avoid resting exactly on the threshold for a whole refresh. A **response rectangle** turns white a set number of refresh frames after the bar crosses a chosen fraction.
-- **Adjustable settings:** delay (in refresh frames, also shown in ms), Travel duration, the crossing fraction (matching the app's Actuation Point), and the response rectangle's position (beside the bar by default, or higher or lower on the screen to measure rolling-shutter and scanout effects).
-- The reference delay is a whole number of refresh intervals. Place the rectangles on the same display row and align them with the same camera sensor rows where possible to reduce scanout and rolling-shutter error. Rotating the phone can separate their sensor rows.
+- Adjust delay in whole refresh frames (also shown in ms), Travel duration, crossing fraction (matching the app's Actuation Point) and Response position.
+- Horizontal places the targets side by side for landscape filming. Vertical stacks Response above Input for portrait filming. Explain how aligning the targets along the same sensor rows reduces rolling shutter error. Prefer Horizontal for accuracy because vertically separated targets may refresh at different times on the display.
 - The page estimates Expected Latency from the measured refresh rate and requested delay. It marks cycles with missed browser callbacks. Actual presentation and pixel transitions can vary even when the browser reports no missed callbacks. Check the visible transitions independently.
+- Draw both targets in a single SVG. With one step of Travel, change only the two fill colors. Swap targets to test spatial skew. An optional counter advances every callback through Rest and Hold, with zero at the Input crossing.
+- Show the latest interval between the Input and Response callbacks separately from Expected Latency. Keep a local log for the lifetime of the page and export it as CSV on request, preserving settings, callback timestamps, missed refreshes and cycle outcomes. Recheck the rate after sustained cadence changes.
 - What it can't check: whether the Actuation Point matches a real button.
 
 ## Build and test

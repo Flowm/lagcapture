@@ -54,15 +54,22 @@ extension Replay {
         let movie = try await DecodedMovie(url, start: seconds)
         var scan: RegionDiscovery?
         var origin: Double?
+        var nextCheck = RegionDiscovery.firstCheck
         while let buffer = try await movie.next() {
             try Task.checkCancellation()
             let time = buffer.presentationTimeStamp.seconds
             if origin == nil { origin = time }
             let elapsed = time - (origin ?? time)
             if elapsed > RegionDiscovery.duration { break }
+            // Avoid locking a decoded pixel buffer for a frame we won't sample.
+            if scan?.needsSample(at: time) == false { continue }
             try buffer.withDecodedLuma { base, stride, width, height in
                 if scan == nil { scan = RegionDiscovery(width: width, height: height) }
                 scan?.sample(base, stride: stride, time: time, width: width, height: height)
+            }
+            if elapsed >= nextCheck && nextCheck < RegionDiscovery.duration {
+                if let pair = try scan?.discover(early: true) { return pair }
+                nextCheck += RegionDiscovery.checkInterval
             }
         }
         return try scan?.discover()

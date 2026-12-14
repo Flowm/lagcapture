@@ -335,19 +335,29 @@ final class LiveSession {
         stop()
     }
 
-    func toggleGuide() {
+    func toggleGuide(forPlacement: Bool) {
         rhythm.toggle()
-        if !rhythm { tones.stop() } else if phase != .recording { tones.play(.press) }
+        if !rhythm {
+            tones.stop()
+        } else if phase != .recording {
+            tones.play(forPlacement && !guidePress ? .release : .press)
+        }
     }
 
-    func guide() async {
-        guard rhythm, phase == .recording else { return }
-        let start = recordingStart
-        let guide = GuideRhythm(settings: settings)
-        while !Task.isCancelled && rhythm && phase == .recording && start == recordingStart {
+    func guide(forPlacement: Bool = false) async {
+        let start = forPlacement ? ContinuousClock.now : recordingStart
+        // Placement uses short, repeated gestures even if the run has long custom holds.
+        let guide = GuideRhythm(settings: forPlacement ? DetectionSettings() : settings)
+        defer { if forPlacement && phase != .recording { tones.stop() } }
+        while !Task.isCancelled {
+            if forPlacement {
+                guard phase == .framing else { return }
+            } else {
+                guard rhythm, phase == .recording, start == recordingStart else { return }
+            }
             let cue = guide.cue(at: start.duration(to: .now))
             guidePress = cue.press
-            tones.play(cue.press ? .press : .release)
+            if rhythm { tones.play(cue.press ? .press : .release) }
             do { try await Task.sleep(until: start + cue.next, clock: .continuous) } catch { return }
         }
     }
