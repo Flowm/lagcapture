@@ -33,7 +33,10 @@ extension TestRun {
         let added = try applying(.add(event: kind, frame: frame), trace: trace)
         let presses = added.analysis.presses
         let time = try trace.event(frame, algorithmVersion: analysis.algorithmVersion).time
-        guard let index = presses.lastIndex(where: { ($0.input?.time ?? $0.travel.lowerBound) <= time }),
+        // An Early Response is compatible from the start of Travel, before actuation.
+        guard let index = presses.lastIndex(where: {
+            min($0.travel.lowerBound, $0.input?.time ?? .infinity) <= time
+        }),
             let input = presses[index].input, presses[index].response == nil
         else { return added }
         let next = presses.dropFirst(index + 1).first?.lastFrameBeforePress ?? .infinity
@@ -60,6 +63,7 @@ extension TestRun {
             throw CorrectionError.invalidFrame
         }
         var copy = self
+        var recorded = correction
         var presses = analysis.presses
         var loose = unpairedResponses ?? []
 
@@ -155,10 +159,18 @@ extension TestRun {
             loose.removeAll { $0.frame == to }
             if let old = presses[i].response, old.frame != to { loose.append(old) }
             presses[i] = try revise(presses[i], input: input, response: response)
-        case .accept(let number, let frame):
+        case .accept(let number, let frame, let resolvedInput, let resolvedResponse):
             let i = try index(number)
             let old = presses[i]
             guard case .rejected = old.outcome else { throw CorrectionError.missingEvent }
+            // Replay the original event estimates, including a deliberate absence
+            // of a Response. Only older histories need to consult the detector.
+            if let resolvedInput {
+                _ = try unique(.input, resolvedInput.frame)
+                if let resolvedResponse { _ = try unique(.response, resolvedResponse.frame) }
+                presses[i] = try revise(old, input: resolvedInput, response: resolvedResponse)
+                break
+            }
             let input: Event
             if let frame {
                 input = try unique(.input, frame)
@@ -187,6 +199,7 @@ extension TestRun {
                 break
             }
             presses[i] = try revise(old, input: input, response: response)
+            recorded = .accept(press: number, inputFrame: frame, resolvedInput: input, resolvedResponse: response)
         }
         presses.sort {
             ($0.input?.time ?? $0.travel.lowerBound) < ($1.input?.time ?? $1.travel.lowerBound)
@@ -207,7 +220,7 @@ extension TestRun {
         }
         copy.analysis.presses = presses
         copy.unpairedResponses = loose.isEmpty ? nil : loose
-        copy.corrections.append(correction)
+        copy.corrections.append(recorded)
         return copy
     }
 }
@@ -254,8 +267,12 @@ extension TestRun {
             redo ? canRedo : canUndo else { throw CorrectionError.missingEvent }
         edits.position += redo ? 1 : -1
         var copy = restoringBaseline()
-        for group in edits.groups.prefix(edits.position) {
-            for change in group { copy = try copy.applying(change, trace: trace) }
+        for i in 0..<edits.position {
+            for j in edits.groups[i].indices {
+                copy = try copy.applying(edits.groups[i][j], trace: trace)
+                // Upgrade legacy accepts on the first successful replay.
+                edits.groups[i][j] = copy.corrections[copy.corrections.count - 1]
+            }
         }
         copy.history = edits
         return copy

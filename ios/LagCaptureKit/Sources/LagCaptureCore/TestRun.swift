@@ -58,7 +58,7 @@ public enum Correction: Codable, Equatable, Sendable {
     case include(press: Int)
     case removeResponse(frame: Int)
     case moveResponse(from: Int, to: Int)
-    case accept(press: Int, inputFrame: Int?)
+    case accept(press: Int, inputFrame: Int?, resolvedInput: Event? = nil, resolvedResponse: Event? = nil)
     case move(press: Int, event: Kind, frame: Int)
     case delete(press: Int, event: Kind)
     case add(event: Kind, frame: Int)

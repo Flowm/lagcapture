@@ -220,3 +220,49 @@ private func snapshot(_ frames: SequenceFrames) async throws -> (TestRun, Review
     #expect(!branch.canRedo)
     #expect(branch.restoringBaseline() == run)
 }
+
+@Test func addingEarlyResponseRestoresThePress() async throws {
+    let (run, trace) = try await snapshot(SequenceFrames(
+        response: { $0 >= 52 ? 200 : 0 },
+        input: { $0 < 50 || $0 >= 150 ? 0 : UInt8(min(100, ($0 - 49) * 10)) }))
+    #expect(run.analysis.summary.early == 1)
+    let removed = try run.applying(.delete(press: 1, event: .response), trace: trace)
+    let before = try removed.addingEvent(.response, at: 49, trace: trace)
+    #expect(before.analysis.summary.missed == 1)
+    let restored = try removed.addingEvent(.response, at: 52, trace: trace)
+    #expect(restored.analysis == run.analysis)
+    #expect(restored.unpairedResponses == nil)
+}
+
+@Test func acceptedEventsSurviveDetectorChangesAndLegacyUndo() async throws {
+    let frames = try SequenceFrames(end: 260,
+        response: { (65..<100).contains($0) || $0 >= 155 ? 200 : 0 },
+        input: { i in
+            if (50..<100).contains(i) { return 100 }
+            if i == 100 { return 5 }
+            if (130..<230).contains(i) { return UInt8(min(100, (i - 129) * 5)) }
+            return 0
+        })
+    var (run, current) = try await snapshot(frames)
+    var detector = ButtonDetector(settings: .init(), revision: 3)
+    for frame in frames.samples { detector.consume(frame) }
+    run.analysis = try detector.finish(regions: frames.regions)
+    let legacy = try await ReviewTrace.read(frames, settings: .init(), revision: 3)
+    let rejected = run.analysis.presses[1]
+    #expect(legacy.suggestedInput(for: rejected) != nil)
+    #expect(current.suggestedInput(for: rejected) == nil)
+    let accept = Correction.accept(press: 2, inputFrame: nil)
+    let accepted = try run.recordingEdit(run.applying(accept, trace: legacy))
+    var edited = try accepted.recordingEdit(accepted.applying(.exclude(press: 1), trace: legacy))
+    let reopened = try JSONDecoder().decode(TestRun.self, from: JSONEncoder().encode(edited))
+    let undo = try reopened.changingHistory(redo: false, trace: current)
+    #expect(undo.analysis == accepted.analysis)
+    #expect(try undo.changingHistory(redo: true, trace: current) == edited)
+
+    // The original history schema only stored the Press number.
+    edited.history?.groups[0] = [accept]
+    edited.corrections[0] = accept
+    let migrated = try edited.changingHistory(redo: false, trace: legacy)
+    #expect(migrated.analysis == accepted.analysis)
+    #expect(try migrated.changingHistory(redo: true, trace: current).analysis == edited.analysis)
+}

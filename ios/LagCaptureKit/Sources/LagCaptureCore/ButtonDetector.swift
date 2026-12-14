@@ -18,6 +18,7 @@ private struct Sample {
 /// Once the button is still, only the Hold reference and timing are needed.
 private final class Candidate {
     let start: Int
+    let legacyHold: Bool
     let inputThreshold: Float
     let restDuration: Double
     let rest: Sample
@@ -45,7 +46,7 @@ private final class Candidate {
         // A drifting Hold can form a second plateau before release. Don't
         // invert the remaining presses by adopting it as the new Rest.
         // A return to the anchor itself can indicate a shifted baseline.
-        if sample.stamp.measurementTime - anchor.stamp.measurementTime <= settings.maximumHold,
+        if !legacyHold, sample.stamp.measurementTime - anchor.stamp.measurementTime <= settings.maximumHold,
             holdContrast >= 2 * inputThreshold, fromHold < fromRest, fromHold > inputThreshold / 2 {
             return nil
         }
@@ -54,7 +55,8 @@ private final class Candidate {
         return recovery
     }
 
-    init(start: Int, restDuration: Double, rest: Sample, first: Sample, inputThreshold: Float) {
+    init(start: Int, restDuration: Double, rest: Sample, first: Sample, inputThreshold: Float, legacyHold: Bool) {
+        self.legacyHold = legacyHold
         self.inputThreshold = inputThreshold
         self.start = start
         self.restDuration = restDuration
@@ -88,7 +90,7 @@ private final class Candidate {
         }
         // The display lighting the scene can shift an already settled Hold.
         // Allow small changes relative to travel without moving the anchor.
-        let tolerance = max(inputThreshold, holdContrast * 0.18)
+        let tolerance = legacyHold ? inputThreshold : max(inputThreshold, holdContrast * 0.18)
         if difference(anchor.pixels, sample.pixels) >= tolerance {
             if crossing != nil {
                 holdEnd = now
@@ -218,6 +220,7 @@ private struct DetectedPress {
 
 struct ButtonDetector {
     let settings: DetectionSettings
+    let revision: Int
     let inputThreshold, responseThreshold: Float
     private var rest: Sample?
     private var restStart = 0.0
@@ -233,7 +236,10 @@ struct ButtonDetector {
     private var flicker = FlickerCompensator()
     private let trace: SignalRecorder?
 
-    init(settings: DetectionSettings, regions: FrameRegions? = nil, trace: SignalRecorder? = nil) {
+    init(settings: DetectionSettings, regions: FrameRegions? = nil, trace: SignalRecorder? = nil,
+        revision: Int = Analysis.currentVersion) {
+        self.revision = revision
+        let regions = revision >= 4 ? regions : nil
         inputThreshold = regions?.input.threshold(settings.inputThreshold) ?? settings.inputThreshold
         responseThreshold = regions?.response.threshold(settings.responseThreshold) ?? settings.responseThreshold
         self.settings = settings
@@ -277,7 +283,7 @@ struct ButtonDetector {
                 refreshRest = false
                 responseReference = previousResponse
                 candidate = Candidate(start: timeline.count, restDuration: now - restStart,
-                    rest: rest, first: sample, inputThreshold: inputThreshold)
+                    rest: rest, first: sample, inputThreshold: inputThreshold, legacyHold: revision < 4)
                 candidate?.noisyResponse = noisyRest
                 noisyRest = false
             }
@@ -289,8 +295,9 @@ struct ButtonDetector {
                 // The first sample inside the threshold may be halfway
                 // through a release. Keep the known resting image until
                 // the button settles, then refresh it once.
-                refreshRest = true
-                self.rest = Sample(stamp: frame.stamp, pixels: rest.pixels)
+                // Revision 3 immediately adopted the first release frame.
+                refreshRest = revision >= 4
+                self.rest = refreshRest ? Sample(stamp: frame.stamp, pixels: rest.pixels) : sample
             } else {
                 if now - restStart > 0.1 && difference(previousResponse, frame.response) >= responseThreshold {
                     unstableResponse = true
@@ -345,7 +352,7 @@ struct ButtonDetector {
             return presses[index].pair(in: timeline, until: end)
         }
         return Analysis(
-            algorithmVersion: Analysis.currentVersion, settings: settings, regions: regions,
+            algorithmVersion: revision, settings: settings, regions: regions,
             frameCount: timeline.count,
             gapCount: timeline.count { $0.stamp.gapBefore }, unstableResponse: unstableResponse, presses: results)
     }

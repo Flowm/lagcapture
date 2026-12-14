@@ -31,10 +31,12 @@ public struct ReviewTrace: Codable, Sendable {
         return crossings.values.allSatisfy { points.indices.contains($0.frame) && $0.time.isFinite }
     }
 
-    public static func read<S: FrameSource>(_ frames: S, settings: DetectionSettings) async throws -> Self {
+    public static func read<S: FrameSource>(
+        _ frames: S, settings: DetectionSettings, revision: Int = Analysis.currentVersion
+    ) async throws -> Self {
         try settings.validate()
         let recorder = SignalRecorder()
-        var detector = ButtonDetector(settings: settings, regions: frames.regions, trace: recorder)
+        var detector = ButtonDetector(settings: settings, regions: frames.regions, trace: recorder, revision: revision)
         for try await frame in frames {
             try Task.checkCancellation()
             guard frame.stamp.number == recorder.points.count,

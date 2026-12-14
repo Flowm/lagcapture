@@ -47,7 +47,10 @@ struct TraceCache: Codable {
         let frames = try RecordingFrames(
             url: url, regions: analysis.regions, nominalFPS: fps,
             timeScale: analysis.settings.timeScale, needsBackground: analysis.settings.flickerCompensation)
-        let trace = try await ReviewTrace.read(frames, settings: analysis.settings)
+        // Undo histories first shipped with revision 3. Older runs could
+        // also be edited in that release, using its crossing detector.
+        let trace = try await ReviewTrace.read(
+            frames, settings: analysis.settings, revision: max(3, analysis.algorithmVersion))
         guard trace.matches(analysis) else {
             throw DiagnosticError.unavailable("The movie no longer matches this Analysis.")
         }
