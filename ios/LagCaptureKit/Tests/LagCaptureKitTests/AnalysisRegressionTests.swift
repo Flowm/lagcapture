@@ -162,14 +162,18 @@ private func realMovies() throws -> [URL] {
         .filter { $0.pathExtension.lowercased() == "mov" }
 }
 
-@Test(.enabled(if: try !realMovies().isEmpty, "Requires iPhone recordings in Fixtures/real"))
+private let requireCalibration = ProcessInfo.processInfo.environment["LAGCAPTURE_REQUIRE_CALIBRATION"] == "1"
+
+@Test(.enabled(if: try requireCalibration || !realMovies().isEmpty, "Requires iPhone recordings in Fixtures/real"))
 func realCalibrationRecordings() async throws {
     let movies = try realMovies()
+    try #require(!movies.isEmpty, "Add independent iPhone calibration movies and JSON to Fixtures/real")
     for url in movies {
         let data = try Data(contentsOf: url.deletingPathExtension().appendingPathExtension("json"))
         let reference = try JSONDecoder().decode(RealReference.self, from: data)
         let frames = try RecordingFrames(url: url, regions: reference.regions, nominalFPS: reference.fps)
         let report = try await repeatedAnalysis(frames, point: reference.actuationPoint)
+        try #require(report.gapCount == 0, "Calibration recording contains frame gaps: \(url.lastPathComponent)")
         var metrics = Accuracy()
         metrics.record(report, latency: reference.expectedLatency, count: reference.pressCount)
         try metrics.check(url.lastPathComponent, biasLimit: frames.framePeriod, minimumCoverage: 0.9)
@@ -182,9 +186,7 @@ func movingKeyPhaseSweep(fps: Int) async throws {
     for seed: UInt32 in 1...64 {
         // Every column of the moving key is identical. Keep its full vertical resolution.
         let s = Scenario(fps: fps, seed: seed &* 2_654_435_761, regionWidth: 2)
-        var settings = DetectionSettings()
-        settings.actuationPoint = s.actuationPoint
-        let analysis = try await Analysis.run(SyntheticFrames(s), settings: settings)
+        let analysis = try await repeatedAnalysis(SyntheticFrames(s), point: s.actuationPoint)
         metrics.record(analysis, latency: s.expectedLatency, count: s.presses.count)
     }
     #expect(metrics.errors.count == 128)
@@ -194,10 +196,8 @@ func movingKeyPhaseSweep(fps: Int) async throws {
 @Test(arguments: [60, 120, 240], [50, 90])
 func centeredCalibration(fps: Int, percent: Int) async throws {
     let scenario = Scenario(fps: fps, seed: 1, pattern: CalibrationPattern(crossingPercent: percent))
-    var settings = DetectionSettings()
-    settings.actuationPoint = scenario.actuationPoint
-    let report = try await Analysis.run(SyntheticFrames(scenario), settings: settings)
-    #expect(report.algorithmVersion == 5)
+    let report = try await repeatedAnalysis(SyntheticFrames(scenario), point: scenario.actuationPoint)
+    #expect(report.algorithmVersion == 6)
     var metrics = Accuracy()
     metrics.record(report, latency: 0.05, count: 2)
     try metrics.check("calibration \(percent)% \(fps)", biasLimit: 0.1 / Double(fps), minimumCoverage: 1)

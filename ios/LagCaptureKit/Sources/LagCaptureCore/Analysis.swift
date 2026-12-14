@@ -75,7 +75,7 @@ public struct Press: Codable, Equatable, Sendable {
 }
 
 public struct Analysis: Codable, Equatable, Sendable {
-    public static let currentVersion = 5
+    public static let currentVersion = 6
     public let algorithmVersion: Int
     public let settings: DetectionSettings
     public let regions: FrameRegions

@@ -44,6 +44,7 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 - **Input Kind** is part of the run format, but only `button` is implemented. A joystick can reuse the button detector, with the deadzone as its Actuation Point. Mouse movement needs a new detector that finds the first frame of movement.
 
 ### Detector revisions and recovery
+- Algorithm 6 keeps strictly rising subthreshold samples at every Actuation Point. A flat or falling signal clears the approach history. Interpolate from the preceding sample even when the crossing happens after confirmation. Keep the same memory limits and preserve earlier revisions for review.
 - Algorithm 5 retains rising Input samples below the motion threshold for Actuation Points below 50%. Limit this history to 64 samples and 8 MiB. Include the recovered Travel in Response search, gap flags and frame review.
 - Algorithm 4 stores the median observed luma change with each suggested region. With base threshold B = 18 − 16 × Sensitivity and contrast C, use max(B, C × min(0.35, B / 32)). Editing a rectangle clears its contrast. Tolerate small brightness shifts during Hold, avoid adopting a drifting Hold as Rest, and refresh the resting image once after release settles.
 - Algorithm 3 uses the same midpoint convention for manual events and detected steps, including gaps. Frame zero has no earlier observation and keeps its timestamp. Preserve the full sampling brackets. The algorithm version identifies detector behavior independently of settings such as flicker reduction.

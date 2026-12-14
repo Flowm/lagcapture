@@ -276,11 +276,12 @@ ios/LagCaptureKit/.build/release/lagcapture analyze Fixtures/synthetic/calibrati
 - Text times are milliseconds. JSON times are seconds, with zero-based frame
   numbers. The event frame is the upper end of its sampling bracket.
 
-Algorithm 5 uses Accelerate to compare matching brightness pixels. The
-Input threshold confirms motion. For Actuation Points below 50%, the detector
-also checks the rising signal before confirmation, retaining up to 64 frames
-or 8 MiB of region samples. This lets it locate an earlier crossing and
-include Responses and frame gaps during that motion.
+Algorithm 6 uses Accelerate to compare matching brightness pixels. The
+Input threshold confirms motion. At every Actuation Point, the detector
+keeps the rising signal before confirmation, up to 64 frames or 8 MiB of
+region samples. A flat offset ends this history so it cannot shorten Rest.
+The preceding samples distinguish gradual movement from an abrupt jump
+and include Responses and frame gaps during that motion.
 The base threshold is `18 − 16 × Sensitivity` luma levels. Auto-detect also
 measures the typical change in each box. The threshold is at least 18.75% of
 that change at default Sensitivity, so light spilling from one region into
@@ -397,4 +398,5 @@ on real recordings. Device accuracy remains unverified.
   beyond the sampling uncertainty model.
 - [Real Calibration Pattern recordings](Fixtures/real/README.md) require zero
   extra or rejected Presses, absolute bias within one frame and at least 90%
-  interval coverage. The test is skipped when no iPhone movies are present.
+  interval coverage. The standard suite skips this test when no iPhone movies
+  are present. Use `make test-calibration` to require gap-free iPhone recordings.

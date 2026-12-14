@@ -235,6 +235,7 @@ struct ButtonDetector {
     private var refreshRest = false
     private var candidate: Candidate?
     private var approach: [Approach] = []
+    private var previousChange: Float = 0
     private var previousResponse: [UInt8] = []
     private var responseReference: [UInt8] = []
     private var timeline: [ResponseSample] = []
@@ -256,11 +257,23 @@ struct ButtonDetector {
     }
 
     private mutating func rememberApproach(_ sample: Sample, change: Float) {
-        // Accepted Holds are at least twice the threshold. Only points
-        // below halfway can cross before detection.
-        guard revision >= 5, settings.actuationPoint < 0.5, !refreshRest else { return }
-        if change == 0 || change < (approach.last?.change ?? 0) {
-            approach.removeAll(keepingCapacity: true)
+        guard revision >= 5, !refreshRest else { return }
+        if revision >= 6 {
+            // A sub-threshold predecessor matters even at 90%: it distinguishes
+            // an interpolated crossing from an abrupt Rest-to-Hold jump.
+            defer { previousChange = change }
+            guard change > previousChange else {
+                // Stationary offsets belong to Rest. Remember the level even
+                // after clearing the buffer so the plateau cannot start again.
+                approach.removeAll(keepingCapacity: true)
+                return
+            }
+        } else {
+            // Preserve revision 5 traces and accepted event history.
+            guard settings.actuationPoint < 0.5 else { return }
+            if change == 0 || change < (approach.last?.change ?? 0) {
+                approach.removeAll(keepingCapacity: true)
+            }
         }
         let limit = min(64, 8 * 1024 * 1024 / (sample.pixels.count + previousResponse.count))
         guard change > 0, limit > 0 else { return }
@@ -269,6 +282,7 @@ struct ButtonDetector {
     }
 
     private mutating func beginTravel(_ sample: Sample, rest: Sample) {
+        previousChange = 0
         let start = timeline.count - approach.count
         let baseline = Sample(stamp: timeline[start - 1].stamp, pixels: rest.pixels)
         responseReference = approach.first?.priorResponse ?? previousResponse

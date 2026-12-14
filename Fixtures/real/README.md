@@ -28,6 +28,10 @@ display, refresh rate and pattern settings with the fixture. The limits in
 the [project README](../../README.md#accuracy-checks) apply before any
 tuning on these movies.
 
+For a hardware accuracy check, run `make test-calibration`. It fails if no
+recordings are present, if a movie has timestamp gaps, or if any accuracy
+limit fails. Keep the development movies below separate from this set.
+
 ## Local zone discovery check
 
 Keep the six original reference movies in a separate directory. Run this
