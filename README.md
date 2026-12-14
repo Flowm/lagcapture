@@ -68,9 +68,12 @@ in Photos or Files stays in place.
 ## Review and correct a run
 
 The timeline shows sampling uncertainty and Travel Range for each Measurement.
-An orange triangle marks a gap and a cross marks an exclusion. Exclusions
-stay on the timeline and in the CSV. Statistics, the histogram and Compare
-use only included Measurements.
+An orange triangle marks a **flagged** press. The saved video has a gap
+longer than 1.5 frame periods between the start of button travel and the
+response. At 240 fps that's over 6.25 ms. The gap can make the timing less
+precise. The press counts in the main statistics unless you exclude it.
+The unflagged median and P95 omit all flagged presses. A cross marks an
+exclusion. Excluded measurements stay on the timeline and in the CSV.
 
 1. Tap a point on the latency chart or expand a Press and choose **Review
    this press** to jump to its event. In **Frame review**, drag the timeline
@@ -197,9 +200,17 @@ levels of white or brighter. A change at the Response detection threshold
 or a vertical separation over a quarter of the frame also triggers a warning.
 
 The Live Preview samples up to 80 × 80 pixels per region and queues at most
-eight frames. A slow detector loses preview frames. Review reports camera
-drops, writer stalls, preview drops and gaps in the saved movie separately.
-Final Analysis reads all pixels in both regions from that movie.
+eight frames. Final Analysis reads all pixels in both regions from the movie.
+The counters in Review describe different stages of recording.
+
+- **Camera drops** count samples the camera reported dropping before delivery.
+- **Writer stalls** count delivered samples the encoder couldn't accept.
+  The app skips preview analysis of those frames too.
+- **Live Preview drops** count samples missed by the preview. A slow preview
+  can miss a sample that was successfully recorded.
+- **Gaps** count long intervals in the saved video. Several consecutive
+  missing frames can produce one gap. Only the recorded timing determines
+  whether a measurement is flagged.
 
 The Debug simulator test uses the calibration movie as its camera and
 always passes the entire fixture to Replay on Stop. The Mac tests also
