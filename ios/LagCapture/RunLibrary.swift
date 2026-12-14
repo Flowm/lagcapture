@@ -74,12 +74,15 @@ final class RunLibrary {
         }
     #endif
 
+    private func refreshLibrary() async throws {
+        (entries, unreadable) = try await store.scanLibrary()
+    }
+
     func launch() async {
         guard !ready else { return }
         do {
             try await store.clearInterruptedImports()
-            entries = try await store.library()
-            unreadable = await store.unreadable
+            try await refreshLibrary()
             refreshRecovery()
         } catch { problem = error.localizedDescription }
         ready = true
@@ -217,7 +220,7 @@ final class RunLibrary {
     }
 
     private func review(_ run: TestRun) async throws {
-        entries = try await store.library()
+        try await refreshLibrary()
         editor = nil
         path = [.review(run.id)]
     }
@@ -226,7 +229,7 @@ final class RunLibrary {
         perform(.analyzing) { [self] in
             try await Replay.reprocess(run, settings: settings, regions: regions, in: store,
                 progress: reporter(duration: run.recording.duration * settings.timeScale))
-            entries = try await store.library()
+            try await refreshLibrary()
         }
     }
 

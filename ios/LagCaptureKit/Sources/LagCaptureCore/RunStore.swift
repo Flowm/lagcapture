@@ -92,11 +92,13 @@ public actor RunStore {
         try files.removeItem(at: folder(run))
     }
 
-    public private(set) var unreadable: [String] = []
-
     public func library() throws -> [LibraryEntry] {
-        unreadable = []
-        guard files.fileExists(atPath: root.path) else { return [] }
+        try scanLibrary().entries
+    }
+
+    public func scanLibrary() throws -> (entries: [LibraryEntry], unreadable: [String]) {
+        var unreadable: [String] = []
+        guard files.fileExists(atPath: root.path) else { return ([], []) }
         let folders = try files.contentsOfDirectory(
             at: root, includingPropertiesForKeys: [.isDirectoryKey],
             options: .skipsHiddenFiles)
@@ -113,7 +115,7 @@ public actor RunStore {
             else { unreadable.append(url.lastPathComponent); continue }
             entries.append(LibraryEntry(run: run, movie: movie, bytes: Int64(size) + Int64(data.count)))
         }
-        return entries.sorted { $0.run.createdAt > $1.run.createdAt }
+        return (entries.sorted { $0.run.createdAt > $1.run.createdAt }, unreadable.sorted())
     }
 
     private func isMovie(_ url: URL) throws -> Bool {

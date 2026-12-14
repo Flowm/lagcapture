@@ -90,11 +90,14 @@ import Testing
     try Data([3]).write(to: incomplete.appending(path: "recording.mov"))
     try Data("{".utf8).write(to: incomplete.appending(path: "run.json"))
     let reopened = RunStore(root: root)
-    #expect(try await reopened.library().isEmpty)
-    #expect(await reopened.unreadable == [incomplete.lastPathComponent])
+    let scan = try await reopened.scanLibrary()
+    #expect(scan.entries.isEmpty)
+    #expect(scan.unreadable == [incomplete.lastPathComponent])
     try await reopened.clearInterruptedImports()
     #expect(!FileManager.default.fileExists(atPath: interrupted.movie.path))
     #expect(FileManager.default.fileExists(atPath: incomplete.path))
+    try FileManager.default.removeItem(at: incomplete)
+    #expect(try await reopened.scanLibrary().unreadable.isEmpty)
 }
 
 @Test func regionMappingPreservesEncodedPixels() {
