@@ -31,7 +31,7 @@ func discoverCalibrationAtDifferentRates(fps: Int) async throws {
 }
 
 @Test func requireTwoIndependentChanges() throws {
-    for mode in ["static", "ambient", "screen only", "single", "together", "pair"] {
+    for mode in ["static", "ambient", "screen only", "single", "together", "ambiguous", "pair"] {
         var scan = RegionDiscovery(width: 80, height: 48)
         for t in 0..<240 {
             let tick = t % 120
@@ -39,7 +39,8 @@ func discoverCalibrationAtDifferentRates(fps: Int) async throws {
             if mode != "static", mode != "single" || t < 120 {
                 for y in 0..<48 {
                     for x in 0..<80 {
-                        let key = (12..<19).contains(x) && (15..<26).contains(y)
+                        let candidate = (12..<19).contains(x) || (mode == "ambiguous" && (28..<35).contains(x))
+                        let key = candidate && (15..<26).contains(y)
                         let screen = (53..<61).contains(x) && (6..<14).contains(y)
                         if key && mode != "screen only" && mode != "ambient"
                             && ((mode == "together" ? 51 : 45)..<100).contains(tick) {
@@ -55,14 +56,64 @@ func discoverCalibrationAtDifferentRates(fps: Int) async throws {
                 scan.sample($0.baseAddress!, stride: 96, time: Double(t) / 60, width: 80, height: 48)
             }
         }
+        let early = try scan.discover(early: true)
         let found = try scan.discover()
-        if mode == "pair" {
+        if mode == "ambiguous" {
+            #expect(early == nil)
+            #expect(found != nil)
+        } else if mode == "pair" {
             let pair = try #require(found)
+            #expect(early == pair)
             #expect((12..<19).contains(pair.input.x))
             #expect((53..<61).contains(pair.response.x))
             #expect(pair.response.threshold(6) > 20)
         } else {
+            #expect(early == nil, "Premature match for \(mode)")
             #expect(found == nil, "Unexpected pair for \(mode)")
+        }
+    }
+}
+
+@Test func earlyDiscoveryRequiresMoreEvidenceForMotionAndSmallFlashes() throws {
+    for mode in ["stable", "small flash", "moving edge"] {
+        var scan = RegionDiscovery(width: 80, height: 48)
+        for press in 0..<4 {
+            for tick in 0..<75 {
+                var plane = [UInt8](repeating: 130, count: 80 * 48)
+                // A key darkens before the screen flash, then lifts gradually
+                // so its release doesn't look like another bright step.
+                if tick >= 45 {
+                    let travel = min(10, 75 - tick)
+                    let depth = mode == "moving edge" && press >= 2 ? 3 : 10
+                    for y in 12..<17 {
+                        for x in 10..<15 { plane[y * 80 + x] = UInt8(130 - travel * depth) }
+                        // On press three another edge becomes the better candidate.
+                        if mode == "moving edge" {
+                            for x in 24..<29 { plane[y * 80 + x] = UInt8(130 - travel * (press >= 2 ? 12 : 7)) }
+                        }
+                    }
+                }
+                if (48..<72).contains(tick) {
+                    let size = mode == "small flash" ? 4 : 12
+                    for y in 5..<(5 + size) {
+                        for x in 46..<(46 + size) { plane[y * 80 + x] = 235 }
+                    }
+                }
+                plane.withUnsafeBytes {
+                    scan.sample($0.baseAddress!, stride: 80, time: Double(press * 75 + tick) / 60,
+                        width: 80, height: 48)
+                }
+            }
+            let early = try scan.discover(early: true)
+            let full = try scan.discover()
+            let ready = mode == "stable" ? press >= 2 : mode == "moving edge" && press == 3
+            #expect((early != nil) == ready, "\(mode), press \(press + 1)")
+            #expect((full != nil) == (press >= 1))
+            if let full {
+                #expect(full.input.x == (mode == "moving edge" && press >= 2 ? 24 : 10))
+                #expect(full.response.x >= 46)
+            }
+            if let early { #expect(early == full) }
         }
     }
 }

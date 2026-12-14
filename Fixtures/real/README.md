@@ -113,6 +113,28 @@ gaps. Keep the discrepancy visible and use clean captures for accuracy
 checks. These six movies were used for development and are not an
 independent validation set.
 
+### Auto-detect scan length
+
+These are seconds of movie examined from the beginning of each clip.
+The earlier implementation always read eight seconds. The first early
+check is at two seconds, then every half second on a sampled frame.
+
+| Scene | Movie suffix | Scan (seconds, rounded) |
+| --- | --- | ---: |
+| Calibration bar | 0c0f104b | 3.0 |
+| Gamepad and screen band | 42473154 | 6.0 |
+| Keyboard and screen band | 53656ecd | 7.0 |
+| Calibration step | 8b96cfd5 | 2.5 |
+| Keyboard and screen band | 408246c1 | 7.5 |
+| Gamepad and small indicator | video.mov | 8.0 |
+| Recorded calibration edges | 16b146e9, 9508db1a | 3.0 each |
+
+Stopping at the first plausible moving edge lost five presses on
+`408246c1`. Requiring the newest press to confirm the same edge restored
+all 21. The six development clips retained all 115 expected measurements.
+Run both recording checks above after changing placement. Check the
+resulting events across the whole movie, even when the scan ends early.
+
 ## Capture throughput on iPhone 16 Pro
 
 Sixteen saved 1080p/240 live runs covering 381 seconds reported 4,235

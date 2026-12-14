@@ -71,24 +71,43 @@ public struct CaptureMetrics: Sendable {
 
         /// Sample the preview only. Never open a writer or retain camera buffers.
         @concurrent public func discoverRegions() async throws -> FrameRegions? {
+            try Task.checkCancellation()
             let id = UUID()
             queue.async { [self] in
                 guard updates == nil, session.isRunning else { return }
                 discovery = (id, RegionDiscovery(width: format.width, height: format.height))
             }
-            try? await Task.sleep(for: .seconds(RegionDiscovery.duration))
-            let scan: RegionDiscovery? = await withCheckedContinuation { continuation in
+            defer {
                 queue.async { [self] in
-                    guard discovery?.id == id else {
-                        continuation.resume(returning: nil)
-                        return
-                    }
-                    continuation.resume(returning: discovery?.scan)
-                    discovery = nil
+                    if discovery?.id == id { discovery = nil }
                 }
             }
-            try Task.checkCancellation()
-            return try scan?.discover()
+            let start = ContinuousClock.now
+            var check = RegionDiscovery.firstCheck
+            while true {
+                try await Task.sleep(until: start + .seconds(check), clock: .continuous)
+                // Snapshot the reduced grid by value. Score it off the capture queue
+                // while the camera continues sampling the next press.
+                let snapshot: RegionDiscovery? = await withCheckedContinuation { continuation in
+                    queue.async { [self] in
+                        continuation.resume(returning: discovery?.id == id ? discovery?.scan : nil)
+                    }
+                }
+                guard let snapshot else { return nil }
+                let early = check < RegionDiscovery.duration
+                if let pair = try snapshot.discover(early: early) {
+                    // Interruptions can invalidate a scan while its snapshot is scored.
+                    try Task.checkCancellation()
+                    return await withCheckedContinuation { continuation in
+                        queue.async { [self] in
+                            let active = discovery?.id == id && session.isRunning && !session.isInterrupted
+                            continuation.resume(returning: active ? pair : nil)
+                        }
+                    }
+                }
+                if !early { return nil }
+                check = min(check + RegionDiscovery.checkInterval, RegionDiscovery.duration)
+            }
         }
 
         public init(format: CaptureFormat = .diagnostic) {

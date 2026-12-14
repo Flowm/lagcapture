@@ -9,6 +9,7 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 ### Regions and settings
 - Each run has one **Input Region** over the button and one **Response Region** on the screen. Store their placement method and rectangles in encoded pixels. Manual placement remains available at all times during framing.
 - **Auto-detect** scans up to eight seconds from the import or reprocessing scrubber, or the live preview before Lock. Sample a reduced luma grid at up to 65 Hz. Find repeated bright steps on the display and a separate change that consistently precedes them. Prefer a whole filling bar for calibration and a stable moving edge for physical buttons. Keep the two regions fixed during Analysis.
+- Check placement after two seconds and every half second thereafter. Large paired changes can finish after two repetitions. For motion, require at least three responses and confirm that adding the latest press preserves at least 75% of the moving patch. For tiny or ambiguous targets, use the full scan. In Live, repeat visual press and release prompts, with tones when Guide is on. Cancel, camera suspension and unsuccessful searches preserve the prior boxes.
 - Let users cancel, undo or adjust a suggestion. Leave the existing boxes intact on failure. No preview movie is written. Compute all event times in a separate pass over the original frames.
 - Each region has its own **Sensitivity**, because a moving key and a changing screen look very different.
 

@@ -171,7 +171,7 @@ final class RegionSearch {
             let found = try await find()
             guard !Task.isCancelled, self.request == request, original == regions.wrappedValue else { return false }
             guard let found else {
-                message = "Couldn’t find both regions. Try two clear presses with a bright screen response, or place the boxes by hand."
+                message = "Couldn’t find both regions. Try several presses with a bright screen response, or place the boxes by hand."
                 return false
             }
             if found != original { previous = original }

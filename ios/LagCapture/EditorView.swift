@@ -138,7 +138,7 @@ struct RecordingPlacement: View {
                         }
                     }
                 }
-                Text(search.message ?? "Scan up to 8 seconds from here. Include at least two presses and releases.")
+                Text(search.message ?? "Scan up to 8 seconds from here. Include several presses with a bright screen response.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .buttonStyle(.borderless)

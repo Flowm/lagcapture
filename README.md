@@ -38,8 +38,9 @@ skips demos when restoring previous settings.
    as unverified because the timestamps may reflect an earlier export.
    A clip below 60 fps triggers a warning about frame sampling.
 2. Scrub to just before a series of presses and tap **Auto-detect**.
-   The app looks ahead up to eight seconds for at least two presses with
-   a bright screen response. Check that **Input** covers the moving key or
+   The app looks ahead up to eight seconds and stops early when repeated
+   presses reveal a clear pair. Include several presses with a bright screen
+   response. Check that **Input** covers the moving key or
    button and **Response** sits inside the changing part of the screen.
    Use **Undo** to restore the previous pair or drag the boxes and resize
    with the corner dots. Pinch to zoom and double-tap to reset the view.
@@ -147,8 +148,10 @@ its extension. Edit the title before sharing if it contains private details.
    image to pan. These gestures affect only the preview. The movie keeps the full
    frame and its starting orientation. Drag and resize the boxes to select
    the regions for analysis. Or tap **Auto-detect** before **Lock**.
-   Start at rest, then press and release at least twice during the eight-second
-   preview. No movie is saved by the scan. Verify the boxes before recording.
+   Start at rest and follow the repeated **Press** and **Release** prompts.
+   Turn on **Guide** for matching tones. The scan stops when it finds a clear
+   pair or after eight seconds. No movie is saved by the scan.
+   Verify the boxes before recording.
    A moving hand can obscure the button or be mistaken for it. If that happens,
    reframe the button from the side or place its box manually.
    Use **Settings** beside **Run details** to adjust the Actuation Point,
