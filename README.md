@@ -116,10 +116,12 @@ Fields that do not apply are blank.
 
 ## Record a Live Run
 
-1. Choose **New Live Run**. Select a supported rate of 240, 120 or 60 fps.
-   The rear camera uses 1080p where available and 720p otherwise. The last
-   run supplies the starting regions, Actuation Point and Sensitivity. Live
-   camera time always starts at 1×.
+1. Choose **New Live Run**. The format picker offers 720p and 1080p at
+   each supported rate of 240, 120 or 60 fps. New setups prefer 720p at
+   the fastest available rate to save space. Choose 1080p for small buttons
+   or fine edges. A previous live run restores its resolution and rate
+   when available. The last run supplies the starting regions, Actuation
+   Point and Sensitivity. Live camera time always starts at 1×.
 2. Frame in portrait or landscape. The camera fills the screen. Tap the
    diagonal arrows beside **Guide** to fit the whole frame between the
    controls or return to full screen. Pinch to zoom and drag the image to

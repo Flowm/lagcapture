@@ -223,7 +223,10 @@ public struct CaptureMetrics: Sendable {
             output.automaticallyConfiguresOutputBufferDimensions = false
             output.deliversPreviewSizedOutputBuffers = false
             output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: pixelFormat]
-            output.alwaysDiscardsLateVideoFrames = true
+            // A 240 fps callback has only 4.17 ms. Let AVFoundation deliver
+            // briefly delayed samples with their original timestamps. The
+            // bounded preview stream can shed work independently of recording.
+            output.alwaysDiscardsLateVideoFrames = false
             output.setSampleBufferDelegate(self, queue: queue)
             guard let connection = output.connection(with: .video) else {
                 throw DiagnosticError.unavailable("The video output has no camera connection.")

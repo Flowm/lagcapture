@@ -53,10 +53,10 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 ## Modes and data
 
 ### Live Mode
-- Choose 240, 120 or 60 fps at 1080p (720p where that is the only format at that rate). The frame duration is fixed. Video stabilization is off, because it warps and crops the image and moves the regions.
+- Offer every supported combination of 720p or 1080p and 240, 120 or 60 fps. Restore the previous live format when available. Otherwise prefer the same rate, or the fastest available rate, choosing 720p first at equal rates. The frame duration is fixed. Video stabilization is off, because it warps and crops the image and moves the regions.
 - An explicit Lock step meters the scene, then keeps exposure, focus and white balance fixed for the whole run. The exposure time aims well below one frame period, to reduce motion blur, and never exceeds it.
 - A **Setup Check** runs right after Lock. It measures each region's resting noise, flicker (for example PWM backlight dimming), contrast and clipped highlights, and warns about problems. It doesn't block recording, and its results are saved in the run.
-- The same camera frames go to the live analyzer and to the recording writer. The analyzer reduces each frame to its region signals inside the capture callback and keeps no camera buffers, so analysis can never hold up the recording.
+- Allow the camera to deliver late frames. Offer each frame to the HEVC writer before reading its brightness pixels. On writer rejection count the stall and skip the active preview for that frame. The preview copies only the region samples, keeps no camera buffers and drops its oldest pending sample when its eight-sample queue fills. Keep camera drops, writer stalls, preview drops and gaps in the saved movie separate.
 - Live numbers are a **Live Preview**. When recording stops, the app analyzes the **Recording** again to produce the final numbers. The preview can differ slightly from the final result, because the final analysis reads compressed frames ([ADR 0001](adr/0001-recording-is-the-source-of-truth.md)).
 
 ### Replay Mode
