@@ -8,8 +8,6 @@
         <string>UIInterfaceOrientationLandscapeLeft</string>
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
-    <key>ITSAppUsesNonExemptEncryption</key>
-    <false/>
     <key>PrivacyPolicyURL</key>
     <string>https://satvis.space/data/privacy</string>
     <key>UIFileSharingEnabled</key>

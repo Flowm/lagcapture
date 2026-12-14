@@ -19,6 +19,11 @@ Use `asc auth login` or select a profile with `ASC_PROFILE`. Keep credentials ou
 4. Check TestFlight processing and export compliance. Repeat the device checks
    on the signed build and verify saved runs reopen after a beta update.
 
+The [Xcode Cloud archive check](../ios/ci_scripts/ci_post_xcodebuild.sh)
+verifies that `ITSAppUsesNonExemptEncryption` is Boolean `false` in the built
+app. Reassess [the declaration](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption)
+if the app or a dependency adds encryption.
+
 ### What to test
 
 > Try the tutorial, analyze Game Mode, then import and analyze Standard.
