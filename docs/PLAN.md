@@ -13,10 +13,10 @@ types, tests and UI copy. Keep the decisions about the [Recording](adr/0001-reco
 
 ## Project layout
 
-The [checked-in project](DESIGN.md#build-and-signing) follows the sibling
-`satvis/ios` layout. Folder-synchronized targets pick up Swift files added on
-disk. Changes to targets, linked package products or build phases belong in
-the project. Keep the shared scheme under version control.
+The [checked-in project](DESIGN.md#build-and-signing) uses folder-synchronized
+targets to pick up Swift files added on disk. Changes to targets, linked
+package products or build phases belong in the project. Keep the shared
+scheme under version control.
 
 ```text
 Makefile                         # Commands run from the repository root

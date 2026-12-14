@@ -119,11 +119,16 @@ see all runs.
 
 Open **Export** and choose **Share original video** to share the saved movie
 without overlays, corrections or re-encoding. Compare can share all selected
-movies. For data, choose **Export CSV** in Review or in Compare for a combined file
+movies. Imported originals retain any audio and embedded metadata, including
+location if present, even when playback is muted in frame review.
+
+For data, choose **Export CSV** in Review or in Compare for a combined file
 in selection order. The system share sheet opens only on request. Each
 Press gets one row, including early, missed and rejected outcomes. Event
 times use scaled seconds from the first frame. Durations use milliseconds.
-Fields that do not apply are blank.
+Fields that do not apply are blank. The CSV includes run IDs and titles.
+For videos imported from Files, the title defaults to the filename without
+its extension. Edit the title before sharing if it contains private details.
 
 ## Record a Live Run
 
