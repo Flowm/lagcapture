@@ -25,7 +25,7 @@ measured refresh rate when calculating Expected Latency in seconds.
 
 `make test` runs each movie at two processing speeds. Record the device,
 display, refresh rate and pattern settings with the fixture. The limits in
-the [project README](../../README.md#accuracy-checks) apply before any
+the [testing guide](../../docs/TESTING.md#accuracy-checks) apply before any
 tuning on these movies.
 
 For a hardware accuracy check, run `make test-calibration`. It fails if no
@@ -158,7 +158,7 @@ All four trials stayed at nominal thermal state and reported zero
 preview drops. The two trials that allowed late frames still had gaps
 of 16.6 and 20.8 ms respectively. The test preceded changes to writer
 priority and HEVC frame reordering. Repeat the multi-minute
-[throughput check](../../README.md#first-milestone-checks) to assess
+[throughput check](../../docs/TESTING.md#iphone-checks) to assess
 sustained performance with those changes.
 
 As a separate check, scaling the six reference movies to 1280 × 720
