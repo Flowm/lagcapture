@@ -5,12 +5,31 @@ import Testing
 @testable import LagCaptureCore
 @testable import LagCaptureMedia
 
-@Test func formatSelectionAndLockLimits() {
+@Test func nativeFormatsPreferRateThenResolutionAndRestoreSelections() {
+    let all = CaptureFormat.supported { _ in true }
+    let hd240 = CaptureFormat(width: 1280, height: 720, fps: 240)
+    let hd120 = CaptureFormat(width: 1280, height: 720, fps: 120)
+    let full120 = CaptureFormat(width: 1920, height: 1080, fps: 120)
+    #expect(all == [
+        hd240, .diagnostic, hd120, full120,
+        CaptureFormat(width: 1280, height: 720, fps: 60),
+        CaptureFormat(width: 1920, height: 1080, fps: 60),
+    ])
+    #expect(CaptureFormat.preferred(in: all, previous: nil) == hd240)
+    for previous in all {
+        #expect(CaptureFormat.preferred(in: all, previous: previous) == previous)
+    }
+    let mixed = CaptureFormat.supported { $0 == .diagnostic || $0 == hd120 }
+    #expect(mixed == [.diagnostic, hd120])
+    #expect(CaptureFormat.preferred(in: mixed, previous: nil) == .diagnostic)
+    #expect(CaptureFormat.preferred(in: mixed, previous: full120) == hd120)
+    #expect(CaptureFormat.preferred(in: mixed, previous: all.last) == .diagnostic)
+    #expect(CaptureFormat.preferred(in: CaptureFormat.supported { _ in false }, previous: hd240) == nil)
+}
+
+@Test func formatLockLimitsAndRegionScaling() {
     let full = CaptureFormat(width: 1920, height: 1080, fps: 120)
     let fallback = CaptureFormat(width: 1280, height: 720, fps: 240)
-    let selected = CaptureFormat.supported { $0.fps == 120 || $0 == fallback }
-    #expect(selected == [fallback, full])
-    #expect(CaptureFormat.supported { _ in false }.isEmpty)
     #expect(full.exposure(metered: 0.008, minimum: 0.0001, maximum: 0.03) == 1.0 / 480)
     #expect(full.exposure(metered: 0.0001, minimum: 0.0002, maximum: 0.03) == 0.0002)
     #expect(fallback.exposure(metered: 1, minimum: 0.005, maximum: 1) <= 1.0 / 240)

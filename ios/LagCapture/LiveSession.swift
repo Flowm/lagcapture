@@ -100,11 +100,10 @@ final class LiveSession {
             formats = await CameraCapture.formats()
         }
         try Task.checkCancellation()
-        guard let first = formats.first else {
+        guard let selected = CaptureFormat.preferred(in: formats, previous: previous?.recording.liveCapture?.format) else {
             throw DiagnosticError.unavailable("No supported rear camera format at 60, 120 or 240 fps.")
         }
-        let old = previous?.recording.liveCapture?.format
-        format = formats.first(where: { $0.fps == old?.fps }) ?? first
+        format = selected
         if let previous, previous.recording.width > 0, previous.recording.height > 0,
             previous.analysis.regions.input.fits(
                 width: previous.recording.width, height: previous.recording.height),

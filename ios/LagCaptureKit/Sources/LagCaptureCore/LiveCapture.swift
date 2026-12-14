@@ -11,13 +11,20 @@ public struct CaptureFormat: Codable, Equatable, Hashable, Sendable {
 
     public static let diagnostic = CaptureFormat(width: 1920, height: 1080, fps: 240)
 
+    /// Keep the fastest rate first, preferring fewer pixels at the same rate.
     public static func supported(by available: (CaptureFormat) -> Bool) -> [CaptureFormat] {
-        [240, 120, 60].compactMap { rate in
+        [240, 120, 60].flatMap { rate in
             [
-                CaptureFormat(width: 1920, height: 1080, fps: rate),
                 CaptureFormat(width: 1280, height: 720, fps: rate),
-            ].first(where: available)
+                CaptureFormat(width: 1920, height: 1080, fps: rate),
+            ].filter(available)
         }
+    }
+
+    public static func preferred(in formats: [CaptureFormat], previous: CaptureFormat?) -> CaptureFormat? {
+        guard let previous else { return formats.first }
+        if formats.contains(previous) { return previous }
+        return formats.first { $0.fps == previous.fps } ?? formats.first
     }
 
     public func exposure(metered: Double, minimum: Double, maximum: Double) -> Double {
