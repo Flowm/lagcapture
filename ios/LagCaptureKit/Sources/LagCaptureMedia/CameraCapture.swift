@@ -1,20 +1,53 @@
-#if os(iOS)
-    import AVFoundation
-    import Foundation
-    import QuartzCore
-    import LagCaptureCore
+import AVFoundation
+import Foundation
+import LagCaptureCore
 
-    public struct CaptureMetrics: Sendable {
-        public fileprivate(set) var frames = 0
-        public fileprivate(set) var cameraDrops = 0
-        public fileprivate(set) var previewDrops = 0
-        public fileprivate(set) var writerStalls = 0
-        public fileprivate(set) var maxCallbackMS = 0.0
-        public fileprivate(set) var elapsed = 0.0
-        public fileprivate(set) var peakThermal = ProcessInfo.processInfo.thermalState
-        public fileprivate(set) var leftChange = 0.0
-        public fileprivate(set) var rightChange = 0.0
+extension CaptureFormat {
+    static let lumaFormats = [
+        kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+    ]
+
+    static func outputPixelFormat(native: OSType, available: [OSType]) -> OSType? {
+        if lumaFormats.contains(native), available.contains(native) { return native }
+        return lumaFormats.first(where: available.contains)
     }
+
+    var liveVideoSettings: [String: Any] {
+        [
+            AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: width, AVVideoHeightKey: height,
+            AVVideoCompressionPropertiesKey: [
+                AVVideoExpectedSourceFrameRateKey: fps,
+                // Avoid keeping frames for out-of-order encoding during real-time capture.
+                AVVideoAllowFrameReorderingKey: false,
+            ],
+        ]
+    }
+}
+
+public struct CaptureMetrics: Sendable {
+    public fileprivate(set) var frames = 0
+    public fileprivate(set) var cameraDrops = 0
+    public fileprivate(set) var previewDrops = 0
+    public fileprivate(set) var writerStalls = 0
+    public fileprivate(set) var maxCallbackMS = 0.0
+    public fileprivate(set) var elapsed = 0.0
+    public fileprivate(set) var peakThermal = ProcessInfo.processInfo.thermalState
+    public fileprivate(set) var leftChange = 0.0
+    public fileprivate(set) var rightChange = 0.0
+
+    /// A rejected frame still arrived from the camera and advanced its clock.
+    mutating func received(elapsed: Double, appended: Bool, previewActive: Bool) {
+        frames += 1
+        self.elapsed = elapsed
+        if !appended {
+            writerStalls += 1
+            if previewActive { previewDrops += 1 }
+        }
+    }
+}
+
+#if os(iOS)
+    import QuartzCore
 
     /// One preview session can span several takes. All mutable AVFoundation state, including
     /// the delegate callbacks and teardown, is confined to the same serial queue.
@@ -132,6 +165,7 @@
                             throwing: DiagnosticError.unavailable("Start a new camera test for each Recording."))
                         return
                     }
+                    discovery = nil
                     self.updates = continuation
                     continuation.onTermination = { [weak self] reason in
                         if case .cancelled = reason { self?.stop() }
@@ -174,16 +208,15 @@
             session.automaticallyConfiguresApplicationAudioSession = false
             session.beginConfiguration()
             defer { session.commitConfiguration() }
-            try attachCamera()
+            let native = try attachCamera()
 
             guard session.canAddOutput(output) else {
                 throw DiagnosticError.unavailable("Video output is unavailable.")
             }
             session.addOutput(output)
-            let formats = [
-                kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
-            ]
-            guard let pixelFormat = formats.first(where: output.availableVideoPixelFormatTypes.contains) else {
+            guard let pixelFormat = CaptureFormat.outputPixelFormat(
+                native: native, available: output.availableVideoPixelFormatTypes)
+            else {
                 throw DiagnosticError.unavailable("The camera cannot deliver 8-bit 420 YUV video.")
             }
             white = pixelFormat == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange ? 255 : 235
@@ -207,10 +240,7 @@
 
         private func prepareWriter(_ url: URL, rotation: CameraRotation) throws {
             let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-            let settings: [String: Any] = [
-                AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: format.width, AVVideoHeightKey: format.height,
-                AVVideoCompressionPropertiesKey: [AVVideoExpectedSourceFrameRateKey: format.fps],
-            ]
+            let settings = format.liveVideoSettings
             let video = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
             video.mediaTimeScale = 60_000
             video.transform = rotation.transform(for: format)
@@ -235,25 +265,29 @@
             let start = CACurrentMediaTime()
             let time = sampleBuffer.presentationTimeStamp
             do {
-                do {
-                    try sample(sampleBuffer, time: time.seconds)
-                } catch {
-                    // A preview read failure must not discard a writable camera sample.
-                    guard feed != nil else { throw error }
-                    if updates != nil { metrics.previewDrops += 1 }
+                guard let writer, let receiver, let updates else {
+                    try? sample(sampleBuffer, time: time.seconds)
+                    return
                 }
-                guard let writer, let receiver, let updates else { return }
                 if firstTime == nil {
                     writer.startSession(atSourceTime: time)
                     firstTime = time
                 }
-                // AVCapture supplies a ready, immutable sample. The read lock has been
-                // released and appendImmediately runs on this same delegate queue.
+                // Append the original, immutable sample before locking any pixels for
+                // preview. Never wait for the encoder or queue a camera buffer for retry.
                 nonisolated(unsafe) let immutableSample = sampleBuffer
                 let ready = CMReadySampleBuffer<CMSampleBuffer.DynamicContent>(unsafeBuffer: immutableSample)
-                if try !receiver.appendImmediately(ready) { metrics.writerStalls += 1 }
-                metrics.frames += 1
-                metrics.elapsed = (time - (firstTime ?? time)).seconds
+                let appended = try receiver.appendImmediately(ready)
+                metrics.received(
+                    elapsed: (time - (firstTime ?? time)).seconds, appended: appended, previewActive: feed != nil)
+                if appended && (feed != nil || format == .diagnostic) {
+                    do {
+                        try sample(sampleBuffer, time: time.seconds)
+                    } catch {
+                        guard feed != nil else { throw error }
+                        metrics.previewDrops += 1
+                    }
+                }
                 metrics.maxCallbackMS = max(metrics.maxCallbackMS, (CACurrentMediaTime() - start) * 1000)
                 if metrics.elapsed - lastUpdate >= 0.5 {
                     lastUpdate = metrics.elapsed
@@ -282,7 +316,7 @@
                 let regions = feed.regions
                 guard regions.input.fits(width: format.width, height: format.height),
                     regions.response.fits(width: format.width, height: format.height)
-                else { return }
+                else { throw DiagnosticError.unavailable("Both regions must fit in the video frame.") }
                 let recording = updates != nil
                 let dropped = feed.send(
                     .init(
@@ -316,7 +350,7 @@
             output.setSampleBufferDelegate(nil, queue: nil)
             if session.isRunning { session.stopRunning() }
             guard let updates else { return }
-            guard let writer, firstTime != nil, error == nil else {
+            guard let writer, metrics.frames > metrics.writerStalls, error == nil else {
                 writer?.cancelWriting()
                 updates.finish(throwing: error ?? DiagnosticError.unavailable("No frames were recorded."))
                 return

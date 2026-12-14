@@ -8,7 +8,7 @@
         }
 
         private static func match(_ requested: CaptureFormat, on device: AVCaptureDevice) -> AVCaptureDevice.Format? {
-            device.formats.first { format in
+            let matches = device.formats.filter { format in
                 let size = format.formatDescription.dimensions
                 let rate = Double(requested.fps)
                 return size.width == requested.width && size.height == requested.height
@@ -16,6 +16,13 @@
                         $0.minFrameRate <= rate && rate <= $0.maxFrameRate
                     }
             }
+            // Prefer a camera format the preview and HEVC encoder can both consume directly.
+            for type in CaptureFormat.lumaFormats {
+                if let native = matches.first(where: { CMFormatDescriptionGetMediaSubType($0.formatDescription) == type }) {
+                    return native
+                }
+            }
+            return matches.first
         }
 
         @concurrent public static func formats() async -> [CaptureFormat] {
@@ -23,7 +30,7 @@
             return CaptureFormat.supported { match($0, on: device) != nil }
         }
 
-        func attachCamera() throws {
+        func attachCamera() throws -> OSType {
             guard let device = Self.rear, let selected = Self.match(format, on: device) else {
                 throw DiagnosticError.unavailable(
                     "The rear camera does not support \(format.height)p at \(format.fps) fps.")
@@ -45,6 +52,7 @@
             if device.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
                 device.whiteBalanceMode = .continuousAutoWhiteBalance
             }
+            return CMFormatDescriptionGetMediaSubType(selected.formatDescription)
         }
 
         private func withCamera<T: Sendable>(_ operation: @escaping @Sendable (AVCaptureDevice) throws -> T)
