@@ -25,12 +25,15 @@ frame rate determines the threshold for flagging gaps.
    must last at least 400 ms and hold must last 100 ms to 2 s.
 2. Compute progress as `distance to rest / (distance to rest + distance to hold)`.
    Interpolate the first crossing of the [actuation point](adr/0003-input-event-at-actuation-point-via-press-protocol.md).
+   If progress jumps from 0 to 1 in one frame, use the midpoint between
+   the two frame timestamps regardless of the actuation point.
    Presets assume 50% travel for mechanical keys and 90% for mouse and
    gamepad buttons. The travel range shows how much that assumption matters.
 3. Search from the start of travel until 500 ms after actuation or the next
    press, whichever comes first. A response needs two consecutive samples
-   above threshold or one at twice the threshold. Early and missed responses
-   are counted separately. Omitting them can bias the latency statistics.
+   above threshold or one at twice the threshold. Time the response halfway
+   between the first changed frame and the preceding frame. Count early
+   and missed responses separately. Omitting them can bias the statistics.
 
 ## Statistics
 
