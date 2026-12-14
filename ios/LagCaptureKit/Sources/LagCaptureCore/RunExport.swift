@@ -73,8 +73,6 @@ public struct RunComparison: Sendable {
 
     public func quantile(_ fraction: Double) -> Double? {
         guard !sorted.isEmpty, (0...1).contains(fraction) else { return nil }
-        let position = Double(sorted.count - 1) * fraction
-        let i = Int(position)
-        return sorted[i] + (sorted[min(i + 1, sorted.count - 1)] - sorted[i]) * (position - Double(i))
+        return Statistics.quantile(fraction, sorted: sorted)
     }
 }

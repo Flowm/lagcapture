@@ -5,23 +5,24 @@ public struct Statistics: Encodable, Equatable, Sendable {
     public let minimum, maximum, mean, median, p95: Double
     public let jitter: Double?
 
+    static func quantile(_ probability: Double, sorted: [Double]) -> Double {
+        let position = probability * Double(sorted.count - 1)
+        let lower = Int(position)
+        let upper = min(lower + 1, sorted.count - 1)
+        return sorted[lower] + (sorted[upper] - sorted[lower]) * (position - Double(lower))
+    }
+
     init?(_ latencies: [Double]) {
         guard !latencies.isEmpty else { return nil }
         let sorted = latencies.sorted()
         let n = sorted.count
         let average = sorted.reduce(0, +) / Double(n)
-        func quantile(_ probability: Double) -> Double {
-            let position = probability * Double(n - 1)
-            let lower = Int(position)
-            let upper = min(lower + 1, n - 1)
-            return sorted[lower] + (sorted[upper] - sorted[lower]) * (position - Double(lower))
-        }
         count = n
         minimum = sorted[0]
         maximum = sorted[n - 1]
         mean = average
-        median = quantile(0.5)
-        p95 = quantile(0.95)
+        median = Self.quantile(0.5, sorted: sorted)
+        p95 = Self.quantile(0.95, sorted: sorted)
         let squares = sorted.reduce(0.0) { $0 + ($1 - average) * ($1 - average) }
         jitter = n > 1 ? sqrt(squares / Double(n - 1)) : nil
     }
