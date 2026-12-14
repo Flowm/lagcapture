@@ -7,6 +7,7 @@ struct EditorView: View {
     let library: RunLibrary
     @State private var image: CGImage?
     @State private var showDetails = false
+    @State private var showSettings = false
     @State private var search = RegionSearch()
 
     var body: some View {
@@ -21,11 +22,6 @@ struct EditorView: View {
                 Label("Below 60 fps. Frame sampling limits timing accuracy.", systemImage: "exclamationmark.triangle")
                     .font(.subheadline).foregroundStyle(.orange)
             }
-            DetectionControls(settings: $session.settings) { showDetails = true }
-            Section {
-                LabeledContent("Timing Source", value: info.source.label)
-                LabeledContent("Time Scale", value: scaleText(session.settings.timeScale))
-            }
         }
         .navigationTitle("Place regions")
         .navigationBarTitleDisplayMode(.inline)
@@ -34,14 +30,22 @@ struct EditorView: View {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { library.discard() } }
         }
         .safeAreaInset(edge: .bottom) {
-            Button {
-                library.analyze(session)
-            } label: {
-                Label("Analyze", systemImage: "waveform.path.ecg").font(.headline).frame(maxWidth: .infinity)
+            VStack(spacing: 6) {
+                RunSetupActions(actuationPoint: session.settings.actuationPoint,
+                    editDetails: { showDetails = true }, openSettings: { showSettings = true })
+                Button {
+                    library.analyze(session)
+                } label: {
+                    Label("Analyze", systemImage: "waveform.path.ecg").font(.headline).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+                .disabled(image == nil)
             }
-            .buttonStyle(.borderedProminent).controlSize(.large)
-            .disabled(image == nil || library.activity != nil || search.searching)
-            .padding(.horizontal).padding(.vertical, 8).background(.bar)
+            .disabled(library.activity != nil || search.searching)
+            .padding(.horizontal).padding(.bottom, 8).background(.bar)
+        }
+        .sheet(isPresented: $showSettings) {
+            RunSettingsSheet(settings: $session.settings, source: info.source)
         }
         .sheet(isPresented: $showDetails) {
             DetailsSheet(details: session.details) { session.details = $0 }
@@ -151,9 +155,64 @@ struct RecordingPlacement: View {
 
 }
 
+struct RunSetupActions: View {
+    let actuationPoint: Double
+    var locked = false
+    let editDetails: () -> Void
+    let openSettings: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: editDetails) {
+                Label("Run details", systemImage: "square.and.pencil")
+                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+            }
+            Divider().frame(height: 20)
+            Button(action: openSettings) {
+                Group {
+                    if locked {
+                        Label("Setup Check", systemImage: "checklist")
+                    } else {
+                        Label("Settings · \(actuationPoint.formatted(.percent))", systemImage: "slider.horizontal.3")
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+            }
+            .accessibilityIdentifier(locked ? "Setup Check" : "Settings")
+        }
+        .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.72)
+        .buttonStyle(.plain)
+    }
+}
+
+struct RunSettingsSheet: View {
+    @Binding var settings: DetectionSettings
+    let source: TimingSource
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                DetectionControls(settings: $settings)
+                if source == .liveCamera {
+                    Text("Drag the boxes into place. Pinch to zoom. Keep the camera still during Lock.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    Section {
+                        LabeledContent("Timing Source", value: source.label)
+                        LabeledContent("Time Scale", value: scaleText(settings.timeScale))
+                    }
+                }
+            }
+            .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done") { dismiss() } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
 struct DetectionControls: View {
     @Binding var settings: DetectionSettings
-    var editDetails: (() -> Void)? = nil
     @State private var customSelected = false
 
     private var custom: Bool {
@@ -161,11 +220,7 @@ struct DetectionControls: View {
     }
 
     var body: some View {
-        Section {
-            if let editDetails {
-                Button("Run details", systemImage: "square.and.pencil", action: editDetails)
-            }
-            Text("Actuation Point").font(.subheadline.weight(.medium)).listRowSeparator(.hidden, edges: .bottom)
+        Section("Actuation Point") {
             Picker(
                 "Actuation Point",
                 selection: Binding(

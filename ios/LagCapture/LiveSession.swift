@@ -23,7 +23,7 @@ final class LiveSession {
     var rhythm = false
     var rotation = CameraRotation.portrait
     private(set) var recordingStart = ContinuousClock.now
-    var beat = 0
+    private(set) var guidePress = false
 
     private var configured = false
     private var restoreLock = false
@@ -233,7 +233,7 @@ final class LiveSession {
     private func beginTake() {
         elapsed = 0
         drops = 0
-        beat = 0
+        guidePress = false
         recordingStart = .now
         phase = .recording
     }
@@ -349,10 +349,12 @@ final class LiveSession {
     func guide() async {
         guard rhythm, phase == .recording else { return }
         let start = recordingStart
-        while !Task.isCancelled && rhythm && phase == .recording {
-            beat = Int(start.duration(to: .now).components.seconds)
-            tones.play(beat.isMultiple(of: 2) ? .release : .press)
-            do { try await Task.sleep(until: start + .seconds(beat + 1), clock: .continuous) } catch { return }
+        let guide = GuideRhythm(settings: settings)
+        while !Task.isCancelled && rhythm && phase == .recording && start == recordingStart {
+            let cue = guide.cue(at: start.duration(to: .now))
+            guidePress = cue.press
+            tones.play(cue.press ? .press : .release)
+            do { try await Task.sleep(until: start + cue.next, clock: .continuous) } catch { return }
         }
     }
 }

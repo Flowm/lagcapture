@@ -204,26 +204,8 @@ struct LiveView: View {
 
     private var setupControls: some View {
         VStack(spacing: 2) {
-            HStack(spacing: 8) {
-                Button(action: editDetails) {
-                    Label("Run details", systemImage: "square.and.pencil")
-                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                }
-                Divider().frame(height: 20)
-                Button { showSettings = true } label: {
-                    Group {
-                        if model.phase == .locked {
-                            Label("Setup Check", systemImage: "checklist")
-                        } else {
-                            Label("Settings · \(model.settings.actuationPoint.formatted(.percent))", systemImage: "slider.horizontal.3")
-                        }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                }
-                .accessibilityIdentifier(model.phase == .locked ? "Setup Check" : "Live settings")
-            }
-            .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.72)
-            .buttonStyle(.plain)
+            RunSetupActions(actuationPoint: model.settings.actuationPoint, locked: model.phase == .locked,
+                editDetails: editDetails, openSettings: { showSettings = true })
             if model.phase == .framing, let message = search.message {
                 HStack {
                     Text(message).multilineTextAlignment(.leading)
@@ -284,35 +266,30 @@ struct LiveView: View {
         .controlSize(wide ? .regular : .large).lineLimit(1).minimumScaleFactor(0.72)
     }
 
-    private var settingsSheet: some View {
-        @Bindable var model = model
-        return NavigationStack {
-            Form {
-                if let lock = model.lock {
-                    Section {
-                        CaptureReadings(lock: lock, check: model.preview.setup)
-                        if let check = model.preview.setup {
-                            NoiseGuidance(check: check, settings: model.settings, regions: model.regions)
-                            if max(check.input.flicker, check.response.flicker) > 8 {
-                                Text(model.settings.flickerCompensation
-                                    ? "Flicker reduction is on. Setup Check shows the original light levels."
-                                    : "Unlock and try Reduce lighting flicker under Settings.")
-                                    .font(.subheadline).foregroundStyle(.secondary)
-                            }
+    @ViewBuilder private var settingsSheet: some View {
+        if let lock = model.lock {
+            NavigationStack {
+                Form {
+                    CaptureReadings(lock: lock, check: model.preview.setup)
+                    if let check = model.preview.setup {
+                        NoiseGuidance(check: check, settings: model.settings, regions: model.regions)
+                        if max(check.input.flicker, check.response.flicker) > 8 {
+                            Text(model.settings.flickerCompensation
+                                ? "Flicker reduction is on. Setup Check shows the original light levels."
+                                : "Unlock and try Reduce lighting flicker under Settings.")
+                                .font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
-                } else {
-                    DetectionControls(settings: $model.settings)
-                        .onChange(of: model.settings.flickerCompensation) { _, _ in model.refreshFeed() }
-                    Text("Drag the boxes into place. Pinch to zoom. Keep the camera still during Lock.")
-                        .font(.subheadline).foregroundStyle(.secondary)
                 }
+                .navigationTitle("Setup Check").navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("Done") { showSettings = false } }
             }
-            .navigationTitle(model.lock == nil ? "Live settings" : "Setup Check")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { showSettings = false } }
+            .presentationDetents([.medium, .large])
+        } else if model.phase == .framing {
+            @Bindable var model = model
+            RunSettingsSheet(settings: $model.settings, source: .liveCamera)
+                .onChange(of: model.settings.flickerCompensation) { _, _ in model.refreshFeed() }
         }
-        .presentationDetents([.medium, .large])
     }
 
     private func preview(wide: Bool) -> some View {
@@ -355,8 +332,8 @@ struct LiveView: View {
     private var feedback: some View {
         VStack(alignment: .leading, spacing: 6) {
             if model.rhythm {
-                Text(model.beat.isMultiple(of: 2) ? "Release" : "Press")
-                    .foregroundStyle(model.beat.isMultiple(of: 2) ? Color.white : .lagoon)
+                Text(model.guidePress ? "Press" : "Release")
+                    .foregroundStyle(model.guidePress ? Color.lagoon : .white)
                     .font(.title2.bold())
             }
             if let last = model.preview.last {
