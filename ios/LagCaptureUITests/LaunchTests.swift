@@ -490,14 +490,28 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["7 Selected"].exists)
         XCTAssertFalse(compare.isEnabled)
         XCTAssertTrue(delete.isEnabled)
+        let rows = selectableRuns(app)
+        XCTAssertFalse(rows.element(boundBy: 0).label.contains("Comparison baseline"))
         app.buttons["Deselect All"].tap()
         XCTAssertFalse(delete.isEnabled)
-        let rows = selectableRuns(app)
-        rows.element(boundBy: 0).tap()
+        let first = rows.element(boundBy: 0)
+        let second = rows.element(boundBy: 1)
+        first.tap()
         XCTAssertTrue(delete.isEnabled)
         XCTAssertFalse(compare.isEnabled)
-        rows.element(boundBy: 1).tap()
+        let firstHeight = first.frame.height
+        let secondTop = second.frame.minY
+        second.tap()
         XCTAssertTrue(compare.isEnabled)
+        XCTAssertTrue(first.label.contains("Comparison baseline"))
+        XCTAssertFalse(second.label.contains("Comparison baseline"))
+        XCTAssertEqual(first.frame.height, firstHeight, accuracy: 1)
+        XCTAssertEqual(second.frame.minY, secondTop, accuracy: 1)
+        rows.element(boundBy: 2).tap()
+        first.tap()
+        XCTAssertTrue(second.label.contains("Comparison baseline"))
+        XCTAssertFalse(first.label.contains("Comparison baseline"))
+        XCTAssertEqual(second.frame.minY, secondTop, accuracy: 1)
         delete.tap()
         let confirm = app.alerts.buttons["Delete 2 Runs"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 3))
@@ -538,6 +552,8 @@ final class LaunchTests: XCTestCase {
         guard rows.count == 2 else { return XCTFail(app.debugDescription) }
         rows.element(boundBy: 1).tap()
         rows.element(boundBy: 0).tap()
+        XCTAssertTrue(rows.element(boundBy: 1).label.contains("Comparison baseline"))
+        XCTAssertFalse(rows.element(boundBy: 0).label.contains("Comparison baseline"))
         app.buttons["Compare"].tap()
         let first = app.descendants(matching: .any)["Comparison run 1"]
         guard first.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }

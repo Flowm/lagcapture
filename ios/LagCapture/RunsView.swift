@@ -120,8 +120,8 @@ struct RunsView: View {
                     } header: {
                         Text("Recent runs")
                     } footer: {
-                        if choosing && !canCompare {
-                            Text("Select 2–6 runs to compare, or any number to delete.")
+                        if choosing {
+                            Text("Select 2–6 runs to compare, or any number to delete. The first run you select is the baseline.")
                         }
                     }
                 }
@@ -199,7 +199,7 @@ struct RunsView: View {
                     VStack(spacing: 16) {
                         if let progress = library.progress {
                             ProgressView(value: progress).frame(width: 180)
-                            Text(progress.formatted(.percent)).monospacedDigit()
+                            Text(progress.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit()
                         } else {
                             ProgressView()
                         }
@@ -298,21 +298,43 @@ struct RunsView: View {
 
 private struct RunRow: View {
     let entry: LibraryEntry
-    var baseline = false
+    // Outside selection mode the date can use the full row.
+    var baseline: Bool?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let run = entry.run
         let stats = run.analysis.summary.statistics
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(run.displayTitle).font(.headline).foregroundStyle(.primary).lineLimit(1)
-                Spacer()
+            let heading = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+            heading {
+                Text(run.displayTitle).font(.headline).foregroundStyle(.primary)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                if !typeSize.isAccessibilitySize { Spacer() }
                 Text(stats.map { milliseconds($0.median) } ?? "—")
                     .font(.headline.monospacedDigit()).foregroundStyle(Color.lagoon)
             }
-            if baseline { Text("Comparison baseline").font(.caption.weight(.medium)).foregroundStyle(Color.lagoon) }
             if run.details.isDemo == true { Text("Synthetic calibration").foregroundStyle(.secondary) }
-            Text(run.createdAt.formatted(date: .abbreviated, time: .shortened))
+            let date = Text(run.createdAt.formatted(date: .abbreviated, time: .shortened))
+            if let baseline {
+                // Reserve the same space when the baseline moves or Compare becomes unavailable.
+                let badge = Text("Baseline")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.lagoon)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Color.lagoon.opacity(0.12), in: Capsule())
+                    .opacity(baseline ? 1 : 0)
+                    .accessibilityLabel("Comparison baseline")
+                    .accessibilityHidden(!baseline)
+                ViewThatFits(in: .horizontal) {
+                    HStack { date; Spacer(); badge }
+                    VStack(alignment: .leading, spacing: 6) { date; badge }
+                }
+            } else {
+                date
+            }
             HStack {
                 Text("\(stats?.count ?? 0) measurements")
                 Text("·")

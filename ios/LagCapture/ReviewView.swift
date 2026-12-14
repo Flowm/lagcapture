@@ -93,19 +93,38 @@ struct ReviewView: View {
                     }
                 }
             }
-            Section("Press Outcomes") {
+            Section {
                 LabeledContent("Measurements", value: summary.measurements.formatted())
                 LabeledContent("Rejected Presses", value: summary.rejected.formatted())
                 LabeledContent("Early Responses", value: summary.early.formatted())
                 LabeledContent("Missed Responses", value: summary.missed.formatted())
                 LabeledContent("Flagged Measurements", value: summary.flagged.formatted())
                 if summary.excluded > 0 { LabeledContent("Excluded", value: summary.excluded.formatted()) }
+            } header: {
+                Text("Press Outcomes")
+            } footer: {
+                if summary.flagged > 0 {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(
+                            "A flag marks a gap in the recorded frames between the start of a press and the screen response. This can make timing less precise."
+                        )
+                        Text(
+                            "Latency statistics include flagged measurements unless you exclude them. The unflagged median and P95 always leave them out."
+                        )
+                        if summary.excluded > 0 {
+                            Text("Excluding a measurement doesn’t change the flagged count.")
+                        }
+                    }
+                }
             }
             if !analysis.presses.isEmpty {
                 Section("Presses") {
                     ForEach(Array(analysis.presses.enumerated()), id: \.offset) { index, press in
                         DisclosureGroup {
                             NavigationLink("Review this press", value: Route.player(run.id, press: index))
+                            if case .measurement(let measurement) = press.outcome, measurement.flagged {
+                                frameGapDetails(interval: measurement.uncertainty, excluded: press.excluded)
+                            }
                             if press.recoveredRest == true { Text("Scene changed. A new resting reference was used.") }
                             if press.noisyResponse == true { Text("Response changed before this press.") }
                             if let input = press.input { eventRow("Input", event: input) }
@@ -179,6 +198,21 @@ struct ReviewView: View {
         }
     }
 
+    private func frameGapDetails(interval: ClosedRange<Double>, excluded: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Flagged for a frame gap").font(.headline)
+            Text(
+                "Two frames in the recording were more than 1.5 times the expected interval apart. This can make timing less precise."
+            )
+            Text(
+                "Based on the surrounding frames, latency could be between \(milliseconds(interval.lowerBound)) and \(milliseconds(interval.upperBound))."
+            )
+            Text(excluded ? "Excluded from latency statistics." : "Included in latency statistics.")
+                .fontWeight(.medium)
+        }
+        .font(.subheadline)
+    }
+
     private func eventRow(_ name: String, event: Event) -> some View {
         LabeledContent {
             Text(milliseconds(event.time)).accessibilityIdentifier("\(name) Event time")
@@ -191,10 +225,9 @@ struct ReviewView: View {
 
 extension Press {
     var displayOutcome: String {
-        if excluded { return "Excluded" }
         return switch outcome {
         case .measurement(let measurement):
-            milliseconds(measurement.latency) + (measurement.flagged ? " · flagged" : "")
+            (excluded ? "Excluded" : milliseconds(measurement.latency)) + (measurement.flagged ? " · flagged" : "")
         case .earlyResponse: "Early Response"
         case .missedResponse: "Missed Response"
         case .rejected(let reason): reason.rawValue
