@@ -130,14 +130,14 @@ func captureEffects(effect: CaptureEffect) async throws {
     let raw = try RecordingFrames(url: url, regions: scenario.regions, nominalFPS: rate)
     let uncorrected = try await Analysis.run(raw)
     #expect(uncorrected.presses.map(\.outcome) == [.rejected(.longHold), .rejected(.longHold)])
-    #expect(uncorrected.suggestedTimeScale == 0.125)
+    #expect(uncorrected.slowMotionHint?.slowdownFactors == [8])
     var settings = DetectionSettings()
     settings.timeScale = 0.5
     let four = try await Replay.analyze(url, nominalFPS: rate, regions: scenario.regions, settings: settings)
-    #expect(four.suggestedTimeScale == 0.25)
+    #expect(four.slowMotionHint?.slowdownFactors == [4, 8])
     let corrected = try RecordingFrames(url: url, regions: scenario.regions, nominalFPS: rate, timeScale: 0.125)
     let report = try await repeatedAnalysis(corrected, point: scenario.actuationPoint)
-    #expect(report.suggestedTimeScale == nil)
+    #expect(report.slowMotionHint == nil)
     var metrics = Accuracy()
     metrics.record(report, latency: scenario.expectedLatency, count: 2)
     try metrics.check("8× HEVC", biasLimit: 1.0 / 240, minimumCoverage: 1)
@@ -201,4 +201,17 @@ func centeredCalibration(fps: Int, percent: Int) async throws {
     var metrics = Accuracy()
     metrics.record(report, latency: 0.05, count: 2)
     try metrics.check("calibration \(percent)% \(fps)", biasLimit: 0.1 / Double(fps), minimumCoverage: 1)
+}
+
+@Test func shortGuideSlowMotionIsAmbiguous() async throws {
+    for factor in [1, 4, 8] {
+        let end = 50 + 50 * factor
+        let frames = try SequenceFrames(end: end + 50, input: { (50..<end).contains($0) ? 100 : 0 })
+        let report = try await Analysis.run(frames)
+        switch factor {
+        case 4: #expect(report.slowMotionHint?.slowdownFactors == [4])
+        case 8: #expect(report.slowMotionHint?.slowdownFactors == [4, 8])
+        default: #expect(report.slowMotionHint == nil)
+        }
+    }
 }

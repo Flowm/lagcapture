@@ -1,7 +1,16 @@
 import Foundation
 
 public enum TimingSource: String, Codable, Sendable {
-    case file, photosOriginal, liveCamera
+    case file, photosResource, liveCamera
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        // Older versions recorded PhotoKit provenance without checking the clock.
+        if raw == "photosOriginal" { self = .photosResource }
+        else if let value = Self(rawValue: raw) { self = value }
+        else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown timing source") }
+    }
 }
 
 public struct RecordingInfo: Codable, Equatable, Sendable {
@@ -151,15 +160,29 @@ public struct ReviewMetrics: Sendable {
     }
 }
 
-extension Analysis {
-    /// Require a majority of all Presses to be long Holds clustered around the same slowdown.
-    public var suggestedTimeScale: Double? {
-        for factor in [4.0, 8.0] {
-            let matches = presses.count {
-                $0.outcome == .rejected(.longHold) && abs($0.hold - factor) <= factor * 0.2
-            }
-            if matches * 2 > presses.count { return 1 / factor }
+/// The same four-second Hold can come from either guide cadence.
+public enum SlowMotionHint: Int, Sendable, CaseIterable {
+    case twoSeconds = 2, fourSeconds = 4, eightSeconds = 8
+
+    public var slowdownFactors: [Int] {
+        switch self {
+        case .twoSeconds: [4]
+        case .fourSeconds: [4, 8]
+        case .eightSeconds: [8]
         }
-        return nil
+    }
+}
+
+extension Analysis {
+    public var slowMotionHint: SlowMotionHint? {
+        SlowMotionHint.allCases.first { hint in
+            let duration = Double(hint.rawValue)
+            let matches = presses.count { press in
+                // A 500 ms Hold slowed by 4 still fits the default protocol.
+                if case .rejected(let reason) = press.outcome, reason != .longHold { return false }
+                return abs(press.hold - duration) <= duration * 0.2
+            }
+            return matches * 2 > presses.count
+        }
     }
 }

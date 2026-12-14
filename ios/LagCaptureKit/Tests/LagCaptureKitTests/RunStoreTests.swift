@@ -18,7 +18,7 @@ import Testing
     try await store.copy(source, into: draft)
     let original = try Data(contentsOf: source)
     try FileManager.default.removeItem(at: source)
-    let info = try await Replay.info(for: draft.movie, source: .photosOriginal, originalDate: originalDate)
+    let info = try await Replay.info(for: draft.movie, source: .photosResource, originalDate: originalDate)
     #expect(info.recordedAt == originalDate)
     #expect(info.fps == 240)
     let image = try await Replay.image(for: draft.movie, at: 1.5)
@@ -134,4 +134,10 @@ import Testing
             #expect(map.encoded(response) == regions.response)
         }
     }
+}
+
+@Test func photoImportsPreserveProvenanceWithoutClaimingVerifiedTiming() throws {
+    let source = try JSONDecoder().decode(TimingSource.self, from: Data(#""photosOriginal""#.utf8))
+    #expect(source == .photosResource)
+    #expect(try JSONEncoder().encode(source) == Data(#""photosResource""#.utf8))
 }

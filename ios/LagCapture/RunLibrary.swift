@@ -23,7 +23,7 @@ final class ReplaySession {
     var regions: FrameRegions
     var settings = DetectionSettings()
     var details = RunDetails()
-    var suggestedScale: Double?
+    var slowMotionHint: SlowMotionHint?
     var originalAnalysis: Analysis?
 
     init(draft: RunDraft, info: RecordingInfo) {
@@ -124,7 +124,7 @@ final class RunLibrary {
                     title = "Demo · 50 ms"
                 case .photos(let id):
                     date = try await PhotoRecording.copyOriginal(identifier: id, to: draft.movie)
-                    timing = .photosOriginal
+                    timing = .photosResource
                 }
                 try Task.checkCancellation()
                 let info = try await Replay.info(for: draft.movie, source: timing, originalDate: date)
@@ -179,9 +179,9 @@ final class RunLibrary {
                     session.draft.movie, nominalFPS: session.info.fps,
                     regions: session.regions, settings: session.settings, frameHeight: session.info.height,
                     progress: reporter(duration: session.info.duration * session.settings.timeScale))
-                if session.settings.timeScale == 1, let scale = analysis.suggestedTimeScale {
+                if session.settings.timeScale == 1, let hint = analysis.slowMotionHint {
                     session.originalAnalysis = analysis
-                    session.suggestedScale = scale
+                    session.slowMotionHint = hint
                     return
                 }
             }

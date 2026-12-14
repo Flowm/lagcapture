@@ -18,6 +18,10 @@ struct EditorView: View {
                     .font(.subheadline)
             }
             RecordingPlacement(info: info, url: session.draft.movie, regions: $session.regions, image: $image, search: search)
+            if info.source == .photosResource {
+                Text("Imported the original Photos resource. Check the playback speed before trusting its timing.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
             if info.fps < 60 {
                 Label("Below 60 fps. Frame sampling limits timing accuracy.", systemImage: "exclamationmark.triangle")
                     .font(.subheadline).foregroundStyle(.orange)
@@ -53,18 +57,19 @@ struct EditorView: View {
         .alert(
             "Was this video slowed down?",
             isPresented: Binding(
-                get: { session.suggestedScale != nil }, set: { if !$0 { session.suggestedScale = nil } }
-            ), presenting: session.suggestedScale
-        ) { scale in
-            Button("Apply \(scaleText(scale)) and analyze") {
-                session.settings.timeScale = scale
-                library.analyze(session)
+                get: { session.slowMotionHint != nil }, set: { if !$0 { session.slowMotionHint = nil } }
+            ), presenting: session.slowMotionHint
+        ) { hint in
+            Button("Keep file timing", role: .cancel) { library.analyze(session, keepOriginal: true) }
+            ForEach(hint.slowdownFactors, id: \.self) { factor in
+                let hold = hint.rawValue * 1000 / factor
+                Button("\(factor)× slowdown · \(hold) ms Hold") {
+                    session.settings.timeScale = 1 / Double(factor)
+                    library.analyze(session)
+                }
             }
-            Button("Keep file timing") { library.analyze(session, keepOriginal: true) }
-        } message: { scale in
-            Text(
-                "Most Holds are about \(Int(1 / scale)) seconds long. If this was a slow-motion export, use \(scaleText(scale)) of the file time to estimate the original timing."
-            )
+        } message: { hint in
+            Text("Most Holds last about \(hint.rawValue) seconds in this file. Only correct a known slow-motion export. The live guide uses a 500 ms Hold and calibration uses about 1 second.")
         }
     }
 
@@ -340,7 +345,7 @@ struct DetailsSheet: View {
 extension TimingSource {
     var label: String {
         switch self {
-        case .photosOriginal: "Photos original"
+        case .photosResource: "Photos · timing unverified"
         case .file: "File"
         case .liveCamera: "Live camera"
         }
