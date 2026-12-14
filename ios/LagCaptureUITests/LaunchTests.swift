@@ -197,6 +197,35 @@ final class LaunchTests: XCTestCase {
         XCTAssertEqual(rhythm.label, "Rhythm guide off")
     }
 
+    func testInterruptedRecordingCanBeRecoveredOnce() {
+        let app = launch()
+        app.buttons["New Live Run"].tap()
+        XCTAssertTrue(app.buttons["Lock"].waitForExistence(timeout: 8))
+        app.buttons["Lock"].tap()
+        XCTAssertTrue(app.buttons["Start recording"].waitForExistence(timeout: 6))
+        app.buttons["Start recording"].tap()
+        XCTAssertTrue(app.buttons["Stop recording"].waitForExistence(timeout: 5))
+
+        // The fixture copies a complete movie at start, before Stop finalizes its metadata.
+        app.terminate()
+        app.launch()
+        let recover = app.buttons["Recover recording"]
+        XCTAssertTrue(recover.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Recording interrupted. The movie may be incomplete."].exists)
+        app.buttons["Discard"].tap()
+        let alert = app.alerts["Discard this unfinished recording?"]
+        XCTAssertTrue(alert.buttons["Delete recording"].waitForExistence(timeout: 4))
+        alert.buttons["Cancel"].tap()
+        recover.tap()
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 45))
+        XCTAssertTrue(app.staticTexts["Live run"].exists)
+        app.launch()
+        let saved = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Live run'"))
+        XCTAssertTrue(saved.firstMatch.waitForExistence(timeout: 8))
+        XCTAssertEqual(saved.count, 1)
+        XCTAssertFalse(recover.exists)
+    }
+
     func testLiveRunDetailsKeyboard() {
         let app = launch()
         app.buttons["New Live Run"].tap()
