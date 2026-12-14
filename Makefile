@@ -24,7 +24,7 @@ demos:
 	mkdir -p build
 	@set -e; dir=$$(mktemp -d build/demos.XXXXXX); \
 	    swift run --package-path ios/LagCaptureKit -c release lagcapture-fixtures --demos "$$dir"; \
-	    mv "$$dir"/*.mov ios/LagCapture/; rmdir "$$dir"
+	    mv "$$dir"/*.mov ios/LagCapture/Resources/; rmdir "$$dir"
 
 # App Store Connect. Keep an inherited ASC_APP_ID from selecting another app.
 override ASC_APP_ID := 6846917104

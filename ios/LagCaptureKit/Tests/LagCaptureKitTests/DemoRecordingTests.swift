@@ -9,7 +9,7 @@ import Testing
 func bundledDemoTiming(demo: DemoRecording) async throws {
     var ios = URL(filePath: #filePath)
     for _ in 0..<4 { ios.deleteLastPathComponent() }
-    let movie = ios.appending(path: "LagCapture/\(demo.resource).mov")
+    let movie = ios.appending(path: "LagCapture/Resources/\(demo.resource).mov")
     let info = try await Replay.info(for: movie, source: .file)
     #expect(info.fps == 240)
     let found = try #require(try await Replay.discoverRegions(movie))
