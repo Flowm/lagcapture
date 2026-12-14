@@ -291,6 +291,12 @@ struct RunsView: View {
                 Label("Import Video", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
+            if let policy = URL(string: "https://satvis.space/data/privacy") {
+                Link("Privacy Policy", destination: policy)
+                    .font(.footnote)
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
+            }
         }
         .labelStyle(.titleAndIcon)
         .font(.headline)
