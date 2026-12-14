@@ -186,9 +186,9 @@ in milestone 1.
 ## 5. Complete Live Mode
 
 - [x] Offer supported 240/120/60 fps formats at 720p and 1080p. Prefer
-  720p at the fastest rate for new setups. Restore the previous format,
-  regions and settings. Add pinch
-  zoom and signal meters. Lock exposure, focus and white balance after metering.
+  720p at the fastest rate for every new run. Center Response above Input
+  and carry over detection settings. Preserve the format and regions when
+  resuming the same setup. Add pinch zoom and signal meters. Lock exposure, focus and white balance after metering.
   Aim for exposure well below one frame period and cap it at that period.
 - [x] Run the nonblocking Setup Check for noise, flicker, contrast and
   clipping. Warn about an unstable Response Region and large differences in

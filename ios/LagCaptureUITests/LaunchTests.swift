@@ -2,11 +2,12 @@ import XCTest
 
 @MainActor
 final class LaunchTests: XCTestCase {
-    private func launch() -> XCUIApplication {
+    private func launch(testFormats: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-LAGCAPTURE_UI_TEST_ID", UUID().uuidString,
         ]
+        if testFormats { app.launchArguments += ["-LAGCAPTURE_UI_TEST_FORMATS", "YES"] }
         app.launch()
         XCTAssertTrue(app.navigationBars["Runs"].waitForExistence(timeout: 10))
         return app
@@ -41,6 +42,40 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(settings.label.contains("50%"))
     }
 
+    func testLiveFormatChangesAndSingleTapBack() {
+        let app = launch(testFormats: true)
+        app.buttons["New Live Run"].tap()
+        let format = app.buttons["Format"]
+        XCTAssertTrue(format.waitForExistence(timeout: 8))
+        XCTAssertEqual(format.value as? String, "720p · 240 fps")
+        let input = app.descendants(matching: .any)["Move Input"]
+        let original = input.value as? String
+        for option in ["1080p · 240 fps", "1080p · 120 fps", "720p · 60 fps"] {
+            format.tap()
+            let choice = app.buttons[option]
+            guard choice.waitForExistence(timeout: 4) else { return XCTFail(app.debugDescription) }
+            choice.tap()
+            let selected = NSPredicate(format: "value == %@", option)
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selected, object: format)],
+                timeout: 6), .completed)
+            XCTAssertTrue(app.buttons["Lock"].waitForExistence(timeout: 4))
+            if option.hasPrefix("1080p") { XCTAssertNotEqual(input.value as? String, original) }
+        }
+        let back = app.buttons["Back"]
+        XCTAssertGreaterThanOrEqual(back.frame.width, 44)
+        back.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5)).tap()
+        XCTAssertTrue(app.navigationBars["Runs"].waitForExistence(timeout: 4))
+        app.buttons["New Live Run"].tap()
+        XCTAssertTrue(format.waitForExistence(timeout: 8))
+        XCTAssertEqual(format.value as? String, "720p · 240 fps")
+        XCTAssertEqual(input.value as? String, original)
+    }
+
+    private func detectLiveCalibration(_ app: XCUIApplication) {
+        app.buttons["Auto-detect"].tap()
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 12))
+    }
+
     func testFullScreenCameraAndReset() {
         let app = launch()
         app.buttons["New Live Run"].tap()
@@ -49,14 +84,19 @@ final class LaunchTests: XCTestCase {
         let input = app.descendants(matching: .any)["Move Input"]
         let original = input.frame
         let response = app.descendants(matching: .any)["Resize Response"]
-        XCTAssertGreaterThan(original.minY, app.buttons["Format"].frame.maxY)
-        XCTAssertLessThan(response.frame.maxY, app.buttons["Run details"].frame.minY)
+        XCTAssertGreaterThan(app.descendants(matching: .any)["Move Response"].frame.minY,
+            app.buttons["Format"].frame.maxY)
+        XCTAssertLessThan(response.frame.maxY, original.minY)
+        XCTAssertLessThan(original.maxY, app.buttons["Run details"].frame.minY)
         let placement = input.value as? String
-        app.buttons["Fit whole frame"].tap()
-        XCTAssertLessThan(input.frame.height, original.height)
-        XCTAssertEqual(input.value as? String, placement)
+        XCTAssertTrue(app.buttons["Fill screen"].exists)
         app.buttons["Fill screen"].tap()
+        XCTAssertGreaterThan(input.frame.height, original.height)
+        XCTAssertEqual(input.value as? String, placement)
+        app.buttons["Fit whole frame"].tap()
         XCTAssertEqual(input.frame.height, original.height, accuracy: 1)
+        XCTAssertEqual(input.value as? String, placement)
+        detectLiveCalibration(app)
         chooseKey(app)
         let guide = app.buttons["Rhythm guide"]
         guide.tap()
@@ -103,7 +143,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(lock.waitForExistence(timeout: 8))
         let input = app.descendants(matching: .any)["Move Input"]
         let response = app.descendants(matching: .any)["Move Response"]
-        XCTAssertLessThan(input.frame.maxX, response.frame.minX)
+        XCTAssertLessThan(response.frame.maxY, input.frame.minY)
         XCTAssertTrue(input.isHittable && response.isHittable)
         chooseKey(app)
         lock.tap()
@@ -122,6 +162,10 @@ final class LaunchTests: XCTestCase {
         app.buttons["New Live Run"].tap()
         let lock = app.buttons["Lock"]
         guard lock.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        let input = app.descendants(matching: .any)["Move Input"]
+        let initial = input.value as? String
+        detectLiveCalibration(app)
+        XCTAssertNotEqual(input.value as? String, initial)
         let rhythm = app.buttons["Rhythm guide"]
         XCTAssertEqual(rhythm.label, "Rhythm guide off")
         rhythm.tap()
@@ -148,6 +192,7 @@ final class LaunchTests: XCTestCase {
         app.launch()
         app.buttons["New Live Run"].tap()
         XCTAssertTrue(lock.waitForExistence(timeout: 8))
+        XCTAssertEqual(input.value as? String, initial)
         chooseKey(app, verifyOnly: true)
         XCTAssertEqual(rhythm.label, "Rhythm guide off")
     }
@@ -165,6 +210,10 @@ final class LaunchTests: XCTestCase {
         details.tap()
         let title = app.textFields["Title"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
+        let sheet = app.navigationBars["Run details"]
+        XCTAssertGreaterThan(sheet.frame.minY, app.frame.height * 0.35)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        title.tap()
         let space = app.keyboards.keys["space"]
         XCTAssertTrue(space.wait(for: \.isHittable, toEqual: true, timeout: 5))
         title.typeText("Monitor")
@@ -187,6 +236,8 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 6))
         details.tap()
         XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(sheet.frame.minY, app.frame.height * 0.35)
+        title.tap()
         XCTAssertTrue(space.wait(for: \.isHittable, toEqual: true, timeout: 5))
         XCTAssertEqual(title.value as? String, "Monitor A")
         XCTAssertEqual(description.value as? String, "Game mode")

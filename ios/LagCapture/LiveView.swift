@@ -12,12 +12,13 @@ struct LiveView: View {
     @State private var showDetails = false
     @State private var showSettings = false
     @State private var confirmReset = false
-    @State private var fit = false
+    @State private var fit = true
     @State private var panelHeight: CGFloat = 0
     @State private var cameraStopped = false
 
     var body: some View {
-        Group {
+        // Keep lifecycle handlers attached while a format change replaces the preview.
+        ZStack {
             if let saved = model.saved {
                 ContentUnavailableView {
                     Label("Recording saved", systemImage: "checkmark.circle")
@@ -28,12 +29,12 @@ struct LiveView: View {
                 }
             } else if let problem = model.problem {
                 ContentUnavailableView("Camera unavailable", systemImage: "video.slash", description: Text(problem))
-            } else if showDetails {
-                Color.clear
-            } else if model.phase == .starting || model.phase == .suspended {
+            } else if model.phase == .starting || (model.phase == .suspended && !showDetails) {
                 ProgressView("Starting camera…")
             } else {
                 live
+                    .disabled(showDetails)
+                    .ignoresSafeArea(.keyboard)
             }
         }
         .navigationTitle("New Live Run")
@@ -50,21 +51,24 @@ struct LiveView: View {
                 showSettings = false
                 model.suspend()
             }
-            if phase == .active && !showDetails { model.resume(defaults: LiveDefaults(entries: library.entries)) }
+            if phase == .active && !showDetails { model.resume(defaults: .liveDefaults(from: library.entries)) }
         }
         .sheet(isPresented: $showDetails, onDismiss: {
             cameraStopped = false
-            if scenePhase == .active { model.resume(defaults: LiveDefaults(entries: library.entries)) }
+            if scenePhase == .active { model.resume(defaults: .liveDefaults(from: library.entries)) }
         }) {
-            if cameraStopped {
-                DetailsSheet(details: model.details) { model.details = $0 }
-            } else {
-                // Wait for the capture queue to stop before the form requests keyboard focus.
-                ProgressView().task {
-                    await model.camera.shutdown()
-                    if !Task.isCancelled { cameraStopped = true }
+            Group {
+                if cameraStopped {
+                    DetailsSheet(details: model.details, focusTitleOnAppear: false) { model.details = $0 }
+                } else {
+                    // Finish stopping capture before any text field can request the keyboard.
+                    ProgressView().task {
+                        await model.camera.shutdown()
+                        if !Task.isCancelled { cameraStopped = true }
+                    }
                 }
             }
+            .presentationDetents([.medium, .large])
         }
     }
 
@@ -98,7 +102,6 @@ struct LiveView: View {
         }
         .background(.black)
         .toolbar(.hidden, for: .navigationBar)
-        .onChange(of: model.format) { _, _ in search.clear() }
         .task(id: search.request) {
             @Bindable var model = model
             if await search.run($model.regions, find: model.discoverRegions) { fit = true }
@@ -115,25 +118,18 @@ struct LiveView: View {
     private var cameraBar: some View {
         HStack(spacing: 8) {
             if !capturing {
-                Button("Back", systemImage: "chevron.left") { dismiss() }
-                    .labelStyle(.iconOnly).frame(width: 44, height: 44)
-                    .background(.black.opacity(0.65), in: Circle())
+                cameraButton("Back", symbol: "chevron.left") { dismiss() }
             }
-            if model.phase == .framing {
-                Menu {
-                    Picker("Format", selection: Binding(get: { model.format }, set: model.reconfigure)) {
-                        ForEach(model.formats, id: \.self) { option in
-                            Text("\(option.height, format: .number.grouping(.never))p · \(option.fps) fps").tag(option)
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        formatLabel
-                        Image(systemName: "chevron.down").font(.caption2.bold())
-                    }.padding(.horizontal, 12).frame(height: 44)
+            if showDetails {
+                Label("Camera paused", systemImage: "pause.fill")
+                    .padding(.horizontal, 12).frame(height: 44)
+                    .background(.black.opacity(0.65), in: Capsule())
+            } else if model.phase == .framing {
+                LiveFormatMenu(formats: model.formats, selected: model.format) { option in
+                    guard option != model.format else { return }
+                    search.clear()
+                    model.reconfigure(option)
                 }
-                .background(.black.opacity(0.65), in: Capsule())
-                .accessibilityLabel("Format")
                 .disabled(search.searching)
             } else if capturing {
                 HStack(spacing: 7) {
@@ -144,16 +140,14 @@ struct LiveView: View {
                 .padding(.horizontal, 14).frame(height: 44)
                 .background(.black.opacity(0.7), in: Capsule())
             } else {
-                formatLabel.padding(.horizontal, 12).frame(height: 44)
+                Text(model.format.liveLabel).padding(.horizontal, 12).frame(height: 44)
                     .background(.black.opacity(0.65), in: Capsule())
             }
             Spacer(minLength: 0)
-            Button(fit ? "Fill screen" : "Fit whole frame",
-                systemImage: fit ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left") {
+            cameraButton(fit ? "Fill screen" : "Fit whole frame",
+                symbol: fit ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left") {
                 fit.toggle()
             }
-            .labelStyle(.iconOnly).frame(width: 44, height: 44)
-            .background(.black.opacity(0.65), in: Circle())
             Button(action: model.toggleGuide) {
                 HStack(spacing: 5) {
                     Image(systemName: model.rhythm ? "metronome.fill" : "metronome")
@@ -171,8 +165,14 @@ struct LiveView: View {
         .buttonStyle(.plain).lineLimit(1).minimumScaleFactor(0.7)
     }
 
-    private var formatLabel: some View {
-        Text("\(model.format.height, format: .number.grouping(.never))p · \(model.format.fps) fps")
+    private func cameraButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .frame(width: 44, height: 44)
+                .background(.black.opacity(0.65), in: Circle())
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(title)
     }
 
     private func panel(wide: Bool) -> some View {
@@ -302,7 +302,11 @@ struct LiveView: View {
                 Image(decorative: image, scale: 1, orientation: wide ? .up : .right).resizable()
             } else {
                 CameraSurface(camera: model.camera, rotation: $model.rotation)
+                    .id(ObjectIdentifier(model.camera))
             }
+        }
+        .onChange(of: rotation, initial: true) { _, new in
+            if model.fixtureImage != nil { model.rotation = new }
         }
         .allowsHitTesting(model.phase == .framing && !search.searching)
         .onChange(of: model.regions) { _, _ in model.refreshFeed() }
@@ -411,6 +415,43 @@ struct CaptureReadings: View {
             LabeledContent("Contrast", value: check.contrast.formatted(.number.precision(.fractionLength(2))))
             LabeledContent("Clipped", value: check.clippedFraction.formatted(.percent.precision(.fractionLength(1))))
         }.font(.subheadline)
+    }
+}
+
+private extension CaptureFormat {
+    var liveLabel: String { "\(height)p · \(fps) fps" }
+}
+
+private struct LiveFormatMenu: View {
+    let formats: [CaptureFormat]
+    let selected: CaptureFormat
+    let choose: (CaptureFormat) -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(formats, id: \.self) { option in
+                Button {
+                    choose(option)
+                } label: {
+                    if option == selected {
+                        Label(option.liveLabel, systemImage: "checkmark")
+                    } else {
+                        Text(option.liveLabel)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(selected.liveLabel)
+                Image(systemName: "chevron.down").font(.caption2.bold())
+            }
+            .padding(.horizontal, 12).frame(height: 44)
+            .background(.black.opacity(0.65), in: Capsule())
+            .contentShape(Rectangle())
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel("Format")
+        .accessibilityValue(selected.liveLabel)
     }
 }
 

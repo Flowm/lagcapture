@@ -127,15 +127,18 @@ Fields that do not apply are blank.
 ## Record a Live Run
 
 1. Choose **New Live Run**. The format picker offers 720p and 1080p at
-   each supported rate of 240, 120 or 60 fps. New setups prefer 720p at
-   the fastest available rate to save space. Choose 1080p for small buttons
-   or fine edges. The last live run restores its resolution and rate even
-   after an import. The last non-demo run supplies the starting regions, Actuation
-   Point and Sensitivity. Live camera time always starts at 1×.
-2. Frame in portrait or landscape. The camera fills the screen. Tap the
-   diagonal arrows beside **Guide** to fit the whole frame between the
-   controls or return to full screen. Pinch to zoom and drag the image to
-   pan. These gestures affect only the preview. The movie keeps the full
+   each supported rate of 240, 120 or 60 fps. Each new run starts at
+   **720p · 240 fps** when available. Otherwise the app picks the fastest
+   available rate, preferring 720p at that rate. Tap the format to change it
+   before locking. Choose 1080p for small buttons or fine edges.
+   The boxes start centered with **Response** above **Input**. The last
+   non-demo run supplies detection settings such as Actuation Point and
+   Sensitivity. Live camera time always starts at 1×. Returning to the
+   same setup keeps your chosen format and box positions.
+2. Frame in portrait or landscape. The preview fits the whole frame
+   between the controls by default. Tap the diagonal arrows beside **Guide**
+   to fill the screen or switch back to Fit. Pinch to zoom and drag the
+   image to pan. These gestures affect only the preview. The movie keeps the full
    frame and its starting orientation. Drag and resize the boxes to select
    the regions for analysis. Or tap **Auto-detect** before **Lock**.
    Start at rest, then press and release at least twice during the eight-second
@@ -168,6 +171,8 @@ Fields that do not apply are blank.
    If analysis fails or you cancel, choose **Retry Analysis**. The original
    movie remains under **On My iPhone › LagCapture** until the run is saved.
 
+**Run details** opens in a partial sheet like **Settings**. Tap a field
+to bring up the keyboard or drag the sheet up for more space.
 Opening **Run details** or switching apps during setup pauses the camera.
 When you return to setup, LagCapture reopens the camera with both boxes
 and your settings intact. If the camera was locked, it meters and locks

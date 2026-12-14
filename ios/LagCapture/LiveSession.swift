@@ -17,11 +17,19 @@ final class LiveSession {
     private(set) var elapsed = 0.0
     private(set) var drops = 0
     private(set) var fixtureImage: CGImage?
-    var regions = LiveSession.initialRegions(width: 1920, height: 1080)
+    var regions = CameraRotation.portrait.liveRegions(for: .diagnostic)
     var settings = DetectionSettings()
     var details = RunDetails()
     var rhythm = false
-    var rotation = CameraRotation.portrait
+    var rotation = CameraRotation.portrait {
+        didSet {
+            // The camera reports its actual orientation when the preview attaches.
+            // User-placed boxes stay on their sensor pixels through rotations.
+            if rotation != oldValue, phase == .framing, regions == oldValue.liveRegions(for: format) {
+                regions = rotation.liveRegions(for: format)
+            }
+        }
+    }
     private(set) var recordingStart = ContinuousClock.now
     private(set) var guidePress = false
 
@@ -49,16 +57,6 @@ final class LiveSession {
         private var fixture: FixtureCamera?
     #endif
 
-    private static func initialRegions(width: Int, height: Int) -> FrameRegions {
-        // In portrait, the sensor's x-axis runs from the top controls to the bottom panel.
-        let w = max(1, width / 8)
-        let h = max(1, height / 4)
-        func region(center: Int) -> FrameRegion {
-            FrameRegion(x: min(width - w, max(0, center - w / 2)), y: (height - h) / 2, width: w, height: h)
-        }
-        return FrameRegions(input: region(center: width / 4), response: region(center: width * 5 / 8))
-    }
-
     private static var deviceModel: String {
         var info = utsname()
         guard uname(&info) == 0 else { return UIDevice.current.model }
@@ -66,7 +64,7 @@ final class LiveSession {
         return String(decoding: bytes, as: UTF8.self)
     }
 
-    func resume(defaults: LiveDefaults) {
+    func resume(defaults: DetectionSettings) {
         guard phase == .suspended else { return }
         phase = .starting
         let previousCamera = camera
@@ -84,12 +82,12 @@ final class LiveSession {
         }
     }
 
-    private func configure(defaults: LiveDefaults) async throws {
+    private func configure(defaults: DetectionSettings) async throws {
         #if DEBUG
             if RunLibrary.testID != nil, let fixture = FixtureCamera() {
                 self.fixture = fixture
                 fixtureImage = try await Replay.image(for: fixture.url, at: 1.5)
-                formats = [fixture.format]
+                formats = fixture.formats
             }
         #endif
         if formats.isEmpty {
@@ -100,23 +98,12 @@ final class LiveSession {
             formats = await CameraCapture.formats()
         }
         try Task.checkCancellation()
-        guard let selected = CaptureFormat.preferred(in: formats, previous: defaults.format) else {
+        guard let selected = formats.first else {
             throw DiagnosticError.unavailable("No supported rear camera format at 60, 120 or 240 fps.")
         }
         format = selected
-        if let previous = defaults.previous, previous.recording.width > 0, previous.recording.height > 0,
-            previous.analysis.regions.input.fits(
-                width: previous.recording.width, height: previous.recording.height),
-            previous.analysis.regions.response.fits(
-                width: previous.recording.width, height: previous.recording.height)
-        {
-            let from = CaptureFormat(width: previous.recording.width, height: previous.recording.height, fps: 0)
-            regions = previous.analysis.regions.rescaled(from: from, to: format)
-            settings = previous.analysis.settings
-            settings.timeScale = 1
-        } else {
-            regions = Self.initialRegions(width: format.width, height: format.height)
-        }
+        regions = rotation.liveRegions(for: selected)
+        settings = defaults
         configured = true
     }
 
@@ -145,7 +132,8 @@ final class LiveSession {
         phase = .starting
         lock = nil
         monitor?.cancel()
-        regions = regions.rescaled(from: format, to: next)
+        regions = regions == rotation.liveRegions(for: format)
+            ? rotation.liveRegions(for: next) : regions.rescaled(from: format, to: next)
         format = next
         let previousCamera = camera
         operation = Task {

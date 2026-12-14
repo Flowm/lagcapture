@@ -67,6 +67,23 @@ public enum CameraRotation: Int, Sendable {
     case landscapeLeft = 180
     case upsideDown = 270
 
+    /// Place untouched boxes between the camera bar and recording controls.
+    /// Keep landscape boxes close enough to limit rolling shutter skew.
+    public func liveRegions(for format: CaptureFormat) -> FrameRegions {
+        let size = CGSize(width: format.width, height: format.height)
+        let orientation = transform(for: format)
+        let viewport = CGRect(origin: .zero, size: size).applying(orientation).size
+        let map = VideoGeometry(size: size, orientation: orientation, viewport: viewport)
+        let wide = viewport.width > viewport.height
+        let width = viewport.width * (wide ? 0.20 : 0.27)
+        let height = viewport.height * (wide ? 0.10 : 0.115)
+        func box(_ center: CGFloat) -> FrameRegion {
+            map.encoded(CGRect(x: (viewport.width - width) / 2, y: viewport.height * center - height / 2,
+                width: width, height: height))
+        }
+        return FrameRegions(input: box(wide ? 0.54 : 0.56), response: box(wide ? 0.34 : 0.30))
+    }
+
     public func transform(for format: CaptureFormat) -> CGAffineTransform {
         let w = CGFloat(format.width)
         let h = CGFloat(format.height)

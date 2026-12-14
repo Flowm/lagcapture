@@ -5,7 +5,7 @@ import Testing
 @testable import LagCaptureCore
 @testable import LagCaptureMedia
 
-@Test func nativeFormatsPreferRateThenResolutionAndRestoreSelections() {
+@Test func newLiveRunsPrefer720AtTheFastestRate() {
     let all = CaptureFormat.supported { _ in true }
     let hd240 = CaptureFormat(width: 1280, height: 720, fps: 240)
     let hd120 = CaptureFormat(width: 1280, height: 720, fps: 120)
@@ -15,16 +15,31 @@ import Testing
         CaptureFormat(width: 1280, height: 720, fps: 60),
         CaptureFormat(width: 1920, height: 1080, fps: 60),
     ])
-    #expect(CaptureFormat.preferred(in: all, previous: nil) == hd240)
-    for previous in all {
-        #expect(CaptureFormat.preferred(in: all, previous: previous) == previous)
+    #expect(all.first == hd240)
+    #expect(CaptureFormat.supported { $0 == .diagnostic || $0 == hd120 }.first == .diagnostic)
+    #expect(CaptureFormat.supported { $0.fps < 240 }.first == hd120)
+    #expect(CaptureFormat.supported { _ in false }.isEmpty)
+}
+
+@Test func freshCameraRegionsAreCenteredAndOrderedInDisplaySpace() {
+    for format in CaptureFormat.supported(by: { _ in true }) {
+        for rotation in [CameraRotation.portrait, .landscapeLeft, .landscapeRight, .upsideDown] {
+            let regions = rotation.liveRegions(for: format)
+            let portrait = rotation == .portrait || rotation == .upsideDown
+            let viewport = portrait ? CGSize(width: 402, height: 874) : CGSize(width: 754, height: 402)
+            let map = VideoGeometry(size: CGSize(width: format.width, height: format.height),
+                orientation: rotation.transform(for: format), viewport: viewport, fill: true)
+            let response = map.display(regions.response)
+            let input = map.display(regions.input)
+            #expect(abs(response.midX - viewport.width / 2) < 1)
+            #expect(abs(input.midX - viewport.width / 2) < 1)
+            #expect(response.maxY < input.minY)
+            #expect(response.minY > (portrait ? 120 : 70))
+            #expect(input.maxY < viewport.height - (portrait ? 230 : 110))
+            #expect(!regions.heightWarning(frameHeight: format.height))
+            #expect(regions.input.detectedContrast == nil && regions.response.detectedContrast == nil)
+        }
     }
-    let mixed = CaptureFormat.supported { $0 == .diagnostic || $0 == hd120 }
-    #expect(mixed == [.diagnostic, hd120])
-    #expect(CaptureFormat.preferred(in: mixed, previous: nil) == .diagnostic)
-    #expect(CaptureFormat.preferred(in: mixed, previous: full120) == hd120)
-    #expect(CaptureFormat.preferred(in: mixed, previous: all.last) == .diagnostic)
-    #expect(CaptureFormat.preferred(in: CaptureFormat.supported { _ in false }, previous: hd240) == nil)
 }
 
 @Test func formatLockLimitsAndRegionScaling() {
@@ -178,11 +193,16 @@ import Testing
     let imported = try await store.begin(at: movie.date.addingTimeInterval(10))
     try await store.copy(recorded, into: imported)
     let fileInfo = try await Replay.info(for: imported.movie, source: .file)
-    let file = try await store.commit(imported, recording: fileInfo, details: RunDetails(),
-        analysis: final, appVersion: "1")
-    let defaults = LiveDefaults(entries: try await store.library())
-    #expect(defaults.previous?.id == file.id)
-    #expect(defaults.format == capture.format)
+    var fileSettings = settings
+    fileSettings.timeScale = 0.25
+    fileSettings.actuationPoint = 0.7
+    let analysis = try await Replay.analyze(imported.movie, nominalFPS: fileInfo.fps,
+        regions: scenario.regions, settings: fileSettings)
+    _ = try await store.commit(imported, recording: fileInfo, details: RunDetails(),
+        analysis: analysis, appVersion: "1")
+    let defaults = DetectionSettings.liveDefaults(from: try await store.library())
+    #expect(defaults.actuationPoint == 0.7)
+    #expect(defaults.timeScale == 1)
 }
 
 @Test(arguments: [CaptureEffect.clean, .missingResponse, .droppedFrame])

@@ -8,6 +8,11 @@
     final class FixtureCamera {
         let url: URL
         let format = CaptureFormat(width: 512, height: 288, fps: 240)
+        // The format-menu test exercises the real setup flow with a still
+        // preview. Recording tests always use the source movie's native format.
+        let previewOnly = UserDefaults.standard.bool(forKey: "LAGCAPTURE_UI_TEST_FORMATS")
+        var formats: [CaptureFormat] { previewOnly ? CaptureFormat.supported { _ in true } : [format] }
+
         let lock = CameraLock(
             exposureSeconds: 0.001, iso: 100, lensPosition: 0.5,
             redGain: 1.5, greenGain: 1, blueGain: 1.2)
@@ -23,6 +28,7 @@
         }
 
         func monitor(_ next: LiveFeed) {
+            guard !previewOnly else { next.finish(); return }
             stopped = false
             playback?.cancel()
             feed = next

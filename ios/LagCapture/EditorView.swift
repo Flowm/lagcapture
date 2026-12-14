@@ -275,6 +275,7 @@ struct DetailsSheet: View {
     private enum Field { case title, description, latency }
 
     @State var details: RunDetails
+    var focusTitleOnAppear = true
     let save: (RunDetails) async throws -> Void
     @FocusState private var focusedField: Field?
     @State private var problem: String?
@@ -312,7 +313,7 @@ struct DetailsSheet: View {
                 }
                 if let problem { Text(problem).foregroundStyle(.red) }
             }
-            .onAppear { focusedField = .title }
+            .onAppear { if focusTitleOnAppear { focusedField = .title } }
             .navigationTitle("Run details").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

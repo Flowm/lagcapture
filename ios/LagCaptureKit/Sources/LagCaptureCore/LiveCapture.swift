@@ -1,15 +1,11 @@
 import Foundation
 
-/// Runs are in library order, newest first. An import can supply the
-/// detection settings but has no say in the camera format.
-public struct LiveDefaults: Sendable {
-    public let previous: TestRun?
-    public let format: CaptureFormat?
-
-    public init(entries: [LibraryEntry]) {
-        let recent = entries.lazy.map(\.run).filter { $0.details.isDemo != true }
-        previous = recent.first
-        format = recent.compactMap { $0.recording.liveCapture?.format }.first
+extension DetectionSettings {
+    /// Carry detection preferences across runs without inheriting movie timing or camera setup.
+    public static func liveDefaults(from entries: [LibraryEntry]) -> Self {
+        var settings = entries.first { $0.run.details.isDemo != true }?.run.analysis.settings ?? Self()
+        settings.timeScale = 1
+        return settings
     }
 }
 
@@ -32,12 +28,6 @@ public struct CaptureFormat: Codable, Equatable, Hashable, Sendable {
                 CaptureFormat(width: 1920, height: 1080, fps: rate),
             ].filter(available)
         }
-    }
-
-    public static func preferred(in formats: [CaptureFormat], previous: CaptureFormat?) -> CaptureFormat? {
-        guard let previous else { return formats.first }
-        if formats.contains(previous) { return previous }
-        return formats.first { $0.fps == previous.fps } ?? formats.first
     }
 
     public func exposure(metered: Double, minimum: Double, maximum: Double) -> Double {
