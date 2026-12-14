@@ -34,6 +34,29 @@
         let format: CaptureFormat
         private var feed: LiveFeed?
         private var white: UInt8 = 235
+        private var discovery: (id: UUID, scan: RegionDiscovery)?
+
+        /// Sample the preview only. Never open a writer or retain camera buffers.
+        @concurrent public func discoverRegions() async throws -> FrameRegions? {
+            let id = UUID()
+            queue.async { [self] in
+                guard updates == nil, session.isRunning else { return }
+                discovery = (id, RegionDiscovery(width: format.width, height: format.height))
+            }
+            try? await Task.sleep(for: .seconds(RegionDiscovery.duration))
+            let scan: RegionDiscovery? = await withCheckedContinuation { continuation in
+                queue.async { [self] in
+                    guard discovery?.id == id else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
+                    continuation.resume(returning: discovery?.scan)
+                    discovery = nil
+                }
+            }
+            try Task.checkCancellation()
+            return try scan?.discover()
+        }
 
         public init(format: CaptureFormat = .diagnostic) {
             self.format = format
@@ -208,7 +231,7 @@
         public func captureOutput(
             _ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection
         ) {
-            guard feed != nil || updates != nil else { return }
+            guard feed != nil || updates != nil || discovery != nil else { return }
             let start = CACurrentMediaTime()
             let time = sampleBuffer.presentationTimeStamp
             do {
@@ -254,6 +277,7 @@
                 CVPixelBufferGetHeightOfPlane(image, 0) == format.height
             else { throw DiagnosticError.unavailable("Camera dimensions changed during capture.") }
             let stride = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
+            discovery?.scan.sample(base, stride: stride, time: time, width: format.width, height: format.height)
             if let feed {
                 let regions = feed.regions
                 guard regions.input.fits(width: format.width, height: format.height),
@@ -287,6 +311,7 @@
             self.updates = nil
             feed?.finish()
             feed = nil
+            discovery = nil
             NotificationCenter.default.removeObserver(self)
             output.setSampleBufferDelegate(nil, queue: nil)
             if session.isRunning { session.stopRunning() }

@@ -7,6 +7,7 @@ struct EditorView: View {
     let library: RunLibrary
     @State private var image: CGImage?
     @State private var showDetails = false
+    @State private var search = RegionSearch()
 
     var body: some View {
         let info = session.info
@@ -15,7 +16,7 @@ struct EditorView: View {
                 Text("Demo · The screen responds 50 ms after the bar crosses halfway. Tap Analyze to save the demo and check the result.")
                     .font(.subheadline)
             }
-            RecordingPlacement(info: info, url: session.draft.movie, regions: $session.regions, image: $image)
+            RecordingPlacement(info: info, url: session.draft.movie, regions: $session.regions, image: $image, search: search)
             if info.fps < 60 {
                 Label("Below 60 fps. Frame sampling limits timing accuracy.", systemImage: "exclamationmark.triangle")
                     .font(.subheadline).foregroundStyle(.orange)
@@ -39,7 +40,7 @@ struct EditorView: View {
                 Label("Analyze", systemImage: "waveform.path.ecg").font(.headline).frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent).controlSize(.large)
-            .disabled(image == nil || library.activity != nil)
+            .disabled(image == nil || library.activity != nil || search.searching)
             .padding(.horizontal).padding(.vertical, 8).background(.bar)
         }
         .sheet(isPresented: $showDetails) {
@@ -70,6 +71,7 @@ struct RecordingPlacement: View {
     let url: URL
     @Binding var regions: FrameRegions
     @Binding var image: CGImage?
+    let search: RegionSearch
     @State private var seconds = 0.0
     @State private var error: String?
 
@@ -110,7 +112,30 @@ struct RecordingPlacement: View {
                 .font(.caption.weight(.medium)).padding(.horizontal, 12)
                 if let error, image != nil { Text(error).font(.caption).foregroundStyle(.red) }
             }
+            .disabled(search.searching)
             .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    if search.searching {
+                        ProgressView().controlSize(.small)
+                        Text("Finding regions…")
+                        Spacer()
+                        Button("Cancel scan") { search.cancel() }
+                    } else {
+                        Button("Auto-detect", systemImage: "viewfinder", action: search.start)
+                        Spacer()
+                        if search.previous != nil {
+                            Button("Undo", systemImage: "arrow.uturn.backward") { search.undo($regions) }
+                        }
+                    }
+                }
+                Text(search.message ?? "Scan up to 8 seconds from here. Include at least two presses and releases.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .task(id: search.request) {
+                _ = await search.run($regions) { try await Replay.discoverRegions(url, from: seconds) }
+            }
         } footer: {
             Text(
                 "Drag the boxes over the button and screen. Drag a corner dot to resize. Pinch to zoom and double-tap to reset."

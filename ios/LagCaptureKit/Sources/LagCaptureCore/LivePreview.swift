@@ -47,7 +47,7 @@ public struct LiveFeed: Sendable {
         update: @MainActor @Sendable (LivePreview) -> Void
     ) async {
         guard var clock = try? FrameClock(nominalFPS: Double(format.fps)) else { return }
-        var detector = ButtonDetector(settings: settings)
+        var detector = ButtonDetector(settings: settings, regions: regions)
         var meters = FlickerCompensator()
         var first: Sample?
         var input = CheckAccumulator()
@@ -110,7 +110,7 @@ public struct LiveFeed: Sendable {
     ) -> SetupCheck {
         SetupCheck(
             input: input.result, response: response.result, samples: input.count,
-            unstableResponse: response.maxChange >= settings.responseThreshold,
+            unstableResponse: response.maxChange >= regions.response.threshold(settings.responseThreshold),
             heightWarning: regions.heightWarning(frameHeight: format.height))
     }
 }

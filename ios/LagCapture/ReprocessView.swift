@@ -10,6 +10,7 @@ struct ReprocessView: View {
     @State private var image: CGImage?
     @State private var problem: String?
     @State private var confirming = false
+    @State private var search = RegionSearch()
     @Environment(\.dismiss) private var dismiss
 
     init(run: TestRun, library: RunLibrary) {
@@ -26,7 +27,7 @@ struct ReprocessView: View {
                 NavigationLink("Place regions") {
                     Form {
                         if let movie {
-                            RecordingPlacement(info: run.recording, url: movie, regions: $regions, image: $image)
+                            RecordingPlacement(info: run.recording, url: movie, regions: $regions, image: $image, search: search)
                         } else {
                             ProgressView()
                         }
@@ -47,7 +48,7 @@ struct ReprocessView: View {
                 Section {
                     Button("Reprocess", role: .destructive) { confirming = true }
                         .disabled(
-                            movie == nil || settings.minimumRest < 0 || settings.minimumHold <= 0
+                            movie == nil || search.searching || settings.minimumRest < 0 || settings.minimumHold <= 0
                                 || settings.maximumHold < settings.minimumHold)
                 } footer: {
                     Text(

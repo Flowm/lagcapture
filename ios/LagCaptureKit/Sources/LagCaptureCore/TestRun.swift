@@ -45,7 +45,7 @@ public struct RunDetails: Codable, Equatable, Sendable {
 
 public struct PlacedRegion: Codable, Equatable, Sendable {
     public enum Role: String, Codable, Sendable { case input, response }
-    public enum Placement: String, Codable, Sendable { case manual }
+    public enum Placement: String, Codable, Sendable { case manual, automatic }
     public let role: Role
     public let placement: Placement
     public let rect: FrameRegion
@@ -99,10 +99,12 @@ public struct TestRun: Identifiable, Codable, Equatable, Sendable {
     private static func placements(for analysis: Analysis) -> [PlacedRegion] {
         [
             PlacedRegion(
-                role: .input, placement: .manual, rect: analysis.regions.input,
+                role: .input, placement: analysis.regions.input.detectedContrast == nil ? .manual : .automatic,
+                rect: analysis.regions.input,
                 sensitivity: analysis.settings.inputSensitivity),
             PlacedRegion(
-                role: .response, placement: .manual, rect: analysis.regions.response,
+                role: .response, placement: analysis.regions.response.detectedContrast == nil ? .manual : .automatic,
+                rect: analysis.regions.response,
                 sensitivity: analysis.settings.responseSensitivity),
         ]
     }

@@ -14,7 +14,7 @@ private struct RegionFile: Decodable {
 
 private struct Options {
     let video: URL
-    let regions: FrameRegions
+    let regions: FrameRegions?
     var settings = DetectionSettings()
     var fps: Double?
     var json = false
@@ -25,6 +25,7 @@ private struct Options {
         video = URL(filePath: arguments[1])
         var args = arguments.dropFirst(2).makeIterator()
         var regionFile: RegionFile?
+        var automatic = false
         var point: Double?
         func number(_ value: String) throws -> Double {
             guard let n = Double(value), n.isFinite else { throw UsageError("Invalid number: \(value)") }
@@ -38,7 +39,8 @@ private struct Options {
             guard let value = args.next() else { throw UsageError("Missing value for \(flag)") }
             switch flag {
             case "--regions":
-                regionFile = try Self.parseRegions(value)
+                automatic = value == "auto"
+                regionFile = automatic ? nil : try Self.parseRegions(value)
             case "--actuation":
                 switch value {
                 case "mechanical": point = 0.5
@@ -55,9 +57,9 @@ private struct Options {
             default: throw UsageError("Unknown option: \(flag)")
             }
         }
-        guard let regionFile else { throw UsageError("Specify --regions.\n" + Command.help) }
-        regions = regionFile.regions
-        settings.actuationPoint = point ?? regionFile.actuationPoint ?? settings.actuationPoint
+        guard automatic || regionFile != nil else { throw UsageError("Specify --regions.\n" + Command.help) }
+        regions = regionFile?.regions
+        settings.actuationPoint = point ?? regionFile?.actuationPoint ?? settings.actuationPoint
     }
 
     private static func parseRegions(_ value: String) throws -> RegionFile {
@@ -84,7 +86,7 @@ private struct Options {
 @main
 struct Command {
     static let help = """
-        lagcapture analyze <video> --regions <file.json|x,y,w,h:x,y,w,h> [options]
+        lagcapture analyze <video> --regions <auto|file.json|x,y,w,h:x,y,w,h> [options]
           Input first, Response second, in encoded pixels. JSON may specify actuationPoint.
           --actuation mechanical|mouse|gamepad|<fraction in (0,1]>   Default mouse
           --input-sensitivity <0...1>    --response-sensitivity <0...1>   Default 0.75
@@ -107,8 +109,21 @@ struct Command {
             } else {
                 fps = try await RecordingInspector.nominalFPS(options.video)
             }
+            let regions: FrameRegions
+            if let manual = options.regions {
+                regions = manual
+            } else if let detected = try await Replay.discoverRegions(options.video) {
+                regions = detected
+                if !options.json {
+                    for (label, r) in [("Input", regions.input), ("Response", regions.response)] {
+                        print("\(label) · \(r.x),\(r.y),\(r.width),\(r.height)")
+                    }
+                }
+            } else {
+                throw UsageError("No repeated press and screen change found. Specify --regions manually.")
+            }
             var analysis = try await Replay.analyze(
-                options.video, nominalFPS: fps, regions: options.regions, settings: options.settings)
+                options.video, nominalFPS: fps, regions: regions, settings: options.settings)
             for index in options.exclusions.sorted() {
                 guard analysis.presses.indices.contains(index - 1),
                     case .measurement = analysis.presses[index - 1].outcome

@@ -8,6 +8,7 @@ struct LiveView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
     @State private var model = LiveSession()
+    @State private var search = RegionSearch()
     @State private var showDetails = false
     @State private var showSettings = false
     @State private var confirmReset = false
@@ -44,6 +45,7 @@ struct LiveView: View {
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .background {
+                search.clear()
                 confirmReset = false
                 showSettings = false
                 model.suspend()
@@ -96,6 +98,11 @@ struct LiveView: View {
         }
         .background(.black)
         .toolbar(.hidden, for: .navigationBar)
+        .onChange(of: model.format) { _, _ in search.clear() }
+        .task(id: search.request) {
+            @Bindable var model = model
+            if await search.run($model.regions, find: model.discoverRegions) { fit = true }
+        }
         .sheet(isPresented: $showSettings) { settingsSheet }
         .alert("Restart recording?", isPresented: $confirmReset) {
             Button("Discard and restart", role: .destructive) { model.resetRecording() }
@@ -127,6 +134,7 @@ struct LiveView: View {
                 }
                 .background(.black.opacity(0.65), in: Capsule())
                 .accessibilityLabel("Format")
+                .disabled(search.searching)
             } else if capturing {
                 HStack(spacing: 7) {
                     Circle().fill(.red).frame(width: 10, height: 10)
@@ -171,11 +179,17 @@ struct LiveView: View {
         let layout = wide ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: 10))
         return layout {
             VStack(spacing: 6) {
-                meter("Input", level: model.preview.input, threshold: model.settings.inputThreshold, tint: .mint)
-                meter("Response", level: model.preview.response, threshold: model.settings.responseThreshold, tint: .orange)
+                meter("Input", level: model.preview.input, threshold: model.regions.input.threshold(model.settings.inputThreshold), tint: .mint)
+                meter("Response", level: model.preview.response, threshold: model.regions.response.threshold(model.settings.responseThreshold), tint: .orange)
             }
             if capturing {
                 feedback
+            } else if search.searching {
+                VStack(spacing: 6) {
+                    ProgressView(timerInterval: search.started...search.started.addingTimeInterval(RegionDiscovery.duration),
+                        countsDown: false) { Text("Press and release twice. Keep the camera still.") }
+                        .font(.caption).tint(.lagoon)
+                }
             } else if model.phase == .framing || model.phase == .locked {
                 setupControls
             }
@@ -210,6 +224,17 @@ struct LiveView: View {
             }
             .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.72)
             .buttonStyle(.plain)
+            if model.phase == .framing, let message = search.message {
+                HStack {
+                    Text(message).multilineTextAlignment(.leading)
+                    if search.previous != nil {
+                        Button("Undo") {
+                            @Bindable var model = model
+                            search.undo($model.regions)
+                        }.foregroundStyle(Color.lagoon)
+                    }
+                }
+            }
             if model.phase == .locked {
                 if let check = model.preview.setup {
                     if let first = check.warnings.first {
@@ -228,8 +253,14 @@ struct LiveView: View {
         HStack(spacing: 8) {
             switch model.phase {
             case .framing:
-                action("Lock", symbol: "lock.fill", tint: .lagoon) { model.meter() }
-                    .foregroundStyle(.black)
+                if search.searching {
+                    Button("Cancel scan", action: search.cancel).buttonStyle(.bordered)
+                } else {
+                    Button("Auto-detect", systemImage: "viewfinder", action: search.start)
+                        .labelStyle(.titleAndIcon).buttonStyle(.bordered)
+                    action("Lock", symbol: "lock.fill", tint: .lagoon) { model.meter() }
+                        .foregroundStyle(.black)
+                }
             case .metering:
                 ProgressView("Metering…")
             case .locked:
@@ -261,7 +292,7 @@ struct LiveView: View {
                     Section {
                         CaptureReadings(lock: lock, check: model.preview.setup)
                         if let check = model.preview.setup {
-                            NoiseGuidance(check: check, settings: model.settings)
+                            NoiseGuidance(check: check, settings: model.settings, regions: model.regions)
                             if max(check.input.flicker, check.response.flicker) > 8 {
                                 Text(model.settings.flickerCompensation
                                     ? "Flicker reduction is on. Setup Check shows the original light levels."
@@ -296,7 +327,7 @@ struct LiveView: View {
                 CameraSurface(camera: model.camera, rotation: $model.rotation)
             }
         }
-        .allowsHitTesting(model.phase == .framing)
+        .allowsHitTesting(model.phase == .framing && !search.searching)
         .onChange(of: model.regions) { _, _ in model.refreshFeed() }
     }
 
@@ -309,11 +340,11 @@ struct LiveView: View {
     private func meter(_ name: String, level: Double, threshold: Float, tint: Color) -> some View {
         HStack {
             Text(name).frame(width: 74, alignment: .leading)
-            ProgressView(value: min(level / 64, 1)).tint(tint)
+            ProgressView(value: min(level / Double(max(64, threshold * 1.25)), 1)).tint(tint)
                 .overlay {
                     GeometryReader { proxy in
                         Rectangle().frame(width: 2, height: 12)
-                            .position(x: proxy.size.width * CGFloat(threshold) / 64, y: proxy.size.height / 2)
+                            .position(x: proxy.size.width * CGFloat(threshold / max(64, threshold * 1.25)), y: proxy.size.height / 2)
                     }
                 }
                 .accessibilityValue("Level \(level.formatted()), threshold \(Double(threshold).formatted())")
@@ -346,10 +377,11 @@ struct LiveView: View {
 struct NoiseGuidance: View {
     let check: SetupCheck
     let settings: DetectionSettings
+    let regions: FrameRegions
 
     var body: some View {
-        advice("Input", noise: check.input.noise, threshold: settings.inputThreshold)
-        advice("Response", noise: check.response.noise, threshold: settings.responseThreshold)
+        advice("Input", noise: check.input.noise, threshold: regions.input.threshold(settings.inputThreshold))
+        advice("Response", noise: check.response.noise, threshold: regions.response.threshold(settings.responseThreshold))
     }
 
     @ViewBuilder private func advice(_ name: String, noise: Double, threshold: Float) -> some View {

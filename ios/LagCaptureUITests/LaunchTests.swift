@@ -239,6 +239,42 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Place regions"].waitForExistence(timeout: 8))
     }
 
+    func testAutoDetectImportAndUndo() {
+        let app = launch()
+        importMovie(app)
+        let input = app.descendants(matching: .any)["Move Input"]
+        let original = input.value as? String
+        let detect = app.buttons["Auto-detect"]
+        detect.tap()
+        let undo = app.buttons["Undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 12))
+        XCTAssertEqual(input.value as? String, "32,120,192,48")
+        undo.tap()
+        XCTAssertEqual(input.value as? String, original)
+        detect.tap()
+        XCTAssertTrue(undo.waitForExistence(timeout: 12))
+        app.buttons["Key · 50%"].tap()
+        app.buttons["Analyze"].tap()
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 12))
+        XCTAssertEqual(app.staticTexts["Median latency"].label, "50.00 ms")
+    }
+
+    func testLiveAutoDetect() {
+        let app = launch()
+        app.buttons["New Live Run"].tap()
+        let detect = app.buttons["Auto-detect"]
+        XCTAssertTrue(detect.waitForExistence(timeout: 6))
+        detect.tap()
+        let undo = app.buttons["Undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 12))
+        let input = app.descendants(matching: .any)["Move Input"]
+        XCTAssertEqual(input.value as? String, "32,120,192,48")
+        XCTAssertTrue(app.buttons["Fill screen"].exists)
+        undo.tap()
+        XCTAssertNotEqual(input.value as? String, "32,120,192,48")
+        XCTAssertTrue(app.buttons["Lock"].isEnabled)
+    }
+
     func testImportRunDetailsKeyboard() {
         let app = launch()
         importMovie(app)

@@ -197,7 +197,7 @@ func centeredCalibration(fps: Int, percent: Int) async throws {
     var settings = DetectionSettings()
     settings.actuationPoint = scenario.actuationPoint
     let report = try await Analysis.run(SyntheticFrames(scenario), settings: settings)
-    #expect(report.algorithmVersion == 3)
+    #expect(report.algorithmVersion == 4)
     var metrics = Accuracy()
     metrics.record(report, latency: 0.05, count: 2)
     try metrics.check("calibration \(percent)% \(fps)", biasLimit: 0.1 / Double(fps), minimumCoverage: 1)

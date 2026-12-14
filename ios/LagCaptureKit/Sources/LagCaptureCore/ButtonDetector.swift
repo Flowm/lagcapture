@@ -18,6 +18,7 @@ private struct Sample {
 /// Once the button is still, only the Hold reference and timing are needed.
 private final class Candidate {
     let start: Int
+    let inputThreshold: Float
     let restDuration: Double
     let rest: Sample
     var travel: [Sample] = []
@@ -27,23 +28,34 @@ private final class Candidate {
     var overflow = false
     var noisyResponse = false
     private var recovery: Sample?
+    private var holdContrast: Float = 0
 
     // Wait for release so a long Hold still has its true duration for slowdown detection.
     func newRest(_ sample: Sample, settings: DetectionSettings) -> Sample? {
         guard holdEnd != nil || overflow else { return nil }
-        guard let recovery, difference(recovery.pixels, sample.pixels) < settings.inputThreshold else {
+        guard let recovery, difference(recovery.pixels, sample.pixels) < inputThreshold else {
             recovery = sample
             return nil
         }
         guard sample.stamp.measurementTime - recovery.stamp.measurementTime + timeTolerance >= settings.minimumRest
         else { return nil }
+        guard !overflow else { return recovery }
+        let fromRest = difference(rest.pixels, recovery.pixels)
+        let fromHold = difference(anchor.pixels, recovery.pixels)
+        // A drifting Hold can form a second plateau before release. Don't
+        // invert the remaining presses by adopting it as the new Rest.
+        // A return to the anchor itself can indicate a shifted baseline.
+        if sample.stamp.measurementTime - anchor.stamp.measurementTime <= settings.maximumHold,
+            holdContrast >= 2 * inputThreshold, fromHold < fromRest, fromHold > inputThreshold / 2 {
+            return nil
+        }
         // If a lighting shift started this candidate, avoid using the first real Hold as Rest.
-        if !overflow && difference(rest.pixels, recovery.pixels) > difference(rest.pixels, anchor.pixels)
-            + settings.inputThreshold { return nil }
+        if fromRest > holdContrast + inputThreshold { return nil }
         return recovery
     }
 
-    init(start: Int, restDuration: Double, rest: Sample, first: Sample) {
+    init(start: Int, restDuration: Double, rest: Sample, first: Sample, inputThreshold: Float) {
+        self.inputThreshold = inputThreshold
         self.start = start
         self.restDuration = restDuration
         self.rest = rest
@@ -61,7 +73,7 @@ private final class Candidate {
                 var onset = settled
                 for earlier in travel.reversed().dropFirst() {
                     guard earlier.stamp.number >= anchor.stamp.number,
-                        difference(earlier.pixels, settled.pixels) <= settings.inputThreshold / 4
+                        difference(earlier.pixels, settled.pixels) <= inputThreshold / 4
                     else { break }
                     onset = earlier
                 }
@@ -69,11 +81,15 @@ private final class Candidate {
                     anchor = onset
                 }
             }
+            holdContrast = difference(rest.pixels, anchor.pixels)
             crossing = inputEvent(at: settings.actuationPoint)
-            record(trace, crossing: crossing, settings: settings)
+            record(trace, crossing: crossing)
             travel.removeAll()
         }
-        if difference(anchor.pixels, sample.pixels) >= settings.inputThreshold {
+        // The display lighting the scene can shift an already settled Hold.
+        // Allow small changes relative to travel without moving the anchor.
+        let tolerance = max(inputThreshold, holdContrast * 0.18)
+        if difference(anchor.pixels, sample.pixels) >= tolerance {
             if crossing != nil {
                 holdEnd = now
                 return
@@ -116,12 +132,12 @@ private final class Candidate {
         return nil
     }
 
-    private func record(_ trace: SignalRecorder?, crossing: Event?, settings: DetectionSettings) {
+    private func record(_ trace: SignalRecorder?, crossing: Event?) {
         guard let trace else { return }
         for frame in travel {
             trace.points[frame.stamp.number].progress = progress(frame)
         }
-        if let crossing, difference(rest.pixels, anchor.pixels) >= 2 * settings.inputThreshold {
+        if let crossing, holdContrast >= 2 * inputThreshold {
             trace.crossings[rest.stamp.measurementTime] = crossing
         }
     }
@@ -140,15 +156,16 @@ private final class Candidate {
             reason = .shortHold
         } else if hold > settings.maximumHold + timeTolerance {
             reason = .longHold
-        } else if difference(rest.pixels, anchor.pixels) < 2 * settings.inputThreshold {
+        } else if difference(rest.pixels, anchor.pixels) < 2 * inputThreshold {
             reason = .lowContrast
         } else {
             reason = nil
         }
         // A Hold can meet the minimum on the very frame that returns to Rest.
         if crossing == nil && hold + timeTolerance >= settings.minimumHold && !overflow {
+            holdContrast = difference(rest.pixels, anchor.pixels)
             crossing = inputEvent(at: settings.actuationPoint)
-            record(trace, crossing: crossing, settings: settings)
+            record(trace, crossing: crossing)
         }
         return DetectedPress(
             start: start, travel: rest.stamp.measurementTime...holdStart, hold: hold,
@@ -201,8 +218,10 @@ private struct DetectedPress {
 
 struct ButtonDetector {
     let settings: DetectionSettings
+    let inputThreshold, responseThreshold: Float
     private var rest: Sample?
     private var restStart = 0.0
+    private var refreshRest = false
     private var candidate: Candidate?
     private var previousResponse: [UInt8] = []
     private var responseReference: [UInt8] = []
@@ -214,7 +233,9 @@ struct ButtonDetector {
     private var flicker = FlickerCompensator()
     private let trace: SignalRecorder?
 
-    init(settings: DetectionSettings, trace: SignalRecorder? = nil) {
+    init(settings: DetectionSettings, regions: FrameRegions? = nil, trace: SignalRecorder? = nil) {
+        inputThreshold = regions?.input.threshold(settings.inputThreshold) ?? settings.inputThreshold
+        responseThreshold = regions?.response.threshold(settings.responseThreshold) ?? settings.responseThreshold
         self.settings = settings
         self.trace = trace
     }
@@ -241,7 +262,7 @@ struct ButtonDetector {
         }
 
         let inputChange = difference(rest.pixels, sample.pixels)
-        if inputChange >= settings.inputThreshold {
+        if inputChange >= inputThreshold {
             if let candidate {
                 candidate.update(sample, settings: settings, trace: trace)
                 if let baseline = candidate.newRest(sample, settings: settings) {
@@ -253,8 +274,10 @@ struct ButtonDetector {
                     noisyRest = false
                 }
             } else {
+                refreshRest = false
                 responseReference = previousResponse
-                candidate = Candidate(start: timeline.count, restDuration: now - restStart, rest: rest, first: sample)
+                candidate = Candidate(start: timeline.count, restDuration: now - restStart,
+                    rest: rest, first: sample, inputThreshold: inputThreshold)
                 candidate?.noisyResponse = noisyRest
                 noisyRest = false
             }
@@ -263,14 +286,23 @@ struct ButtonDetector {
                 presses.append(candidate.result(end: now, settings: settings, trace: trace))
                 self.candidate = nil
                 restStart = now
-                self.rest = sample
+                // The first sample inside the threshold may be halfway
+                // through a release. Keep the known resting image until
+                // the button settles, then refresh it once.
+                refreshRest = true
+                self.rest = Sample(stamp: frame.stamp, pixels: rest.pixels)
             } else {
-                if now - restStart > 0.1 && difference(previousResponse, frame.response) >= settings.responseThreshold {
+                if now - restStart > 0.1 && difference(previousResponse, frame.response) >= responseThreshold {
                     unstableResponse = true
                     noisyRest = true
                 }
-                // Keep a fixed Rest image so small, cumulative changes still start Travel.
-                self.rest = Sample(stamp: frame.stamp, pixels: rest.pixels)
+                if refreshRest && now - restStart >= min(0.15, settings.minimumRest / 2) {
+                    self.rest = sample
+                    refreshRest = false
+                } else {
+                    // Keep a fixed Rest image so slow cumulative changes still start Travel.
+                    self.rest = Sample(stamp: frame.stamp, pixels: rest.pixels)
+                }
             }
         }
         previousResponse = frame.response
@@ -282,8 +314,8 @@ struct ButtonDetector {
                     stamp: frame.stamp, input: Double(inputChange),
                     response: Double(responseChange), progress: progress ?? 0))
         }
-        let changed = responseChange >= settings.responseThreshold
-        timeline.append(ResponseSample(stamp: frame.stamp, changed: changed, strong: responseChange >= 2 * settings.responseThreshold))
+        let changed = responseChange >= responseThreshold
+        timeline.append(ResponseSample(stamp: frame.stamp, changed: changed, strong: responseChange >= 2 * responseThreshold))
     }
 
     private var delivered = 0

@@ -46,3 +46,33 @@ public enum Replay {
         return try await Analysis.run(frames, settings: settings, frameHeight: frameHeight, progress: progress)
     }
 }
+
+extension Replay {
+    /// Start at the scrubber position, on the same encoded plane as Analysis.
+    @concurrent public static func discoverRegions(_ url: URL, from seconds: Double = 0) async throws -> FrameRegions? {
+        try Task.checkCancellation()
+        let movie = try await DecodedMovie(url, start: seconds)
+        var scan: RegionDiscovery?
+        var origin: Double?
+        while let buffer = try await movie.next() {
+            try Task.checkCancellation()
+            let time = buffer.presentationTimeStamp.seconds
+            if origin == nil { origin = time }
+            let elapsed = time - (origin ?? time)
+            if elapsed > RegionDiscovery.duration { break }
+            try buffer.withUnsafeSampleBuffer { sample in
+                guard let image = sample.imageBuffer,
+                    CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess
+                else { throw DiagnosticError.unavailable("Cannot read the decoded image.") }
+                defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
+                let width = CVPixelBufferGetWidthOfPlane(image, 0)
+                let height = CVPixelBufferGetHeightOfPlane(image, 0)
+                if scan == nil { scan = RegionDiscovery(width: width, height: height) }
+                guard let base = CVPixelBufferGetBaseAddressOfPlane(image, 0) else { return }
+                scan?.sample(base, stride: CVPixelBufferGetBytesPerRowOfPlane(image, 0), time: time,
+                    width: width, height: height)
+            }
+        }
+        return try scan?.discover()
+    }
+}

@@ -25,63 +25,78 @@ public struct RecordingFrames: FrameSource {
     public struct Iterator: AsyncIteratorProtocol {
         fileprivate let source: RecordingFrames
         fileprivate var clock: FrameClock
-        fileprivate var reader: AVAssetReader?
-        fileprivate var provider: AVAssetReaderOutput.Provider<CMReadySampleBuffer<CMSampleBuffer.DynamicContent>>?
+        fileprivate var movie: DecodedMovie?
 
         public mutating func next() async throws -> RegionFrame? {
             try Task.checkCancellation()
-            if reader == nil {
-                let asset = AVURLAsset(url: source.url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
-                guard let track = try await asset.loadTracks(withMediaType: .video).first else {
-                    throw DiagnosticError.unavailable("This file has no video track.")
-                }
-                let reader = try AVAssetReader(asset: asset)
-                let output = AVAssetReaderTrackOutput(
-                    track: track,
-                    outputSettings: [
-                        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-                    ])
-                guard reader.canAdd(output) else { throw DiagnosticError.unavailable("Cannot decode the video.") }
-                provider = reader.outputProvider(for: output)
-                try reader.start()
-                self.reader = reader
-            }
-            while let buffer = try await provider?.next() {
-                guard buffer.sampleCount > 0 else { continue }
-                let stamp = try clock.next(presentationTime: buffer.presentationTimeStamp.seconds)
-                let regions = source.regions
-                return try buffer.withUnsafeSampleBuffer { sample in
-                    guard let image = sample.imageBuffer,
-                        CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess
-                    else { throw DiagnosticError.unavailable("Cannot read the decoded image.") }
-                    defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
-                    let width = CVPixelBufferGetWidthOfPlane(image, 0)
-                    let height = CVPixelBufferGetHeightOfPlane(image, 0)
-                    guard regions.input.fits(width: width, height: height),
-                        regions.response.fits(width: width, height: height),
-                        let base = CVPixelBufferGetBaseAddressOfPlane(image, 0)
-                    else { throw DiagnosticError.unavailable("Both regions must fit in the video frame.") }
-                    let stride = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
-                    func pixels(_ region: FrameRegion) -> [UInt8] {
-                        var bytes: [UInt8] = []
-                        bytes.reserveCapacity(region.width * region.height)
-                        for y in region.y..<(region.y + region.height) {
-                            let row = base.advanced(by: y * stride + region.x).assumingMemoryBound(to: UInt8.self)
-                            bytes.append(contentsOf: UnsafeBufferPointer(start: row, count: region.width))
-                        }
-                        return bytes
+            if movie == nil { movie = try await DecodedMovie(source.url) }
+            guard let buffer = try await movie?.next() else { return nil }
+            let stamp = try clock.next(presentationTime: buffer.presentationTimeStamp.seconds)
+            let regions = source.regions
+            return try buffer.withUnsafeSampleBuffer { sample in
+                guard let image = sample.imageBuffer,
+                    CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess
+                else { throw DiagnosticError.unavailable("Cannot read the decoded image.") }
+                defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
+                let width = CVPixelBufferGetWidthOfPlane(image, 0)
+                let height = CVPixelBufferGetHeightOfPlane(image, 0)
+                guard regions.input.fits(width: width, height: height),
+                    regions.response.fits(width: width, height: height),
+                    let base = CVPixelBufferGetBaseAddressOfPlane(image, 0)
+                else { throw DiagnosticError.unavailable("Both regions must fit in the video frame.") }
+                let stride = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
+                func pixels(_ region: FrameRegion) -> [UInt8] {
+                    var bytes: [UInt8] = []
+                    bytes.reserveCapacity(region.width * region.height)
+                    for y in region.y..<(region.y + region.height) {
+                        let row = base.advanced(by: y * stride + region.x).assumingMemoryBound(to: UInt8.self)
+                        bytes.append(contentsOf: UnsafeBufferPointer(start: row, count: region.width))
                     }
-                    return RegionFrame(
-                        stamp: stamp, input: pixels(regions.input), response: pixels(regions.response),
-                        background: source.needsBackground
-                            ? regions.backgroundSamples(
-                                base: base, stride: stride, width: width, height: height) : [])
+                    return bytes
                 }
+                return RegionFrame(
+                    stamp: stamp, input: pixels(regions.input), response: pixels(regions.response),
+                    background: source.needsBackground
+                        ? regions.backgroundSamples(
+                            base: base, stride: stride, width: width, height: height) : [])
             }
-            guard reader?.status == .completed else {
-                throw reader?.error ?? DiagnosticError.unavailable("Decoding stopped early.")
-            }
-            return nil
         }
+    }
+}
+
+/// One reader per pass, consumed by a single task in presentation order.
+final class DecodedMovie {
+    private let reader: AVAssetReader
+    private let provider: AVAssetReaderOutput.Provider<CMReadySampleBuffer<CMSampleBuffer.DynamicContent>>
+
+    init(_ url: URL, start: Double = 0) async throws {
+        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+            throw DiagnosticError.unavailable("This file has no video track.")
+        }
+        let reader = try AVAssetReader(asset: asset)
+        if start > 0 {
+            reader.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 60_000),
+                duration: .positiveInfinity)
+        }
+        let output = AVAssetReaderTrackOutput(
+            track: track,
+            outputSettings: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+            ])
+        guard reader.canAdd(output) else { throw DiagnosticError.unavailable("Cannot decode the video.") }
+        provider = reader.outputProvider(for: output)
+        try reader.start()
+        self.reader = reader
+    }
+
+    func next() async throws -> CMReadySampleBuffer<CMSampleBuffer.DynamicContent>? {
+        while let buffer = try await provider.next() {
+            if buffer.sampleCount > 0 { return buffer }
+        }
+        guard reader.status == .completed else {
+            throw reader.error ?? DiagnosticError.unavailable("Decoding stopped early.")
+        }
+        return nil
     }
 }

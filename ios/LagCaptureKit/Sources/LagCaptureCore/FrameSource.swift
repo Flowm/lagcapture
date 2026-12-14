@@ -2,11 +2,21 @@
 public struct FrameRegion: Codable, Equatable, Sendable {
     public let x, y, width, height: Int
 
-    public init(x: Int, y: Int, width: Int, height: Int) {
+    /// Typical change in luma measured during placement, absent for manual boxes.
+    public let detectedContrast: UInt8?
+
+    public init(x: Int, y: Int, width: Int, height: Int, detectedContrast: UInt8? = nil) {
+        self.detectedContrast = detectedContrast
         self.x = x
         self.y = y
         self.width = width
         self.height = height
+    }
+
+    /// Keep the user's Sensitivity floor. On a high-contrast target, reject
+    /// small exposure transients relative to the observed Rest-to-Hold swing.
+    public func threshold(_ floor: Float) -> Float {
+        max(floor, Float(detectedContrast ?? 0) * min(0.35, floor / 32))
     }
 
     public func fits(width: Int, height: Int) -> Bool {

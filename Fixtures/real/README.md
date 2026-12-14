@@ -27,3 +27,38 @@ measured refresh rate when calculating Expected Latency in seconds.
 display, refresh rate and pattern settings with the fixture. The limits in
 the [project README](../../README.md#accuracy-checks) apply before any
 tuning on these movies.
+
+## Local zone discovery check
+
+Keep the six original reference movies in a separate directory. Run this
+from the repository root with the path to that directory.
+
+```sh
+LAGCAPTURE_REFERENCE_DIR=/path/to/lagcapture-reference \
+  swift test -c release --package-path ios/LagCaptureKit --filter recordedRegionDiscovery
+```
+
+The check compares each measured Response against independently sampled
+display changes, allowing 35 ms for the coarse 60 Hz reference and rounding.
+This identifies missed flashes and accidental pairing with releases. It
+doesn't establish the time a physical switch closed. The three omitted
+flashes are a truncated Hold and two Presses with insufficient Rest.
+
+The following results use 240 fps for gap detection, default Sensitivity
+and the same rectangles in both detectors. Algorithm 4 learns contrast
+during Auto-detect. Algorithm 3 received the rectangle coordinates manually.
+
+| Movie suffix | Scene | Actuation | v3 measured | v4 measured | v4 with gaps |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 0c0f104b | Calibration bar | 50% | 0 | 18 | 10 |
+| 42473154 | Gamepad and screen band | 90% | 4 | 17 | 9 |
+| 53656ecd | Keyboard and screen band | 50% | 10 | 20 | 12 |
+| 8b96cfd5 | Calibration step | 50% | 3 | 20 | 9 |
+| 408246c1 | Keyboard and screen band | 50% | 3 | 21 | 11 |
+| video.mov | Gamepad and on-screen indicator | 90% | 11 | 19 | 0 |
+
+The two calibration medians were 31.70 ms and 35.44 ms, respectively.
+The page displayed 34.73 ms and 41.79 ms. Both recordings contain timing
+gaps. Keep the discrepancy visible and use clean captures for accuracy
+checks. These six movies were used for development and are not an
+independent validation set.

@@ -36,10 +36,14 @@ skips demos when restoring previous settings.
 1. In **Runs**, choose **Import Video** and select **Files** or **Photos**.
    Photos requests access to the original video. A clip below 60 fps triggers
    a warning about the limits of frame sampling.
-2. Scrub to a frame where both changes are visible. **Input** starts below
-   **Response**, even for rotated videos. Drag **Input** over the button
-   and **Response** over the part of the screen that changes. Drag
-   the corner dots to resize. Pinch to zoom and double-tap to reset the view.
+2. Scrub to just before a series of presses and tap **Auto-detect**.
+   The app looks ahead up to eight seconds for at least two presses with
+   a bright screen response. Check that **Input** covers the moving key or
+   button and **Response** sits inside the changing part of the screen.
+   Use **Undo** to restore the previous pair or drag the boxes and resize
+   with the corner dots. Pinch to zoom and double-tap to reset the view.
+   Auto-detect is optional and also available in **Reprocess › Place regions**.
+   It leaves both boxes unchanged if it can't find a pair.
 3. Choose the Actuation Point and adjust each region's Sensitivity as needed.
    For the calibration fixture, select **Key · 50%** and enter 50 ms as the
    Expected Latency under **Run details**.
@@ -121,7 +125,11 @@ Fields that do not apply are blank.
    controls or return to full screen. Pinch to zoom and drag the image to
    pan. These gestures affect only the preview. The movie keeps the full
    frame and its starting orientation. Drag and resize the boxes to select
-   the regions for analysis.
+   the regions for analysis. Or tap **Auto-detect** before **Lock**.
+   Start at rest, then press and release at least twice during the eight-second
+   preview. No movie is saved by the scan. Verify the boxes before recording.
+   A moving hand can obscure the button or be mistaken for it. If that happens,
+   reframe the button from the side or place its box manually.
    Use **Settings** beside **Run details** to adjust the Actuation Point,
    Sensitivity and flicker reduction. The meters show mean absolute brightness
    change since placement, in 8-bit luma units.
@@ -214,7 +222,11 @@ swift run -c release --package-path ios/LagCaptureKit lagcapture analyze \
   Fixtures/synthetic/calibration-240.mov --regions Fixtures/synthetic/calibration-240.json
 ```
 
-For another video, supply the two rectangles as `x,y,width,height` in
+Pass `--regions auto` to scan from the start of the movie. For example, use
+`--regions auto --actuation mechanical` for the calibration fixture above.
+The CLI reports the selected rectangles or fails if no pair is found.
+
+To place regions manually, supply the two rectangles as `x,y,width,height` in
 encoded pixels, Input first and Response second. The origin is at the top
 left before rotation. This example uses the same regions as the calibration
 fixture and prints JSON.
@@ -237,9 +249,14 @@ ios/LagCaptureKit/.build/release/lagcapture analyze Fixtures/synthetic/calibrati
 - Text times are milliseconds. JSON times are seconds, with zero-based frame
   numbers. The event frame is the upper end of its sampling bracket.
 
-Algorithm 3 uses Accelerate to compare matching brightness pixels. It detects
-Travel when the mean absolute difference from Rest reaches `18 − 16 × Sensitivity`
-luma levels. The Hold must differ from Rest by at least twice that threshold.
+Algorithm 4 uses Accelerate to compare matching brightness pixels. Travel
+starts when the mean absolute difference from Rest reaches the Input threshold.
+The base threshold is `18 − 16 × Sensitivity` luma levels. Auto-detect also
+measures the typical change in each box. The threshold is at least 18.75% of
+that change at default Sensitivity, so light spilling from one region into
+the other is less likely to trigger an event. Moving or resizing a box
+restores the manual threshold for that box. The Hold must differ from Rest
+by at least twice the Input threshold.
 Progress is the distance from Rest divided by the sum of distances from Rest
 and Hold. The detector interpolates continuous Travel. Abrupt Rest-to-Hold
 jumps, Response Events and manual frame choices use the midpoint of the

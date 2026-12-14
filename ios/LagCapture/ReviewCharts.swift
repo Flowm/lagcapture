@@ -36,7 +36,8 @@ nonisolated struct SignalOverview: Sendable {
 
     init(_ trace: ReviewTrace, settings: DetectionSettings) {
         // Input and Response share a luma axis. Progress uses its own 0–100% scale.
-        let minimum = Double(max(settings.inputThreshold, settings.responseThreshold)) * 2
+        let minimum = Double(max(trace.regions.input.threshold(settings.inputThreshold),
+            trace.regions.response.threshold(settings.responseThreshold))) * 2
         peak = trace.points.reduce(minimum) { max($0, $1.input, $1.response) }
         input = Series(trace, \.input, peak: peak)
         response = Series(trace, \.response, peak: peak)
@@ -156,11 +157,13 @@ struct SignalChart: View {
                 let dy = y(fraction)
                 line(CGPoint(x: 0, y: dy), CGPoint(x: w, y: dy), color.opacity(0.8), dashed: true)
             }
-            if settings.inputThreshold == settings.responseThreshold {
-                threshold(Double(settings.inputThreshold) / overview.peak, .secondary)
+            let inputThreshold = run.analysis.regions.input.threshold(settings.inputThreshold)
+            let responseThreshold = run.analysis.regions.response.threshold(settings.responseThreshold)
+            if inputThreshold == responseThreshold {
+                threshold(Double(inputThreshold) / overview.peak, .secondary)
             } else {
-                threshold(Double(settings.inputThreshold) / overview.peak, .lagoon)
-                threshold(Double(settings.responseThreshold) / overview.peak, .orange)
+                threshold(Double(inputThreshold) / overview.peak, .lagoon)
+                threshold(Double(responseThreshold) / overview.peak, .orange)
             }
             if showProgress { threshold(settings.actuationPoint, .indigo) }
             func markers(_ events: [Event], color: Color, top: Bool) {

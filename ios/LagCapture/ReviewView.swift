@@ -48,7 +48,7 @@ struct ReviewView: View {
             if let check = analysis.initialCheck {
                 Section("Setup Check · Initial rest") {
                     ForEach(check.warnings, id: \.self) { Text($0).foregroundStyle(.orange) }
-                    NoiseGuidance(check: check, settings: analysis.settings)
+                    NoiseGuidance(check: check, settings: analysis.settings, regions: analysis.regions)
                     LabeledContent("Input noise", value: check.input.noise.formatted(.number.precision(.fractionLength(1))))
                     LabeledContent("Response noise", value: check.response.noise.formatted(.number.precision(.fractionLength(1))))
                 }

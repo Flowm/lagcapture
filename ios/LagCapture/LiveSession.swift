@@ -134,6 +134,13 @@ final class LiveSession {
         refreshFeed()
     }
 
+    func discoverRegions() async throws -> FrameRegions? {
+        #if DEBUG
+            if let fixture { return try await Replay.discoverRegions(fixture.url) }
+        #endif
+        return try await camera.discoverRegions()
+    }
+
     func reconfigure(_ next: CaptureFormat) {
         guard phase == .framing || phase == .locked else { return }
         phase = .starting

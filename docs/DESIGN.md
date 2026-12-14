@@ -7,7 +7,9 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 ## How a measurement works
 
 ### Regions and settings
-- Each run has one **Input Region** over the button and one **Response Region** on the screen, placed by hand. Regions are stored as a list that records how each was placed, so automatic detection and tracking can be added later.
+- Each run has one **Input Region** over the button and one **Response Region** on the screen. Store their placement method and rectangles in encoded pixels. Manual placement remains available at all times during framing.
+- **Auto-detect** scans up to eight seconds from the import or reprocessing scrubber, or the live preview before Lock. Sample a reduced luma grid at up to 65 Hz. Find repeated bright steps on the display and a separate change that consistently precedes them. Prefer a whole filling bar for calibration and a stable moving edge for physical buttons. Keep the two regions fixed during Analysis.
+- Let users cancel, undo or adjust a suggestion. Leave the existing boxes intact on failure. No preview movie is written. Compute all event times in a separate pass over the original frames.
 - Each region has its own **Sensitivity**, because a moving key and a changing screen look very different.
 
 ### Presses and Input Events
@@ -42,6 +44,7 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 - **Input Kind** is part of the run format, but only `button` is implemented. A joystick can reuse the button detector, with the deadzone as its Actuation Point. Mouse movement needs a new detector that finds the first frame of movement.
 
 ### Detector revisions and recovery
+- Algorithm 4 stores the median observed luma change with each suggested region. With base threshold B = 18 − 16 × Sensitivity and contrast C, use max(B, C × min(0.35, B / 32)). Editing a rectangle clears its contrast. Tolerate small brightness shifts during Hold, avoid adopting a drifting Hold as Rest, and refresh the resting image once after release settles.
 - Algorithm 3 uses the same midpoint convention for manual events and detected steps, including gaps. Frame zero has no earlier observation and keeps its timestamp. Preserve the full sampling brackets. The algorithm version identifies detector behavior independently of settings such as flicker reduction.
 - Keep saved measurements unchanged on open. Show when a run uses older timing and require explicit Reprocess to upgrade. Warn when comparing different revisions.
 - Clamp flicker-adjusted samples to the 8-bit range. Keep a fixed Rest during normal detection so slow motion remains visible. After a failed return from Hold, reject an ambiguous Press and establish a new stable Rest. Preserve the original Hold duration for slow-motion suggestions.
@@ -162,7 +165,7 @@ These assumptions need a real device or a real CI run, and are checked first:
 
 ## Later phases
 
-- Automatic detection and tracking of regions.
+- Tracking regions that move during a run.
 - Movement input kinds: joystick and mouse movement (see Input Kind above), optionally with direction matching through optical flow.
 - Several region pairs per run.
 - Correcting for rolling shutter, using the stored region positions.

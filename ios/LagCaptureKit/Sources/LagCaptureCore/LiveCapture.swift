@@ -27,6 +27,7 @@ public struct CaptureFormat: Codable, Equatable, Hashable, Sendable {
 
 extension FrameRegions {
     public func rescaled(from: CaptureFormat, to: CaptureFormat) -> FrameRegions {
+        if from.width == to.width && from.height == to.height { return self }
         func scale(_ rect: FrameRegion) -> FrameRegion {
             let w = max(1, rect.width * to.width / from.width)
             let h = max(1, rect.height * to.height / from.height)

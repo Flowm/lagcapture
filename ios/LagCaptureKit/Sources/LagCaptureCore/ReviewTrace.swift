@@ -16,7 +16,7 @@ public struct ReviewTrace: Codable, Sendable {
     public let points: [SignalPoint]
     let crossings: [Double: Event]
     let settings: DetectionSettings
-    let regions: FrameRegions
+    public let regions: FrameRegions
 
     public func matches(_ analysis: Analysis) -> Bool {
         guard points.count == analysis.frameCount, !points.isEmpty,
@@ -34,7 +34,7 @@ public struct ReviewTrace: Codable, Sendable {
     public static func read<S: FrameSource>(_ frames: S, settings: DetectionSettings) async throws -> Self {
         try settings.validate()
         let recorder = SignalRecorder()
-        var detector = ButtonDetector(settings: settings, trace: recorder)
+        var detector = ButtonDetector(settings: settings, regions: frames.regions, trace: recorder)
         for try await frame in frames {
             try Task.checkCancellation()
             guard frame.stamp.number == recorder.points.count,

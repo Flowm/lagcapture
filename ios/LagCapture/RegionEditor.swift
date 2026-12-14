@@ -58,6 +58,13 @@ struct RegionEditor<Content: View>: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: fullScreen ? 0 : 15))
+        .onChange(of: regions) { old, next in
+            if (old.input != next.input && next.input.detectedContrast != nil)
+                || (old.response != next.response && next.response.detectedContrast != nil) {
+                zoom = 1
+                pan = .zero
+            }
+        }
         .onChange(of: fill) { _, _ in
             zoom = 1
             pan = .zero
@@ -125,5 +132,55 @@ private struct RegionHandle: View {
                 update(map.encoded(rect))
             }
             .onEnded { _ in start = nil }
+    }
+}
+
+/// Keep the current boxes usable until a complete pair is available.
+@Observable
+final class RegionSearch {
+    private(set) var started = Date.now
+    private(set) var request: UUID?
+    private(set) var previous: FrameRegions?
+    private(set) var message: String?
+    var searching: Bool { request != nil }
+
+    func start() {
+        started = .now
+        request = UUID()
+        message = nil
+    }
+
+    func cancel() { request = nil }
+
+    func undo(_ regions: Binding<FrameRegions>) {
+        if let previous { regions.wrappedValue = previous }
+        clear()
+    }
+
+    func clear() {
+        previous = nil
+        message = nil
+        cancel()
+    }
+
+    func run(_ regions: Binding<FrameRegions>, find: () async throws -> FrameRegions?) async -> Bool {
+        guard let request else { return false }
+        let original = regions.wrappedValue
+        defer { if self.request == request { self.request = nil } }
+        do {
+            let found = try await find()
+            guard !Task.isCancelled, self.request == request, original == regions.wrappedValue else { return false }
+            guard let found else {
+                message = "Couldn’t find both regions. Try two clear presses with a bright screen response, or place the boxes by hand."
+                return false
+            }
+            if found != original { previous = original }
+            regions.wrappedValue = found
+            message = "Check both boxes and adjust if needed."
+            return true
+        } catch {
+            if !Task.isCancelled && self.request == request { message = error.localizedDescription }
+            return false
+        }
     }
 }

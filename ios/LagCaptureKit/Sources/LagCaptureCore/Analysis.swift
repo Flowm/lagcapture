@@ -75,7 +75,7 @@ public struct Press: Codable, Equatable, Sendable {
 }
 
 public struct Analysis: Codable, Equatable, Sendable {
-    public static let currentVersion = 3
+    public static let currentVersion = 4
     public let algorithmVersion: Int
     public let settings: DetectionSettings
     public let regions: FrameRegions
@@ -91,7 +91,7 @@ public struct Analysis: Codable, Equatable, Sendable {
         progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> Analysis {
         try settings.validate()
-        var detector = ButtonDetector(settings: settings)
+        var detector = ButtonDetector(settings: settings, regions: frames.regions)
         let regions = frames.regions
         var input = CheckAccumulator()
         var response = CheckAccumulator()
@@ -115,7 +115,7 @@ public struct Analysis: Codable, Equatable, Sendable {
         if let frameHeight, input.count >= 2 {
             result.initialCheck = SetupCheck(
                 input: input.result, response: response.result, samples: input.count,
-                unstableResponse: response.maxChange >= settings.responseThreshold,
+                unstableResponse: response.maxChange >= regions.response.threshold(settings.responseThreshold),
                 heightWarning: regions.heightWarning(frameHeight: frameHeight))
         }
         return result
