@@ -252,26 +252,26 @@ final class LiveSession {
         if provisional.setup == nil { awaitingSetup = pending }
         defer { awaitingSetup = nil }
         var latest: CaptureMetrics?
-        #if DEBUG
-            if let fixture {
-                try await fixture.record(to: url) { seconds in self.elapsed = seconds }
-            }
-        #endif
-        if fixtureImage == nil {
-            do {
+        do {
+            #if DEBUG
+                if let fixture {
+                    try await fixture.record(to: url) { seconds in self.elapsed = seconds }
+                }
+            #endif
+            if fixtureImage == nil {
                 for try await metrics in camera.record(to: url, rotation: rotation) {
                     elapsed = metrics.elapsed
                     drops = metrics.cameraDrops
                     latest = metrics
                 }
-            } catch {
-                // A successfully finalized partial movie still throws on interruption.
-                // Drain the setup samples before saving the last available counters.
-                feed?.finish()
-                await monitor?.value
-                _ = try pending.checkpoint(setup: preview.setup, metrics: latest, incomplete: true)
-                throw error
             }
+        } catch {
+            // Drain the setup samples before retaining a partial movie or
+            // discarding an empty take and its provisional manifest.
+            feed?.finish()
+            await monitor?.value
+            try pending.finishInterrupted(setup: preview.setup, metrics: latest)
+            throw error
         }
         await monitor?.value
         if phase == .resetting {

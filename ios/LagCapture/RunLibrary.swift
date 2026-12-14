@@ -83,7 +83,7 @@ final class RunLibrary {
         do {
             try await store.clearInterruptedImports()
             try await refreshLibrary()
-            refreshRecovery()
+            pending = try SavedCapture.pending(in: captureDirectory, atLaunch: true)
         } catch { problem = error.localizedDescription }
         ready = true
     }

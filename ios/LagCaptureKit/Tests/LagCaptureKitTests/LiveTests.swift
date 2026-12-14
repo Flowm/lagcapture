@@ -111,12 +111,8 @@ import Testing
     #expect(try JSONDecoder().decode(RecordingInfo.self, from: JSONEncoder().encode(info)) == info)
 }
 
-@Test func interruptedTakePreservesLateSetupAndMetrics() throws {
-    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: folder) }
+private func provisionalTake(in folder: URL) throws -> SavedCapture {
     let url = folder.appending(path: "Camera-\(UUID()).mov")
-    try Data([1]).write(to: url)
     let lock = CameraLock(exposureSeconds: 0.001, iso: 100, lensPosition: 0.5,
         redGain: 1.5, greenGain: 1, blueGain: 1.2)
     var capture = LiveCapture(format: .diagnostic, lock: lock, setup: nil,
@@ -125,6 +121,39 @@ import Testing
     let take = SavedCapture(url: url, date: Date(), device: "Test", capture: capture,
         regions: CameraRotation.portrait.liveRegions(for: .diagnostic), settings: .init(), details: .init())
     try take.checkpoint()
+    return take
+}
+
+@Test(arguments: [false, true])
+func emptyTakeCleanupRequiresFailureOrRelaunch(emptyFile: Bool) throws {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let take = try provisionalTake(in: folder)
+    if emptyFile { try Data().write(to: take.url) }
+    let manifest = take.url.deletingPathExtension().appendingPathExtension("json")
+    #expect(try SavedCapture.pending(in: folder).isEmpty)
+    #expect(FileManager.default.fileExists(atPath: manifest.path))
+    try take.finishInterrupted(setup: nil, metrics: nil)
+    #expect(!FileManager.default.fileExists(atPath: manifest.path))
+    #expect(!FileManager.default.fileExists(atPath: take.url.path))
+
+    try take.checkpoint()
+    if emptyFile { try Data().write(to: take.url) }
+    let unrelated = folder.appending(path: "Camera-\(UUID()).json")
+    try Data([1]).write(to: unrelated)
+    #expect(try SavedCapture.pending(in: folder, atLaunch: true).isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: manifest.path))
+    #expect(!FileManager.default.fileExists(atPath: take.url.path))
+    #expect(try Data(contentsOf: unrelated) == Data([1]))
+}
+
+@Test func interruptedTakePreservesLateSetupAndMetrics() throws {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let take = try provisionalTake(in: folder)
+    try Data([1]).write(to: take.url)
     let region = RegionCheck(noise: 1, flicker: 2, contrast: 10, clippedFraction: 0)
     let setup = SetupCheck(input: region, response: region, samples: 121,
         unstableResponse: false, heightWarning: false)
@@ -132,10 +161,10 @@ import Testing
     #expect(try SavedCapture.pending(in: folder).first?.capture.setup == setup)
     var metrics = CaptureMetrics()
     metrics.received(elapsed: 1, appended: false, previewActive: true)
-    _ = try take.checkpoint(setup: setup, metrics: metrics, incomplete: true)
-    let recovered = try #require(SavedCapture.pending(in: folder).first)
-    #expect(recovered.date == take.date && recovered.capture.format == capture.format)
-    #expect(recovered.capture.setup == setup && recovered.capture.lock == lock)
+    try take.finishInterrupted(setup: setup, metrics: metrics)
+    let recovered = try #require(SavedCapture.pending(in: folder, atLaunch: true).first)
+    #expect(recovered.date == take.date && recovered.capture.format == take.capture.format)
+    #expect(recovered.capture.setup == setup && recovered.capture.lock == take.capture.lock)
     #expect(recovered.capture.incomplete == true && recovered.capture.writerStalls == 1)
     #expect(recovered.capture.previewDrops == 1)
 }

@@ -51,25 +51,50 @@ public struct SavedCapture: Sendable, Codable {
         if files.fileExists(atPath: manifest.path) { try files.removeItem(at: manifest) }
     }
 
+    /// Call only after the writer has stopped. A finalized partial movie
+    /// can still be recovered even when the recording stream threw.
+    public func finishInterrupted(setup: SetupCheck?, metrics: CaptureMetrics?) throws {
+        if try hasMovie(removingEmptyTake: true) {
+            _ = try checkpoint(setup: setup, metrics: metrics, incomplete: true)
+        }
+    }
+
+    private func hasMovie(removingEmptyTake: Bool) throws -> Bool {
+        let files = FileManager.default
+        do {
+            let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            guard values.isRegularFile == true, let size = values.fileSize else { return false }
+            if size > 0 { return true }
+            if removingEmptyTake { try files.removeItem(at: url) }
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            // The writer may have cancelled before creating a movie.
+        }
+        if removingEmptyTake { try files.removeItem(at: manifest) }
+        return false
+    }
+
     // Documents can move between installs. Never read or delete a path supplied by JSON.
-    public static func pending(in directory: URL) throws -> [SavedCapture] {
+    // Only the launch scan can safely discard empty takes left by a terminated writer.
+    public static func pending(in directory: URL, atLaunch: Bool = false) throws -> [SavedCapture] {
         let files = FileManager.default
         guard files.fileExists(atPath: directory.path) else { return [] }
         let items = try files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
         var captures = [SavedCapture]()
-        for movie in items where movie.lastPathComponent.hasPrefix("Camera-") && movie.pathExtension == "mov" {
-            let name = movie.deletingPathExtension().lastPathComponent
-            let manifest = movie.deletingPathExtension().appendingPathExtension("json")
+        for manifest in items where manifest.lastPathComponent.hasPrefix("Camera-") && manifest.pathExtension == "json" {
+            let name = manifest.deletingPathExtension().lastPathComponent
+            let movie = manifest.deletingPathExtension().appendingPathExtension("mov")
             guard UUID(uuidString: String(name.dropFirst(7))) != nil,
-                let values = try? movie.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-                values.isRegularFile == true, (values.fileSize ?? 0) > 0,
                 (try? manifest.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
                 let bytes = try? Data(contentsOf: manifest),
                 let saved = try? JSONDecoder().decode(Self.self, from: bytes),
                 saved.url.lastPathComponent == movie.lastPathComponent else { continue }
-            captures.append(Self(
-                url: movie, date: saved.date, device: saved.device, capture: saved.capture,
-                regions: saved.regions, settings: saved.settings, details: saved.details))
+            let local = Self(url: movie, date: saved.date, device: saved.device, capture: saved.capture,
+                regions: saved.regions, settings: saved.settings, details: saved.details)
+            // An inaccessible take must not hide other recoverable recordings.
+            let cleanUp = atLaunch && saved.capture.incomplete == true
+            if (try? local.hasMovie(removingEmptyTake: cleanUp)) == true {
+                captures.append(local)
+            }
         }
         return captures.sorted { $0.date > $1.date }
     }
