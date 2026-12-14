@@ -271,16 +271,49 @@ struct DetectionControls: View {
     }
 }
 
+/// A formatted TextField can accept just the numeric prefix of a malformed entry.
+/// Keep the draft visible for correction and preserve untouched values at full precision.
+struct TimingInput {
+    private static let format = FloatingPointFormatStyle<Double>.number.grouping(.never)
+    private(set) var value: Double?
+    var text: String {
+        didSet {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            value = trimmed.wholeMatch(of: Self.format)?.output
+        }
+    }
+
+    init(_ value: Double?) {
+        self.value = value
+        text = value?.formatted(Self.format) ?? ""
+    }
+
+    var isValid: Bool {
+        guard let value else { return false }
+        return value.isFinite && value >= 0
+    }
+}
+
 struct DetailsSheet: View {
     private enum Field { case title, description, latency }
 
-    @State var details: RunDetails
-    var focusTitleOnAppear = true
+    @State private var details: RunDetails
+    @State private var latency: TimingInput
+    let focusTitleOnAppear: Bool
     let save: (RunDetails) async throws -> Void
     @FocusState private var focusedField: Field?
     @State private var problem: String?
     @State private var saving = false
     @Environment(\.dismiss) private var dismiss
+
+    init(details: RunDetails, focusTitleOnAppear: Bool = true, save: @escaping (RunDetails) async throws -> Void) {
+        _details = State(initialValue: details)
+        _latency = State(initialValue: TimingInput(details.expectedLatency.map { $0 * 1000 }))
+        self.focusTitleOnAppear = focusTitleOnAppear
+        self.save = save
+    }
+
+    private var invalidLatency: Bool { !latency.text.isEmpty && !latency.isValid }
 
     var body: some View {
         NavigationStack {
@@ -299,16 +332,16 @@ struct DetailsSheet: View {
                 }
                 Section("Expected Latency") {
                     fieldRow(.latency) {
-                        TextField(
-                            "Optional",
-                            value: Binding(
-                                get: { details.expectedLatency.map { $0 * 1000 } },
-                                set: { details.expectedLatency = $0.map { $0 / 1000 } }
-                            ), format: .number
-                        )
-                        .keyboardType(.decimalPad)
-                        .focused($focusedField, equals: .latency)
+                        TextField("Optional", text: $latency.text)
+                            .keyboardType(.decimalPad)
+                            .focused($focusedField, equals: .latency)
+                            .accessibilityLabel("Expected latency in milliseconds")
+                            .accessibilityIdentifier("Optional")
                         Text("ms").foregroundStyle(.secondary)
+                    }
+                    if invalidLatency {
+                        Text("Enter zero or a positive number of milliseconds, or leave this field empty.")
+                            .foregroundStyle(.red)
                     }
                 }
                 if let problem { Text(problem).foregroundStyle(.red) }
@@ -319,6 +352,7 @@ struct DetailsSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
+                        details.expectedLatency = latency.value.map { $0 / 1000 }
                         saving = true
                         Task {
                             do {
@@ -327,7 +361,7 @@ struct DetailsSheet: View {
                             } catch { problem = error.localizedDescription }
                             saving = false
                         }
-                    }.disabled(saving || (details.expectedLatency ?? 0) < 0)
+                    }.disabled(saving || invalidLatency)
                 }
             }
         }

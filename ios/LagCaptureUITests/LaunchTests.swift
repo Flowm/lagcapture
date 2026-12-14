@@ -346,6 +346,24 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.buttons["Analyze"].waitForExistence(timeout: 5))
     }
 
+    func testInvalidExpectedLatencyCannotBeSaved() {
+        let app = launch()
+        importMovie(app)
+        app.buttons["Run details"].tap()
+        let field = app.textFields["Optional"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("12..5")
+        let save = app.buttons["Save"]
+        XCTAssertFalse(save.isEnabled)
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + "5")
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+        app.buttons["Run details"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "12.5")
+    }
+
     // The test display has its two targets side by side, unlike the default phone setup.
     private func placeCalibrationRegions(_ app: XCUIApplication) {
         let input = app.descendants(matching: .any)["Move Input"]
@@ -641,6 +659,32 @@ final class LaunchTests: XCTestCase {
         app.alerts.buttons["Delete 5 Runs"].tap()
         XCTAssertTrue(app.staticTexts["No runs yet"].waitForExistence(timeout: 6))
         XCTAssertFalse(select.exists)
+    }
+
+    private func analyzeDemo(_ app: XCUIApplication) {
+        app.buttons["Import Video"].tap()
+        app.buttons["Try demo"].tap()
+        XCTAssertTrue(app.buttons["Analyze"].waitForExistence(timeout: 8))
+        app.buttons["Analyze"].tap()
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 30))
+    }
+
+    func testReprocessRequiresValidHoldLimits() {
+        let app = launch()
+        analyzeDemo(app)
+        app.buttons["Detection Settings"].tap()
+        let maximum = app.textFields["Maximum Hold"]
+        if !maximum.isHittable { app.swipeUp() }
+        maximum.tap()
+        maximum.typeText(XCUIKeyboardKey.delete.rawValue)
+        app.swipeUp()
+        let reprocess = app.buttons["Reprocess"]
+        XCTAssertTrue(reprocess.waitForExistence(timeout: 5))
+        XCTAssertFalse(reprocess.isEnabled)
+        maximum.typeText("0")
+        XCTAssertFalse(reprocess.isEnabled)
+        maximum.typeText(".5")
+        XCTAssertTrue(reprocess.isEnabled)
     }
 
     func testCompareAndShareInSelectionOrder() {
