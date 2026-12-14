@@ -50,7 +50,11 @@ of dark-to-light transitions across luma 125 supplies the optical reference
 frames. The test checks each Input and Response within one camera frame
 and also runs the matching synthetic pattern at 144 Hz. To include full
 movie decoding and Auto-detect, point `LAGCAPTURE_REFERENCE_DIR` at the
-original movies and run the test below.
+original movies and run the test below. Each requested recording must
+match exactly one file. The tests accept the original export ending in
+`-<suffix>.mov` or the short name `<suffix>.mov`. Keep the original files
+outside the checkout. Without the environment variable, the calibration
+test runs only the numeric traces and synthetic patterns.
 
 ```sh
 LAGCAPTURE_REFERENCE_DIR=/path/to/lagcapture-reference \

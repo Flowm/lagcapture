@@ -91,28 +91,28 @@ func recordedRegionDiscovery() async throws {
     let directory = URL(filePath: try #require(recordings))
     let cases: [(String, Double, [Double])] = [
         // The last Hold is cut off.
-        ("LagCapture-20261213T220304Z-0c0f104b.mov", 0.5,
+        ("0c0f104b", 0.5,
             [0.53, 2.53, 4.53, 6.53, 8.53, 10.53, 12.53, 14.53, 16.53, 18.28, 20.28, 22.28,
              24.30, 26.28, 28.30, 30.30, 32.30, 34.30]),
-        ("LagCapture-20261213T222610Z-42473154.mov", 0.9,
+        ("42473154", 0.9,
             [1.82, 3.38, 5.33, 7.35, 9.20, 11.02, 12.85, 14.77, 16.90, 18.67, 20.43, 22.42,
              24.35, 26.30, 28.15, 29.87, 31.75]),
-        ("LagCapture-20261213T223309Z-53656ecd.mov", 0.5,
+        ("53656ecd", 0.5,
             [1.62, 3.35, 5.05, 6.78, 8.55, 10.68, 12.95, 14.92, 16.92, 18.88, 20.87, 22.77,
              24.92, 26.85, 28.93, 30.88, 32.87, 34.75, 36.65, 38.77]),
         // The first Press starts before the minimum Rest.
-        ("LagCapture-20261213T232542Z-8b96cfd5.mov", 0.5,
+        ("8b96cfd5", 0.5,
             [2.22, 4.22, 6.22, 8.22, 10.22, 12.23, 14.23, 16.23, 18.23, 20.23, 22.23, 24.23,
              26.23, 28.23, 30.23, 32.25, 34.25, 36.25, 38.25, 40.27]),
-        ("LagCapture-20261213T233134Z-408246c1.mov", 0.5,
+        ("408246c1", 0.5,
             [1.80, 3.60, 5.28, 7.25, 9.30, 10.98, 12.77, 14.50, 16.57, 19.00, 21.20, 23.27,
              25.32, 27.35, 29.33, 31.30, 33.18, 34.90, 36.50, 38.40, 40.17]),
         // Short Rest before the second tap.
-        ("video.mov", 0.9, [0.82, 2.10, 2.77, 3.37, 4.00, 4.57, 5.23, 5.87, 6.52, 7.20,
+        ("video", 0.9, [0.82, 2.10, 2.77, 3.37, 4.00, 4.57, 5.23, 5.87, 6.52, 7.20,
             7.85, 8.48, 9.15, 9.73, 10.35, 11.03, 11.63, 12.27, 12.90]),
     ]
     for (name, point, expected) in cases {
-        let url = directory.appending(path: name)
+        let url = try referenceMovie(in: directory, id: name)
         let found = try #require(try await Replay.discoverRegions(url), "No pair in \(name)")
         var settings = DetectionSettings()
         settings.actuationPoint = point

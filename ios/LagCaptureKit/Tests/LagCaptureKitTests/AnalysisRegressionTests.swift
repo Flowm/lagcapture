@@ -220,7 +220,6 @@ func centeredCalibration(fps: Int, percent: Int) async throws {
 /// A separate, fixed optical threshold checks the event frames even when
 /// the browser did not present the requested delay on the display.
 private struct RecordedPattern: Decodable, FrameSource {
-    let source: String
     let fps, timescale, actuationPoint, refreshHz, expectedLatency: Double
     let pressCount, gapCount, travelFrames, delayFrames: Int
     let samples: [[Int]]
@@ -287,8 +286,7 @@ func recordedCalibrationEdges(id: String) async throws {
     try metrics.check("ideal display \(id)", biasLimit: pattern.framePeriod, minimumCoverage: 1)
 
     if let folder = ProcessInfo.processInfo.environment["LAGCAPTURE_REFERENCE_DIR"] {
-        let movie = URL(filePath: folder).appending(path: pattern.source)
-        guard FileManager.default.fileExists(atPath: movie.path) else { return }
+        let movie = try referenceMovie(in: URL(filePath: folder), id: id)
         let regions = try #require(try await Replay.discoverRegions(movie))
         let frames = try RecordingFrames(url: movie, regions: regions, nominalFPS: pattern.fps)
         let full = try await repeatedAnalysis(frames, point: pattern.actuationPoint)
