@@ -13,7 +13,7 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 - Each region has its own **Sensitivity**, because a moving key and a changing screen look very different.
 
 ### Presses and Input Events
-- **Press Protocol:** the user holds the button about 1 s, then pauses about 1 s. A **Press** is accepted with a **Hold** of 100 ms–2 s and a **Rest** of at least 400 ms. That gives about 30 Measurements per minute.
+- **Press Protocol:** the live guide starts with 750 ms of **Rest** and cues a 500 ms **Hold**, about 48 Presses per minute. Adjust the cadence to fit custom timing limits. By default, accept a **Hold** of 100 ms–2 s and a **Rest** of at least 400 ms.
 - **Progress:** for each frame, the Input Region is compared pixel by pixel with a Rest reference image and a Hold reference image, giving a value from 0 (Rest) to 1 (Hold). Comparing whole images, not average brightness, still detects a key that moves without changing the region's average brightness.
 - **Input Event:** the first crossing of the **Actuation Point**. Interpolate continuous Progress between neighboring timestamps. For a single jump from Rest to Hold, use the bracket midpoint. Presets: mouse and gamepad buttons 90% (noise means 100% is never reliably reached), mechanical keys 50%, or a custom value ([ADR 0003](adr/0003-input-event-at-actuation-point-via-press-protocol.md)).
 - The Actuation Point is an assumption about the device. Results are described as *estimated from actuation*, and each Measurement also stores its **Travel Range**: the Latency if the button registered at the very start or the very end of Travel.
@@ -88,15 +88,16 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 ## Screens
 
 - **Home:** the Runs library, newest first, showing title, date, sample count and median for each run. Offer New Live Run, Import Video and Select. Use native list selection with a count, Select All, Deselect All and Cancel. The bottom toolbar offers Compare for 2–6 runs and Delete for any nonempty selection. Preserve tap order for Compare. Confirm the number of runs before deleting their saved copies and leave original imports alone. Show progress while analyzing and offer a labeled offline demo. The demo uses a bundled synthetic movie with preselected regions and a 50 ms delay. It becomes a saved run only after Analysis. No tabs.
+- **Run setup:** Live, import and demo show Run details and Settings above the main action. Run details edits the title, description and expected latency. Settings shows the current Actuation Point and opens the same detection controls in all three modes. Imported videos also show the timing source and scale.
 - **Live:**
   - Keep the camera full screen behind floating controls. Offer Fit to show the entire image between the controls. Both views use the same encoded regions and save the entire frame.
   - Drag and resize the regions on the camera preview, with pinch-to-zoom. Start with the most recent non-demo run's regions and settings.
   - The preview follows the interface orientation. The movie stores its starting orientation as a track transform. Regions remain in unrotated sensor coordinates.
-  - Group Run details and Settings in the live overlay. Show the current Actuation Point on Settings and open a sheet for detection controls. After Lock, use the same space for Setup Check.
+  - After Lock, replace Settings with the read-only Setup Check.
   - During recording, Reset asks for confirmation before discarding the current take. Restart immediately with a new movie, clock, guide cadence and Press detector. Keep the camera session, lock, Setup Check, regions and settings. Only Stop sends a take to Replay.
   - A live signal meter for each region with its detection threshold. Optional flicker reduction estimates common brightness changes outside the two regions for preview, Replay and frame review. It defaults to off and leaves the movie and Setup Check unchanged.
   - Setup Check warnings after Lock. When returning from the background, reopen the preview with the same settings and regions, and repeat Lock if it was active. Never restart recording automatically.
-  - Show each Press Outcome with its reason. One Guide button controls visual prompts, the alternating one-second press and release tones, and outcome sounds. The guide starts off. Play cues through the media audio session at system media volume, including in Silent mode. Mix with other audio and deactivate the session when the guide stops.
+  - Show each Press Outcome with its reason. One Guide button controls visual prompts, press and release tones, and outcome sounds. The guide starts off. Schedule visual and audio cues from the same recording clock. Play cues through the media audio session at system media volume, including in Silent mode. Mix with other audio and deactivate the session when the guide stops.
 - **Region editor for imported videos:** the same editor, shown on a paused frame you can scrub to. Place Input below Response in the displayed orientation by default.
 - **Review:**
   - Stats header: median, P95, min, max, mean, Jitter (σ), the unflagged median and P95, the count of each Press Outcome, the number of Flagged Measurements, and the typical Uncertainty Interval.

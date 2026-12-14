@@ -44,9 +44,10 @@ skips demos when restoring previous settings.
    with the corner dots. Pinch to zoom and double-tap to reset the view.
    Auto-detect is optional and also available in **Reprocess › Place regions**.
    It leaves both boxes unchanged if it can't find a pair.
-3. Choose the Actuation Point and adjust each region's Sensitivity as needed.
-   For the calibration fixture, select **Key · 50%** and enter 50 ms as the
-   Expected Latency under **Run details**.
+3. Use **Settings** above **Analyze** to choose the Actuation Point, adjust
+   Sensitivity or reduce lighting flicker. **Run details** opens the same
+   form as in live setup. For the calibration fixture, select **Key · 50%**
+   in Settings and enter 50 ms as the Expected Latency in Run details.
 4. Choose **Analyze**. If more than half of all Presses are rejected for long
    Holds within 20% of four or eight seconds, the app offers to multiply file
    times by 0.25 or 0.125. Accept only for a known slow-motion export.
@@ -145,13 +146,15 @@ Fields that do not apply are blank.
    frame when the camera permits it. Exposure cannot exceed one frame.
    The **Setup Check** samples half a second of Rest. Warnings are advisory.
    Tap **Setup Check** for all readings or **Unlock** to reframe or meter again.
-4. Choose **Start recording**. Rest for a second, press for a second, release
-   for a second and repeat. **Guide** switches both visual prompts and
-   sound on or off. With the guide on, low and high tones alternate once
-   per second and completed Presses get a feedback tone. Results remain
-   visible with the guide off. The tones follow media volume, even in Silent
-   mode. They mix with other audio and use the current audio output, including
-   connected headphones. LagCapture records without microphone audio.
+4. Choose **Start recording**. Begin with the button released. **Guide**
+   switches visual prompts and sound on or off. Press on the high tone
+   and release on the low tone. The default cycle allows 750 ms of rest
+   and 500 ms of holding, or about 48 presses per minute. The guide adjusts
+   to custom Rest and Hold limits. Completed Presses get a feedback tone.
+   Results stay visible with the guide off. The tones follow media volume,
+   even in Silent mode. They mix with other audio and use the current audio
+   output, including connected headphones. LagCapture records without
+   microphone audio.
 5. To start over, tap **Reset** and confirm **Discard and restart**.
    This discards the current take and immediately restarts the timer, guide
    and Press count. Camera lock, regions, settings and run details stay in

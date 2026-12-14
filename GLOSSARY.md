@@ -70,7 +70,7 @@ One press-and-hold of a button, as seen in the **Input Region**. It has four pha
 _Avoid_: Click, keypress, tap
 
 **Press Protocol**:
-The rhythm the user follows so that each **Press** has a recognizable shape: hold about 1 s, then pause about 1 s. It also sets the limits a **Press** must stay within to be accepted.
+The sequence of **Rest**, **Travel**, **Hold** and **Release** and the timing limits for accepting a **Press**. The live guide defaults to 750 ms of **Rest** and 500 ms of **Hold**.
 _Avoid_: Rhythm, test procedure
 
 **Progress**:

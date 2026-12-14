@@ -185,8 +185,9 @@ in milestone 1.
 
 ## 5. Complete Live Mode
 
-- [x] Offer supported 240/120/60 fps formats at 1080p, falling back to
-  720p where required. Restore the previous regions and settings. Add pinch
+- [x] Offer supported 240/120/60 fps formats at 720p and 1080p. Prefer
+  720p at the fastest rate for new setups. Restore the previous format,
+  regions and settings. Add pinch
   zoom and signal meters. Lock exposure, focus and white balance after metering.
   Aim for exposure well below one frame period and cap it at that period.
 - [x] Run the nonblocking Setup Check for noise, flicker, contrast and
@@ -197,7 +198,8 @@ in milestone 1.
   bounded Live Preview queue. Never retain camera buffers for Analysis or
   wait for the UI. Show each Press Outcome with a reason when applicable
   and let users mute the sound. Add an optional visual guide and metronome
-  alternating one second of pressing with one second of rest, off by default.
+  with 750 ms of rest and 500 ms of holding by default. Keep the guide off
+  until the user enables it.
 - [x] On stop, finish writing, run the Replay Analysis and replace the
   Live Preview. Preserve the Recording if Analysis fails so the user can retry.
 
@@ -217,8 +219,9 @@ even when the preview differed.
 
 - [x] Add a Latency timeline with uncertainty bars, Travel Range, flagged
   and excluded points, plus a histogram. Use `AVPlayer` for playback and
-  `AVAssetReader` for exact stepping. Align overlays, event jumps, both signals,
-  Sensitivity lines and Actuation Point with the displayed frame.
+  `AVAssetReader` for exact frame reads. Align overlays, Press navigation,
+  both signals and Sensitivity lines with the displayed frame. Support
+  horizontal scrubbing, pinch zoom and adjustable playback speed.
 - [x] Support adding, moving, deleting and pairing events, accepting Rejected
   Presses and excluding Measurements. Require manual Input Event selection
   without a usable Hold. Persist Corrections and refresh all summaries.
@@ -238,9 +241,9 @@ check event edits, the minimum Hold boundary, exact frame reads from an 8×
 slowdown, cancellation and failed Analysis. They compare CSV output for all
 four outcomes, quoting, exclusions and selection order against fixed expectations.
 
-The [simulator tests](../ios/LagCaptureUITests/LaunchTests.swift) step between
-frames 248 and 249, jump to the Response at 260, play through frame 1199
-and jump back to the Response on frame 740. They reopen an excluded Measurement after
+The [simulator tests](../ios/LagCaptureUITests/LaunchTests.swift) jump between
+Presses at frames 248 and 728, zoom and scrub from frame 260 to 261, and
+play through frame 1199. They reopen an excluded Measurement after
 relaunch and cancel a region change. Reprocessing with the 90% Actuation
 Point clears the exclusion and changes the fixture median from 50 to 0.88 ms.
 Compare uses the first selected run as its baseline and opens the share sheet.
