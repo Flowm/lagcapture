@@ -134,6 +134,7 @@ final class LaunchTests: XCTestCase {
         guard outcome.waitForExistence(timeout: 7) else { return XCTFail(app.debugDescription) }
         app.buttons["Stop recording"].tap()
         guard app.navigationBars["Review"].waitForExistence(timeout: 12) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(app.staticTexts["Live run"].exists)
         XCTAssertEqual(app.staticTexts["Median latency"].label, "50.00 ms")
         app.swipeUp()
         if !app.staticTexts["Camera drops"].exists { app.swipeUp() }

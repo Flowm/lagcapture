@@ -56,7 +56,14 @@ struct CompareView: View {
                     HStack {
                         Text("\(i+1)").font(.headline).foregroundStyle(.white)
                             .frame(width: 26, height: 26).background(colors[i], in: Circle())
-                        Text(series[i].run.displayTitle)
+                        let run = series[i].run
+                        VStack(alignment: .leading) {
+                            Text(run.displayTitle)
+                            if !run.hasTitle {
+                                Text(run.createdAt.formatted(date: .abbreviated, time: .standard))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
                         Spacer()
                         if i == 0 { Text("Baseline").font(.caption).foregroundStyle(.secondary) }
                     }

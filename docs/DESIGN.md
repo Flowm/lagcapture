@@ -73,6 +73,7 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 
 ### Run information
 - Title, description and an optional **Expected Latency**.
+- If the title is blank, show **Live run** or **Imported video**. Show the date separately in Runs, Review and the list of unnamed runs in Compare. Keep the saved title blank.
 - Details recorded automatically: date, device, capture format, fps, locked camera values, orientation, stabilization state, Setup Check results, Timing Source and app version.
 
 ### Reprocessing

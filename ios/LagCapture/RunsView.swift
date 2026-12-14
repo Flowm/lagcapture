@@ -13,9 +13,13 @@ extension Color {
 }
 
 extension TestRun {
+    var hasTitle: Bool {
+        !details.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var displayTitle: String {
-        details.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? "Run · " + createdAt.formatted(date: .abbreviated, time: .shortened) : details.title
+        if hasTitle { return details.title }
+        return recording.source == .liveCamera ? "Live run" : "Imported video"
     }
 }
 
