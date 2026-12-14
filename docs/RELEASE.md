@@ -19,11 +19,6 @@ Use `asc auth login` or select a profile with `ASC_PROFILE`. Keep credentials ou
 4. Check TestFlight processing and export compliance. Repeat the device checks
    on the signed build and verify saved runs reopen after a beta update.
 
-The [Xcode Cloud archive check](../ios/ci_scripts/ci_post_xcodebuild.sh)
-verifies that `ITSAppUsesNonExemptEncryption` is Boolean `false` in the built
-app. Reassess [the declaration](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption)
-if the app or a dependency adds encryption.
-
 ### What to test
 
 > Try the tutorial, analyze Game Mode, then import and analyze Standard.
@@ -88,7 +83,8 @@ Check both [display sizes](https://developer.apple.com/help/app-store-connect/re
   app info. Rebuild and retest after a URL change. Check both URLs signed out
   and open **Runs → Privacy**.
 - Verify the [privacy manifest](../ios/LagCapture/PrivacyInfo.xcprivacy) and
-  encryption declaration. Publish App Privacy answers. Complete category,
+  [encryption declaration](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption)
+  if dependencies change. Publish App Privacy answers. Complete category,
   rights, age rating, pricing, territories, copyright and review contact.
 - Select the tested build and release timing. Review both dry runs before
   applying changes. **Screenshot upload replaces both en-US sets.**
