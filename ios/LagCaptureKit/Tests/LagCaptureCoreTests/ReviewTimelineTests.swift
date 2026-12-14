@@ -1,4 +1,5 @@
 import LagCaptureCore
+import LagCaptureFixtures
 import Testing
 
 @Test(arguments: [0, 1, 5, 1200, 12_000])

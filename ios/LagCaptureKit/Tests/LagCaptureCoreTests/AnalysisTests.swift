@@ -1,34 +1,8 @@
 import Foundation
+import LagCaptureFixtures
 import Testing
 
 @testable import LagCaptureCore
-
-/// Hundredths of a second make protocol boundaries and interpolated crossings explicit.
-struct SequenceFrames: FrameSource {
-    var regions = FrameRegions(
-        input: .init(x: 0, y: 0, width: 2, height: 1),
-        response: .init(x: 2, y: 0, width: 1, height: 1))
-    let framePeriod = 0.01
-    var samples = [RegionFrame]()
-
-    init(
-        end: Int = 200, gaps: Set<Int> = [], response: (Int) -> UInt8 = { $0 >= 65 ? 200 : 0 },
-        input: (Int) -> UInt8 = { (50..<150).contains($0) ? 100 : 0 }
-    ) throws {
-        var clock = try FrameClock(nominalFPS: 100)
-        for i in 0...end where !gaps.contains(i) {
-            let stamp = try clock.next(presentationTime: Double(i) / 100)
-            samples.append(RegionFrame(stamp: stamp, input: [input(i), 200 - input(i)], response: [response(i)]))
-        }
-    }
-
-    func makeAsyncIterator() -> AsyncStream<RegionFrame>.Iterator {
-        AsyncStream { stream in
-            for sample in samples { stream.yield(sample) }
-            stream.finish()
-        }.makeAsyncIterator()
-    }
-}
 
 private func ramp(_ tick: Int) -> UInt8 {
     if tick >= 150 { return 0 }

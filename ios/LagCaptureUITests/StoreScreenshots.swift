@@ -7,10 +7,7 @@ final class StoreScreenshots: XCTestCase {
         guard let names = environment["LAGCAPTURE_SHOTS"]?.split(separator: " ")
         else { throw XCTSkip("Run make screenshots to select the views to capture.") }
         continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments = [
-            "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-LAGCAPTURE_UI_TEST_ID", UUID().uuidString,
-        ]
+        let app = XCUIApplication.isolated()
         app.launchEnvironment["TZ"] = "UTC"
 
         func capture(_ name: String) {

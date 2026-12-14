@@ -1,5 +1,4 @@
 import LagCaptureCore
-import LagCaptureMedia
 import Testing
 
 @Test(arguments: [60.0, 120.0, 240.0])

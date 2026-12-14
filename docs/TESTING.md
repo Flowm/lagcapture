@@ -65,7 +65,7 @@ finely textured recordings for bias before changing detection thresholds.
 ## Accuracy checks
 
 Run `node --test stimulus/calibration.test.mjs` for the offline Stimulus Page.
-The [regression tests](../ios/LagCaptureKit/Tests/LagCaptureKitTests/AnalysisRegressionTests.swift)
+The [regression tests](../ios/LagCaptureKit/Tests/LagCaptureMediaTests/AnalysisRegressionTests.swift)
 compare results at two processing speeds and set limits for bias, interval
 coverage, false detections and rejections. Synthetic tests alone cannot
 establish device accuracy.
