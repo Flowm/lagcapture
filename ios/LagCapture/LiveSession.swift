@@ -35,6 +35,7 @@ final class LiveSession {
 
     private var configured = false
     private var restoreLock = false
+    private var awaitingSetup: SavedCapture?
     private var feed: LiveFeed?
     private var monitor: Task<Void, Never>?
     private var operation: Task<Void, Never>?
@@ -157,6 +158,11 @@ final class LiveSession {
                     if case .measurement = press.outcome { tones.play(.success) } else { tones.play(.error) }
                 }
                 preview = value
+                if let pending = awaitingSetup, let setup = value.setup {
+                    awaitingSetup = nil
+                    // A final checkpoint retries this write on stop or interruption.
+                    _ = try? pending.checkpoint(setup: setup, metrics: nil, incomplete: true)
+                }
             }
         }
         #if DEBUG
@@ -243,21 +249,28 @@ final class LiveSession {
             url: url, date: start, device: device, capture: provisional, regions: regions,
             settings: settings, details: details)
         try pending.checkpoint()
-        var stalls = 0
-        var previewDrops = 0
-        var callback = 0.0
+        if provisional.setup == nil { awaitingSetup = pending }
+        defer { awaitingSetup = nil }
+        var latest: CaptureMetrics?
         #if DEBUG
             if let fixture {
                 try await fixture.record(to: url) { seconds in self.elapsed = seconds }
             }
         #endif
         if fixtureImage == nil {
-            for try await metrics in camera.record(to: url, rotation: rotation) {
-                elapsed = metrics.elapsed
-                drops = metrics.cameraDrops
-                stalls = metrics.writerStalls
-                previewDrops = metrics.previewDrops
-                callback = metrics.maxCallbackMS
+            do {
+                for try await metrics in camera.record(to: url, rotation: rotation) {
+                    elapsed = metrics.elapsed
+                    drops = metrics.cameraDrops
+                    latest = metrics
+                }
+            } catch {
+                // A successfully finalized partial movie still throws on interruption.
+                // Drain the setup samples before saving the last available counters.
+                feed?.finish()
+                await monitor?.value
+                _ = try pending.checkpoint(setup: preview.setup, metrics: latest, incomplete: true)
+                throw error
             }
         }
         await monitor?.value
@@ -267,14 +280,7 @@ final class LiveSession {
         }
         try Task.checkCancellation()
         phase = .saving
-        let capture = LiveCapture(
-            format: format, lock: lock, setup: preview.setup, cameraDrops: drops,
-            writerStalls: stalls, previewDrops: previewDrops, maxCallbackMS: callback)
-        let result = SavedCapture(
-            url: url, date: start, device: device, capture: capture,
-            regions: regions, settings: settings, details: details)
-        try result.checkpoint()
-        return result
+        return try pending.checkpoint(setup: preview.setup, metrics: latest, incomplete: false)
     }
 
     func resetRecording() {

@@ -29,6 +29,22 @@ public struct SavedCapture: Sendable, Codable {
         try JSONEncoder().encode(self).write(to: manifest, options: .atomic)
     }
 
+    /// Keep the identity and settings from the start of this take, even if
+    /// the Setup Check finishes after the first frame has been written.
+    public func checkpoint(setup: SetupCheck?, metrics: CaptureMetrics?, incomplete: Bool) throws -> Self {
+        var updated = LiveCapture(
+            format: capture.format, lock: capture.lock, setup: setup ?? capture.setup,
+            cameraDrops: metrics?.cameraDrops ?? capture.cameraDrops,
+            writerStalls: metrics?.writerStalls ?? capture.writerStalls,
+            previewDrops: metrics?.previewDrops ?? capture.previewDrops,
+            maxCallbackMS: metrics?.maxCallbackMS ?? capture.maxCallbackMS)
+        if incomplete { updated.incomplete = true }
+        let next = Self(url: url, date: date, device: device, capture: updated,
+            regions: regions, settings: settings, details: details)
+        try next.checkpoint()
+        return next
+    }
+
     public func removeTemporaryFiles() throws {
         let files = FileManager.default
         if files.fileExists(atPath: url.path) { try files.removeItem(at: url) }
