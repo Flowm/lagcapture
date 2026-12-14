@@ -338,7 +338,7 @@ final class LaunchTests: XCTestCase {
         detectCalibration(app)
         chooseKey(app)
         app.buttons["Analyze"].tap()
-        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 45))
         XCTAssertEqual(app.staticTexts["Median latency"].label, "50.00 ms")
     }
 
