@@ -60,17 +60,9 @@ extension Replay {
             if origin == nil { origin = time }
             let elapsed = time - (origin ?? time)
             if elapsed > RegionDiscovery.duration { break }
-            try buffer.withUnsafeSampleBuffer { sample in
-                guard let image = sample.imageBuffer,
-                    CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess
-                else { throw DiagnosticError.unavailable("Cannot read the decoded image.") }
-                defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
-                let width = CVPixelBufferGetWidthOfPlane(image, 0)
-                let height = CVPixelBufferGetHeightOfPlane(image, 0)
+            try buffer.withDecodedLuma { base, stride, width, height in
                 if scan == nil { scan = RegionDiscovery(width: width, height: height) }
-                guard let base = CVPixelBufferGetBaseAddressOfPlane(image, 0) else { return }
-                scan?.sample(base, stride: CVPixelBufferGetBytesPerRowOfPlane(image, 0), time: time,
-                    width: width, height: height)
+                scan?.sample(base, stride: stride, time: time, width: width, height: height)
             }
         }
         return try scan?.discover()

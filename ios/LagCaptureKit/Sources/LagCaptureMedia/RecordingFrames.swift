@@ -33,18 +33,10 @@ public struct RecordingFrames: FrameSource {
             guard let buffer = try await movie?.next() else { return nil }
             let stamp = try clock.next(presentationTime: buffer.presentationTimeStamp.seconds)
             let regions = source.regions
-            return try buffer.withUnsafeSampleBuffer { sample in
-                guard let image = sample.imageBuffer,
-                    CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess
-                else { throw DiagnosticError.unavailable("Cannot read the decoded image.") }
-                defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
-                let width = CVPixelBufferGetWidthOfPlane(image, 0)
-                let height = CVPixelBufferGetHeightOfPlane(image, 0)
+            return try buffer.withDecodedLuma { base, stride, width, height in
                 guard regions.input.fits(width: width, height: height),
-                    regions.response.fits(width: width, height: height),
-                    let base = CVPixelBufferGetBaseAddressOfPlane(image, 0)
+                    regions.response.fits(width: width, height: height)
                 else { throw DiagnosticError.unavailable("Both regions must fit in the video frame.") }
-                let stride = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
                 func pixels(_ region: FrameRegion) -> [UInt8] {
                     var bytes: [UInt8] = []
                     bytes.reserveCapacity(region.width * region.height)
@@ -60,6 +52,25 @@ public struct RecordingFrames: FrameSource {
                         ? regions.backgroundSamples(
                             base: base, stride: stride, width: width, height: height) : [])
             }
+        }
+    }
+}
+
+extension CMReadySampleBuffer where Content == CMSampleBuffer.DynamicContent {
+    /// The plane is valid only for the duration of the synchronous read.
+    func withDecodedLuma<Result: Sendable>(_ read: (UnsafeRawPointer, Int, Int, Int) throws -> Result) throws -> Result {
+        try withUnsafeSampleBuffer { sample in
+            guard let image = sample.imageBuffer, CVPixelBufferGetPlaneCount(image) > 0,
+                CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess
+            else { throw DiagnosticError.unavailable("Cannot read the decoded image.") }
+            defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
+            let width = CVPixelBufferGetWidthOfPlane(image, 0)
+            let height = CVPixelBufferGetHeightOfPlane(image, 0)
+            let stride = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
+            guard width > 0, height > 0, stride >= width,
+                let base = CVPixelBufferGetBaseAddressOfPlane(image, 0)
+            else { throw DiagnosticError.unavailable("Invalid decoded brightness plane.") }
+            return try read(base, stride, width, height)
         }
     }
 }
