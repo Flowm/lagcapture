@@ -134,8 +134,8 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 - A **fake button rectangle** shows a bar filling over a set number of refresh frames. Reserve at least 100 ms for the full Hold, counting the first full refresh.
 - Center the two adjacent fill levels around the chosen crossing where possible. Avoid resting exactly on the threshold for a whole refresh. A **response rectangle** turns white a set number of refresh frames after the bar crosses a chosen fraction.
 - **Adjustable settings:** delay (in refresh frames, also shown in ms), Travel duration, the crossing fraction (matching the app's Actuation Point), and the response rectangle's position (beside the bar by default, or higher or lower on the screen to measure rolling-shutter and scanout effects).
-- **Reference delay:** both rectangles use the same transition on the same screen, so screen pixel response time and panel delay cancel out. Side by side at the same height, display scanout and camera rolling shutter cancel out too. The programmed delay is a whole number of refresh intervals. Camera sampling and different physical pixel transitions can still affect measured latency.
-- The page measures the display's refresh rate and shows the resulting true Latency, to enter as the run's Expected Latency. It counts missed browser frames, and marks or pauses any cycle where one happened.
+- The reference delay is a whole number of refresh intervals. Place the rectangles on the same display row and align them with the same camera sensor rows where possible to reduce scanout and rolling-shutter error. Rotating the phone can separate their sensor rows.
+- The page estimates Expected Latency from the measured refresh rate and requested delay. It marks cycles with missed browser callbacks. Actual presentation and pixel transitions can vary even when the browser reports no missed callbacks. Check the visible transitions independently.
 - What it can't check: whether the Actuation Point matches a real button.
 
 ## Build and test

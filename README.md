@@ -352,13 +352,16 @@ All times in these files are seconds from the first frame.
 
 Open [the Stimulus Page](stimulus/index.html) directly on the display under
 test. It runs offline and starts the Calibration Pattern after measuring 60
-refresh intervals. Use a fixed refresh rate. Film both rectangles at the
-same height, excluding the outlines, labels and green marker from the regions.
+refresh intervals. Use a fixed refresh rate. Hold the phone in landscape
+so both rectangles fall on the same camera sensor rows. Keep the outlines,
+labels and green marker outside the regions.
 Set the app's Actuation Point to match the page when analyzing the Recording.
 Use the displayed Expected Latency for that display's measured rate. A missed
 refresh cancels the cycle and returns both rectangles to Rest. Discard that
-cycle from accuracy checks. The pattern checks timing through the video
-pipeline. It cannot establish when a physical switch actuates.
+cycle from accuracy checks. The page measures browser callbacks. A display
+may present the two changes at a different interval even when the counter
+shows no missed refreshes. The pattern cannot establish when a physical
+switch actuates. See the [recorded edge checks](Fixtures/real/README.md#recorded-calibration-edges).
 
 For interactive testing, choose **Input mode**. Select the full display or
 a top, middle or bottom band. Fullscreen and pointer lock are optional.

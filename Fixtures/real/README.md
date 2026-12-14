@@ -32,6 +32,45 @@ For a hardware accuracy check, run `make test-calibration`. It fails if no
 recordings are present, if a movie has timestamp gaps, or if any accuracy
 limit fails. Keep the development movies below separate from this set.
 
+## Recorded calibration edges
+
+The two `*-luma.json` traces come from 720p/240 iPhone recordings made
+after the algorithm 6 changes. Both show a 143.85 Hz display, one refresh
+of Travel, 50% actuation and side-by-side rectangles. Each sample contains
+the original presentation timestamp in 1/60000 s ticks and the rounded
+mean 8-bit luma of a 32 × 32 patch inside each rectangle. Patch centers
+are in encoded coordinates before rotation. To reproduce the samples, decode
+the original HEVC luma plane in presentation order without rotation or range
+conversion. For each center (x, y), average columns x−16 through x+15 and
+rows y−16 through y+15, rounding half up. Keep every frame and its original
+timestamp, including the gaps. The traces contain no images.
+
+`make test` replays the traces at two processing speeds. A separate count
+of dark-to-light transitions across luma 125 supplies the optical reference
+frames. The test checks each Input and Response within one camera frame
+and also runs the matching synthetic pattern at 144 Hz. To include full
+movie decoding and Auto-detect, point `LAGCAPTURE_REFERENCE_DIR` at the
+original movies and run the test below.
+
+```sh
+LAGCAPTURE_REFERENCE_DIR=/path/to/lagcapture-reference \
+  swift test -c release --package-path ios/LagCaptureKit --filter recordedCalibrationEdges
+```
+
+| Movie suffix | Requested delay | Camera gaps | Presses | Center patch median | Full movie median | Full movie mean error | Interval coverage of requested delay |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16b146e9 | 5 refreshes, 34.76 ms | 2 | 26 | 29.09 ms | 28.93 ms | −6.68 ms | 7/26 |
+| 9508db1a | 10 refreshes, 69.52 ms | 3 | 30 | 62.33 ms | 62.37 ms | −4.80 ms | 10/30 |
+
+On the originals, all 56 Input frames and 50 Response frames matched
+the center patch crossings exactly. The other six Responses were one
+frame earlier. Both recordings miss the programmed-delay accuracy limits,
+including on cycles without camera gaps. Excluding the one flagged Press
+in the second recording gives 9/29 coverage and a mean error of −6.22 ms.
+The page reported no new missed refreshes during the recordings. Its callback counter cannot verify when
+the display actually presented each change. These clips test detection
+of visible events. Keep them separate from the gap-free accuracy set.
+
 ## Local zone discovery check
 
 Keep the six original reference movies in a separate directory. Run this

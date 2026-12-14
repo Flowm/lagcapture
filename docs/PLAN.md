@@ -137,7 +137,10 @@ while device and account access are pending.
   summaries with and without flagged Measurements, type 7 P95, sample Jitter, empty and
   single-Measurement runs, and the warning when Early plus Missed Responses
   exceed 5% of all Presses.
-- [ ] Commit a small set of real Calibration Pattern Recordings under
+- [x] Check the visible transitions in two iPhone recordings at five and ten
+  refreshes against independent patch samples. Compare to the synthetic
+  pattern and record the [programmed-delay discrepancies](../Fixtures/real/README.md#recorded-calibration-edges).
+- [ ] Commit a small set of gap-free Calibration Pattern Recordings under
   `Fixtures/real/` with settings and Expected Latency at several delays and
   refresh rates. Compare against the corresponding synthetic scenarios and
   include both in `make test`.

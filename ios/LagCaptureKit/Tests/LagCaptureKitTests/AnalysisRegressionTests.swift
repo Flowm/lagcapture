@@ -215,3 +215,89 @@ func centeredCalibration(fps: Int, percent: Int) async throws {
         }
     }
 }
+
+/// Only timestamps and two patch means leave the original phone movie.
+/// A separate, fixed optical threshold checks the event frames even when
+/// the browser did not present the requested delay on the display.
+private struct RecordedPattern: Decodable, FrameSource {
+    let source: String
+    let fps, timescale, actuationPoint, refreshHz, expectedLatency: Double
+    let pressCount, gapCount, travelFrames, delayFrames: Int
+    let samples: [[Int]]
+    var framePeriod: Double { 1 / fps }
+
+    var regions: FrameRegions {
+        func patch(_ column: Int) -> FrameRegion {
+            let levels = samples.map { $0[column] }.sorted()
+            let contrast = levels[3 * levels.count / 4] - levels[levels.count / 4]
+            return FrameRegion(x: column - 1, y: 0, width: 1, height: 1, detectedContrast: UInt8(contrast))
+        }
+        return FrameRegions(input: patch(1), response: patch(2))
+    }
+
+    func makeAsyncIterator() -> AsyncThrowingStream<RegionFrame, Error>.Iterator {
+        AsyncThrowingStream { stream in
+            do {
+                var clock = try FrameClock(nominalFPS: fps)
+                for sample in samples {
+                    let stamp = try clock.next(presentationTime: Double(sample[0]) / timescale)
+                    stream.yield(RegionFrame(stamp: stamp, input: [UInt8(sample[1])], response: [UInt8(sample[2])]))
+                }
+                stream.finish()
+            } catch { stream.finish(throwing: error) }
+        }.makeAsyncIterator()
+    }
+
+    func checkEdges(_ report: Analysis) throws {
+        func rises(_ column: Int) -> [Int] {
+            samples.indices.dropFirst().filter { samples[$0 - 1][column] < 125 && samples[$0][column] >= 125 }
+        }
+        let inputs = rises(1), responses = rises(2)
+        try #require(inputs.count == pressCount && responses.count == pressCount)
+        #expect(report.frameCount == samples.count)
+        #expect(report.gapCount == gapCount)
+        #expect(report.summary.measurements == pressCount)
+        try #require(report.presses.count == pressCount)
+        for (index, press) in report.presses.enumerated() {
+            let input = try #require(press.input)
+            let response = try #require(press.response)
+            #expect(abs(input.frame - inputs[index]) <= 1)
+            #expect(abs(response.frame - responses[index]) <= 1)
+        }
+    }
+}
+
+@Test(arguments: ["16b146e9", "9508db1a"])
+func recordedCalibrationEdges(id: String) async throws {
+    let url = realDirectory.appending(path: id + "-luma.json")
+    let pattern = try JSONDecoder().decode(RecordedPattern.self, from: Data(contentsOf: url))
+    try #require(!pattern.samples.isEmpty && pattern.samples.allSatisfy {
+        $0.count == 3 && UInt8(exactly: $0[1]) != nil && UInt8(exactly: $0[2]) != nil
+    })
+    let report = try await repeatedAnalysis(pattern, point: pattern.actuationPoint)
+    try pattern.checkEdges(report)
+
+    // Check the requested delay separately with a deterministic display clock.
+    let display = CalibrationPattern(refreshHz: Int(pattern.refreshHz.rounded()), travelFrames: pattern.travelFrames,
+        crossingPercent: Int(pattern.actuationPoint * 100), delayFrames: pattern.delayFrames)
+    let ideal = Scenario(fps: Int(pattern.fps), seed: 1, pattern: display)
+    let simulated = try await repeatedAnalysis(SyntheticFrames(ideal), point: pattern.actuationPoint)
+    var metrics = Accuracy()
+    metrics.record(simulated, latency: pattern.expectedLatency, count: ideal.presses.count)
+    try metrics.check("ideal display \(id)", biasLimit: pattern.framePeriod, minimumCoverage: 1)
+
+    if let folder = ProcessInfo.processInfo.environment["LAGCAPTURE_REFERENCE_DIR"] {
+        let movie = URL(filePath: folder).appending(path: pattern.source)
+        guard FileManager.default.fileExists(atPath: movie.path) else { return }
+        let regions = try #require(try await Replay.discoverRegions(movie))
+        let frames = try RecordingFrames(url: movie, regions: regions, nominalFPS: pattern.fps)
+        let full = try await repeatedAnalysis(frames, point: pattern.actuationPoint)
+        try pattern.checkEdges(full)
+        let mean = try #require(full.summary.statistics?.mean)
+        let covered = full.presses.count {
+            guard case .measurement(let measurement) = $0.outcome else { return false }
+            return measurement.uncertainty.contains(pattern.expectedLatency)
+        }
+        print("Original \(id): mean \(mean * 1000) ms, requested delay covered \(covered)/\(pattern.pressCount)")
+    }
+}
