@@ -49,15 +49,6 @@ case "$1" in
         [[ $(plutil -extract PrivacyPolicyURL raw Config/Info.plist) == "$(jq -er .privacyPolicyUrl metadata/app-info/en-US.json)" ]] ||
             fail "The in-app and listing privacy URLs must match. Check ios/Config/Info.plist."
         if [[ "$1" == metadata-upload ]]; then
-            # A private GitHub repository returns 404 to signed-out visitors.
-            if [[ -z "${DRY_RUN:-}" ]]; then
-                support=$(jq -r '.supportUrl // empty' "$stage/version/$version/en-US.json")
-                if [[ "$support" == https://github.com/* ]]; then
-                    status=$(curl -q -sS --max-time 15 -o /dev/null -w '%{http_code}' "$support") ||
-                        fail "Could not check the support URL: $support"
-                    [[ "$status" == 200 ]] || fail "Support URL returned HTTP $status when signed out. Use a public support page before uploading."
-                fi
-            fi
             editable_version >/dev/null
             asc metadata push --platform IOS --version "$version" --dir "$stage" \
                 ${DRY_RUN:+--dry-run} --output table
@@ -124,7 +115,7 @@ case "$1" in
         done
         ;;
     release-check)
-        asc --read-only validate --version "$version" --platform IOS --output table
+        asc --read-only validate --version "$version" --platform IOS --check-urls --output table
         ;;
     *) fail "Unknown listing task $1" ;;
 esac

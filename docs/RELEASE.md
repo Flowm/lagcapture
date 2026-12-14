@@ -73,7 +73,7 @@ Check both [display sizes](https://developer.apple.com/help/app-store-connect/re
 
 ## Before submitting 1.0
 
-- Use a public support URL. Live uploads reject private GitHub links.
+- Confirm the support and marketing links open on GitHub while signed out.
   Test [Support](../ios/LagCapture/SupportView.swift) from **Runs → ?**.
 - Replace the [temporary privacy page](https://satvis.space/data/privacy) or add
   LagCapture coverage matching [in-app privacy](../ios/LagCapture/PrivacyView.swift).
