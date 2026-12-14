@@ -2,6 +2,11 @@ import XCTest
 
 @MainActor
 final class CaptureTests: LagCaptureTestCase {
+    // The preview replaces the previous outcome before XCTest necessarily sees it.
+    private func liveOutcome(in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label MATCHES 'Press [1-9][0-9]* · .+'")).firstMatch
+    }
+
     func testDiagnosticsLaunchWithoutPermissions() {
         let app = launch()
         app.buttons["Diagnostics"].tap()
@@ -91,7 +96,7 @@ final class CaptureTests: LagCaptureTestCase {
         XCTAssertFalse(app.buttons["Setup Check"].exists)
         reset.tap()
         app.alerts.buttons["Cancel"].tap()
-        let outcome = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Press 1'")).firstMatch
+        let outcome = liveOutcome(in: app)
         XCTAssertTrue(outcome.waitForExistence(timeout: movieTimeout))
         reset.tap()
         app.alerts.buttons["Discard and restart"].tap()
@@ -155,7 +160,7 @@ final class CaptureTests: LagCaptureTestCase {
                 timeout: 5))
         XCTAssertEqual(rhythm.label, "Rhythm guide on")
         start.tap()
-        let outcome = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Press 1'")).firstMatch
+        let outcome = liveOutcome(in: app)
         guard outcome.waitForExistence(timeout: movieTimeout) else { return XCTFail(app.debugDescription) }
         app.buttons["Stop recording"].tap()
         guard app.navigationBars["Review"].waitForExistence(timeout: movieTimeout) else { return XCTFail(app.debugDescription) }
