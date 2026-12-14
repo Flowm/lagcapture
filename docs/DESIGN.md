@@ -102,10 +102,10 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
   - Stats header: median, P95, min, max, mean, Jitter (σ), the unflagged median and P95, the count of each Press Outcome, the number of Flagged Measurements, and the typical Uncertainty Interval.
   - When Expected Latency is set: bias (mean error), the share of Uncertainty Intervals that contain the expected value, and the worst error.
   - Latency over time with uncertainty bars and Travel Range, with flagged and excluded Measurements marked, plus a histogram.
-  - The frame player displays region outlines and event markers. One timeline plots Input and Response on a shared brightness scale with their Sensitivity thresholds. Progress and the Actuation Point are optional and hidden by default. Tap or drag to seek, zoom near a frame, step one frame at a time or jump between events.
+  - The frame player displays region outlines and event markers. One timeline plots Input and Response on a shared brightness scale with their Sensitivity thresholds. Keep the playhead centered even at the ends. Drag left to advance and right to rewind, pinch to zoom around the playhead, and snap to the nearest frame on release. The detector still uses Progress internally.
   - Corrections in the player: move, delete or add an event, change a pairing, accept a Rejected Press, exclude a Measurement. Accepting a Rejected Press that has no usable Hold requires choosing the Input Event frame by hand.
   - Add Input or Response at the current frame with one tap. Automatically pair compatible unmatched events within the search window. Confirm the new frame when moving an event. Offer Undo, Redo and Reset across launches.
-  - Open frame review directly from a Press or latency chart point. Offer single-frame and ten-frame steps. Show the algorithm revision and a Detection Settings editor with Reprocess.
+  - Open frame review directly from a Press or latency chart point. Offer accessible single-frame adjustment, slower and faster playback controls around Play, and previous and next Press navigation below the timeline. Show the algorithm revision and a Detection Settings editor with Reprocess.
 - **Compare:** 2–6 runs, with an overlaid cumulative distribution (CDF) chart, individual sample dots, a box plot per run, and a side-by-side stats table showing each run's median difference from the first selected run.
 - **Original video export:** Review and Compare offer the saved movie files through the share sheet, without overlays or re-encoding.
 - **CSV export:**

@@ -76,12 +76,14 @@ The unflagged median and P95 omit all flagged presses. A cross marks an
 exclusion. Excluded measurements stay on the timeline and in the CSV.
 
 1. Tap a point on the latency chart or expand a Press and choose **Review
-   this press** to jump to its event. In **Frame review**, drag the timeline
-   to seek or step by one or ten frames. The first open reads the movie.
-   Later opens can reuse cached signals, which iOS may discard. Input and
-   Response share a brightness scale. Turn on **Progress** to overlay
-   button travel as a percentage. **Near frame** zooms in for precise edits.
-   Dashes mark detection thresholds and triangles mark events.
+   this press** to jump to its event. In **Frame review**, drag the chart
+   left to advance or right to rewind. Pinch to zoom around the fixed center
+   line. At high zoom, the vertical lines mark individual frames. Release
+   to snap to the nearest frame. The first open reads the movie. Later
+   opens can reuse cached signals, which iOS may discard. Input and Response
+   share a brightness scale. Dashes mark thresholds and triangles mark events.
+   The tortoise and hare buttons adjust playback from 0.125× to 2×.
+   Use the buttons beside the Press below the chart to jump between presses.
 2. Tap **Add Input** or **Add Response** to mark the displayed frame.
    A Response pairs with the preceding Input if that Input has no Response
    and is at most 500 ms earlier. The search stops at the next Press.
