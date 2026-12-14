@@ -689,7 +689,7 @@ final class LaunchTests: XCTestCase {
 
     func testCompareAndShareInSelectionOrder() {
         let app = launch()
-        analyzeFixture(app, mechanical: true)
+        analyzeDemo(app)
         app.buttons["Edit"].tap()
         let title = app.textFields["Title"]
         title.tap()
@@ -709,6 +709,8 @@ final class LaunchTests: XCTestCase {
         let first = app.descendants(matching: .any)["Comparison run 1"]
         guard first.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         XCTAssertTrue(first.label.contains("First"))
+        XCTAssertTrue(first.label.contains("Synthetic calibration"))
+        XCTAssertFalse(app.descendants(matching: .any)["Comparison run 2"].label.contains("Synthetic calibration"))
         app.buttons["Export"].tap()
         XCTAssertTrue(app.buttons["Share original videos"].waitForExistence(timeout: 4))
         app.buttons["Export CSV"].tap()

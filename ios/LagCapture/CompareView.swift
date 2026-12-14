@@ -59,6 +59,9 @@ struct CompareView: View {
                         let run = series[i].run
                         VStack(alignment: .leading) {
                             Text(run.displayTitle)
+                            if run.details.isDemo == true {
+                                Text("Synthetic calibration").font(.caption).foregroundStyle(.secondary)
+                            }
                             if !run.hasTitle {
                                 Text(run.createdAt.formatted(date: .abbreviated, time: .standard))
                                     .font(.caption).foregroundStyle(.secondary)
