@@ -71,9 +71,12 @@ the center patch crossings exactly. The other six Responses were one
 frame earlier. Both recordings miss the programmed-delay accuracy limits,
 including on cycles without camera gaps. Excluding the one flagged Press
 in the second recording gives 9/29 coverage and a mean error of −6.22 ms.
-The page reported no new missed refreshes during the recordings. Its callback counter cannot verify when
-the display actually presented each change. These clips test detection
-of visible events. Keep them separate from the gap-free accuracy set.
+The page reported no new missed refreshes during the recordings. Its
+callback counter cannot verify when the display presented each change.
+These clips test detection of visible events. Keep them separate from
+the gap-free accuracy set. See the [optical timing checks](optical-timing.md)
+for raw rise and release timing, ideal steps on the recorded timestamps
+and a plan for the next recordings.
 
 ## Local zone discovery check
 

@@ -216,14 +216,29 @@ func centeredCalibration(fps: Int, percent: Int) async throws {
     }
 }
 
-/// Only timestamps and two patch means leave the original phone movie.
-/// A separate, fixed optical threshold checks the event frames even when
-/// the browser did not present the requested delay on the display.
-private struct RecordedPattern: Decodable, FrameSource {
+/// The two patch means provide a detector-independent check of visible edges.
+struct RecordedPattern: Decodable, FrameSource {
     let fps, timescale, actuationPoint, refreshHz, expectedLatency: Double
     let pressCount, gapCount, travelFrames, delayFrames: Int
-    let samples: [[Int]]
+    var samples: [[Int]]
     var framePeriod: Double { 1 / fps }
+
+    static func load(_ id: String) throws -> Self {
+        let url = realDirectory.appending(path: id + "-luma.json")
+        let pattern = try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
+        try #require(!pattern.samples.isEmpty && pattern.samples.allSatisfy {
+            $0.count == 3 && UInt8(exactly: $0[1]) != nil && UInt8(exactly: $0[2]) != nil
+        })
+        return pattern
+    }
+
+    func crossings(_ column: Int, rising: Bool = true, threshold: Int = 125) -> [Int] {
+        samples.indices.dropFirst().filter {
+            let before = samples[$0 - 1][column] >= threshold
+            let after = samples[$0][column] >= threshold
+            return before != after && after == rising
+        }
+    }
 
     var regions: FrameRegions {
         func patch(_ column: Int) -> FrameRegion {
@@ -248,10 +263,7 @@ private struct RecordedPattern: Decodable, FrameSource {
     }
 
     func checkEdges(_ report: Analysis) throws {
-        func rises(_ column: Int) -> [Int] {
-            samples.indices.dropFirst().filter { samples[$0 - 1][column] < 125 && samples[$0][column] >= 125 }
-        }
-        let inputs = rises(1), responses = rises(2)
+        let inputs = crossings(1), responses = crossings(2)
         try #require(inputs.count == pressCount && responses.count == pressCount)
         #expect(report.frameCount == samples.count)
         #expect(report.gapCount == gapCount)
@@ -268,11 +280,7 @@ private struct RecordedPattern: Decodable, FrameSource {
 
 @Test(arguments: ["16b146e9", "9508db1a"])
 func recordedCalibrationEdges(id: String) async throws {
-    let url = realDirectory.appending(path: id + "-luma.json")
-    let pattern = try JSONDecoder().decode(RecordedPattern.self, from: Data(contentsOf: url))
-    try #require(!pattern.samples.isEmpty && pattern.samples.allSatisfy {
-        $0.count == 3 && UInt8(exactly: $0[1]) != nil && UInt8(exactly: $0[2]) != nil
-    })
+    let pattern = try RecordedPattern.load(id)
     let report = try await repeatedAnalysis(pattern, point: pattern.actuationPoint)
     try pattern.checkEdges(report)
 
