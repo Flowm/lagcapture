@@ -98,3 +98,15 @@ func calibrationMatchesDisplayRefreshes(fps: Int) async throws {
     }
     #expect(firstWhite == 258)
 }
+
+@Test func calibrationReservesMinimumHold() {
+    for (hz, limit) in [(60, 55), (120, 109), (75, 68)] {
+        #expect(CalibrationPattern.maximumTravelFrames(refreshHz: hz, delayFrames: 0) == limit)
+        let pattern = CalibrationPattern(refreshHz: hz, travelFrames: limit, delayFrames: 0)
+        let scenario = Scenario(fps: 240, seed: 1, pattern: pattern)
+        for press in scenario.presses {
+            #expect(press.release - press.holdStart + 1e-9 >= DetectionSettings().minimumHold)
+        }
+    }
+    #expect(CalibrationPattern.maximumTravelFrames(refreshHz: 60, delayFrames: 12) == 48)
+}

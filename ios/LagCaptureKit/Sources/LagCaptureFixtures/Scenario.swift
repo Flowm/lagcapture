@@ -7,12 +7,19 @@ public struct CalibrationPattern: Codable, Sendable {
     public let refreshHz, travelFrames, crossingPercent, delayFrames: Int
     public let position: Position
 
+    /// The final Travel step is also the first full refresh of the Hold.
+    public static func maximumTravelFrames(refreshHz: Int, delayFrames: Int) -> Int {
+        let holdFrames = Int((Double(refreshHz) * DetectionSettings().minimumHold).rounded(.up))
+        return refreshHz - max(delayFrames, holdFrames - 1)
+    }
+
     public init(
         refreshHz: Int = 60, travelFrames: Int = 6, crossingPercent: Int = 50,
         delayFrames: Int = 3, position: Position = .beside
     ) {
         precondition((24...500).contains(refreshHz) && (1...100).contains(crossingPercent))
-        precondition(travelFrames > 0 && delayFrames >= 0 && travelFrames <= refreshHz - delayFrames)
+        precondition(travelFrames > 0 && delayFrames >= 0)
+        precondition(travelFrames <= Self.maximumTravelFrames(refreshHz: refreshHz, delayFrames: delayFrames))
         self.refreshHz = refreshHz
         self.travelFrames = travelFrames
         self.crossingPercent = crossingPercent

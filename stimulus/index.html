@@ -202,6 +202,12 @@ function configure() {
     setStatus("Travel plus delay must fit in " + halfCycle + " frames.", true);
     return;
   }
+  // Step t already displays the full bar, including its refresh interval.
+  const maxTravel = halfCycle + 1 - Math.ceil((100 - 1e-6) / period);
+  if (t > maxTravel) {
+    setStatus("Use at most " + maxTravel + " Travel frames for a 100 ms Hold.", true);
+    return;
+  }
   travel = t;
   delay = d;
   target = percent / 100;

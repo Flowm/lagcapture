@@ -144,3 +144,20 @@ test("preset crossings fall halfway between adjacent levels", () => {
     assert.equal(previous, 100);
   }
 });
+
+test("Travel leaves at least 100 ms fully pressed even with zero delay", () => {
+  for (const [hz, limit] of [[60, 55], [120, 109], [75, 68]]) {
+    const p = page(hz);
+    p.delay.valueAsNumber = 0;
+    p.travel.valueAsNumber = hz;
+    p.settings.input();
+    assert.match(p.status.textContent, /100 ms Hold/);
+    assert.equal(p.latency.textContent, "— ms");
+    p.travel.valueAsNumber = limit;
+    p.settings.input();
+    assert.equal(p.latency.textContent, "0.00 ms");
+    p.travel.valueAsNumber++;
+    p.settings.input();
+    assert.equal(p.status.dataset.warning, "true");
+  }
+});
