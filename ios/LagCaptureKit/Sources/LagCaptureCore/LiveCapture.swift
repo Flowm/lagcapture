@@ -1,5 +1,18 @@
 import Foundation
 
+/// Runs are in library order, newest first. An import can supply the
+/// detection settings but has no say in the camera format.
+public struct LiveDefaults: Sendable {
+    public let previous: TestRun?
+    public let format: CaptureFormat?
+
+    public init(entries: [LibraryEntry]) {
+        let recent = entries.lazy.map(\.run).filter { $0.details.isDemo != true }
+        previous = recent.first
+        format = recent.compactMap { $0.recording.liveCapture?.format }.first
+    }
+}
+
 public struct CaptureFormat: Codable, Equatable, Hashable, Sendable {
     public let width, height, fps: Int
 

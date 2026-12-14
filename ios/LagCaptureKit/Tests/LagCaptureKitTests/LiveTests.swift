@@ -165,6 +165,24 @@ import Testing
     #expect(final.frameCount == scenario.frameCount && final.gapCount == 0)
     #expect(final.summary.measurements == 2)
     #expect(abs(try #require(final.summary.statistics).median - 0.05) < 0.0001)
+
+    let separated = FrameRegions(input: scenario.regions.input,
+        response: FrameRegion(x: 288, y: 0, width: 192, height: 48))
+    try await Replay.reprocess(restored, settings: settings, regions: separated, in: store)
+    let changed = try #require(try await store.library().first?.run)
+    #expect(changed.analysis.initialCheck?.heightWarning == true)
+    #expect(changed.recording.liveCapture == capture)
+    try await Replay.reprocess(changed, settings: settings, regions: scenario.regions, in: store)
+    #expect(try await store.library().first?.run.analysis.initialCheck?.heightWarning == false)
+
+    let imported = try await store.begin(at: movie.date.addingTimeInterval(10))
+    try await store.copy(recorded, into: imported)
+    let fileInfo = try await Replay.info(for: imported.movie, source: .file)
+    let file = try await store.commit(imported, recording: fileInfo, details: RunDetails(),
+        analysis: final, appVersion: "1")
+    let defaults = LiveDefaults(entries: try await store.library())
+    #expect(defaults.previous?.id == file.id)
+    #expect(defaults.format == capture.format)
 }
 
 @Test(arguments: [CaptureEffect.clean, .missingResponse, .droppedFrame])

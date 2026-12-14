@@ -52,8 +52,9 @@ struct ReviewView: View {
                     LabeledContent("Input noise", value: check.input.noise.formatted(.number.precision(.fractionLength(1))))
                     LabeledContent("Response noise", value: check.response.noise.formatted(.number.precision(.fractionLength(1))))
                 }
-            } else if run.recording.liveCapture == nil && analysis.regions.heightWarning(frameHeight: run.recording.height) {
+            } else if analysis.regions.heightWarning(frameHeight: run.recording.height) {
                 Text("The regions are at different heights. Rolling shutter may affect latency.")
+                    .foregroundStyle(.orange)
             }
             if summary.responseWarning || analysis.unstableResponse || run.recording.fps < 60 {
                 Section {
@@ -142,7 +143,7 @@ struct ReviewView: View {
                 }
             }
             if let capture = run.recording.liveCapture {
-                Section("Setup Check") {
+                Section("Setup Check · At capture") {
                     if capture.incomplete == true {
                         Text("Recovered interrupted capture. Final camera counters are unavailable.")
                             .foregroundStyle(.orange)

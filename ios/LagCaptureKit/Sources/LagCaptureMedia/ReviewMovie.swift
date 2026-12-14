@@ -78,7 +78,7 @@ extension Replay {
         let analysis = try await analyze(
             url, nominalFPS: run.recording.fps,
             regions: regions ?? run.analysis.regions, settings: settings,
-            frameHeight: run.recording.liveCapture == nil ? run.recording.height : nil, progress: progress)
+            frameHeight: run.recording.height, progress: progress)
         try Task.checkCancellation()
         try await store.replaceAnalysis(for: run, with: analysis)
     }

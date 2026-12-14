@@ -66,7 +66,7 @@ final class LiveSession {
         return String(decoding: bytes, as: UTF8.self)
     }
 
-    func resume(previous: TestRun?) {
+    func resume(defaults: LiveDefaults) {
         guard phase == .suspended else { return }
         phase = .starting
         let previousCamera = camera
@@ -74,7 +74,7 @@ final class LiveSession {
             await previousCamera.shutdown()
             do {
                 try Task.checkCancellation()
-                if !configured { try await configure(previous: previous) }
+                if !configured { try await configure(defaults: defaults) }
                 try await open()
                 if restoreLock && !Task.isCancelled {
                     restoreLock = false
@@ -84,7 +84,7 @@ final class LiveSession {
         }
     }
 
-    private func configure(previous: TestRun?) async throws {
+    private func configure(defaults: LiveDefaults) async throws {
         #if DEBUG
             if RunLibrary.testID != nil, let fixture = FixtureCamera() {
                 self.fixture = fixture
@@ -100,11 +100,11 @@ final class LiveSession {
             formats = await CameraCapture.formats()
         }
         try Task.checkCancellation()
-        guard let selected = CaptureFormat.preferred(in: formats, previous: previous?.recording.liveCapture?.format) else {
+        guard let selected = CaptureFormat.preferred(in: formats, previous: defaults.format) else {
             throw DiagnosticError.unavailable("No supported rear camera format at 60, 120 or 240 fps.")
         }
         format = selected
-        if let previous, previous.recording.width > 0, previous.recording.height > 0,
+        if let previous = defaults.previous, previous.recording.width > 0, previous.recording.height > 0,
             previous.analysis.regions.input.fits(
                 width: previous.recording.width, height: previous.recording.height),
             previous.analysis.regions.response.fits(

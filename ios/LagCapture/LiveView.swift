@@ -50,11 +50,11 @@ struct LiveView: View {
                 showSettings = false
                 model.suspend()
             }
-            if phase == .active && !showDetails { model.resume(previous: library.entries.first(where: { $0.run.details.isDemo != true })?.run) }
+            if phase == .active && !showDetails { model.resume(defaults: LiveDefaults(entries: library.entries)) }
         }
         .sheet(isPresented: $showDetails, onDismiss: {
             cameraStopped = false
-            if scenePhase == .active { model.resume(previous: library.entries.first(where: { $0.run.details.isDemo != true })?.run) }
+            if scenePhase == .active { model.resume(defaults: LiveDefaults(entries: library.entries)) }
         }) {
             if cameraStopped {
                 DetailsSheet(details: model.details) { model.details = $0 }
@@ -384,7 +384,7 @@ struct CaptureReadings: View {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }
             }
-            if check.warnings.isEmpty { Label("Ready", systemImage: "checkmark.circle").foregroundStyle(Color.lagoon) }
+            if checking && check.warnings.isEmpty { Label("Ready", systemImage: "checkmark.circle").foregroundStyle(Color.lagoon) }
         } else {
             Text(checking ? "Checking resting signals…" : "No resting samples available.")
         }
