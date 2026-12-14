@@ -1,13 +1,32 @@
 import LagCaptureCore
 import SwiftUI
 
+private struct TimingDraft {
+    var minimumRest, minimumHold, maximumHold: TimingInput
+
+    init(_ settings: DetectionSettings) {
+        minimumRest = TimingInput(settings.minimumRest)
+        minimumHold = TimingInput(settings.minimumHold)
+        maximumHold = TimingInput(settings.maximumHold)
+    }
+
+    func applying(to settings: DetectionSettings) -> DetectionSettings? {
+        guard minimumRest.isValid, minimumHold.isValid, maximumHold.isValid,
+            let rest = minimumRest.value, let lower = minimumHold.value, let upper = maximumHold.value,
+            lower > 0, upper >= lower else { return nil }
+        var result = settings
+        result.minimumRest = rest
+        result.minimumHold = lower
+        result.maximumHold = upper
+        return result
+    }
+}
+
 struct ReprocessView: View {
     let run: TestRun
     let library: RunLibrary
     @State private var settings: DetectionSettings
-    @State private var minimumRest: TimingInput
-    @State private var minimumHold: TimingInput
-    @State private var maximumHold: TimingInput
+    @State private var timing: TimingDraft
     @State private var regions: FrameRegions
     @State private var movie: URL?
     @State private var image: CGImage?
@@ -21,20 +40,11 @@ struct ReprocessView: View {
         self.library = library
         _regions = State(initialValue: run.analysis.regions)
         _settings = State(initialValue: run.analysis.settings)
-        _minimumRest = State(initialValue: TimingInput(run.analysis.settings.minimumRest))
-        _minimumHold = State(initialValue: TimingInput(run.analysis.settings.minimumHold))
-        _maximumHold = State(initialValue: TimingInput(run.analysis.settings.maximumHold))
+        _timing = State(initialValue: TimingDraft(run.analysis.settings))
     }
 
     private var validatedSettings: DetectionSettings? {
-        guard minimumRest.isValid, minimumHold.isValid, maximumHold.isValid,
-            let rest = minimumRest.value, let lower = minimumHold.value, let upper = maximumHold.value,
-            lower > 0, upper >= lower else { return nil }
-        var result = settings
-        result.minimumRest = rest
-        result.minimumHold = lower
-        result.maximumHold = upper
-        return result
+        timing.applying(to: settings)
     }
 
     var body: some View {
@@ -58,9 +68,9 @@ struct ReprocessView: View {
                         Text("4× slowdown · 0.25×").tag(0.25)
                         Text("8× slowdown · 0.125×").tag(0.125)
                     }
-                    limit("Minimum Rest", $minimumRest.text)
-                    limit("Minimum Hold", $minimumHold.text)
-                    limit("Maximum Hold", $maximumHold.text)
+                    limit("Minimum Rest", $timing.minimumRest.text)
+                    limit("Minimum Hold", $timing.minimumHold.text)
+                    limit("Maximum Hold", $timing.maximumHold.text)
                     if validatedSettings == nil {
                         Text("Enter a rest of zero or more seconds. Both holds must be positive, with the maximum at least as long as the minimum.")
                             .foregroundStyle(.red)
