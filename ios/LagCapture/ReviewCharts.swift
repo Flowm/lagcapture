@@ -2,24 +2,23 @@ import Charts
 import LagCaptureCore
 import SwiftUI
 
-/// Build the overview paths once. The playhead moves independently, and
-/// drawing a long movie never requires a chart mark for every video frame.
+/// Cache the overview paths for playback and draw exact samples at high zoom.
 nonisolated struct SignalOverview: Sendable {
-    let input, response, progress: Series
+    let input, response: Series
     let peak: Double
 
     struct Series: Sendable {
         let path: Path
-        let peak: Double
+        let downsampled: Bool
         let value: KeyPath<SignalPoint, Double> & Sendable
 
         init(_ trace: ReviewTrace, _ value: KeyPath<SignalPoint, Double> & Sendable, peak: Double) {
             self.value = value
             let points = trace.points
-            self.peak = peak
-            let duration = max(0.001, points.last!.stamp.measurementTime)
+            let duration = points.count == 1 ? 1 : points.last!.stamp.measurementTime
             var path = Path()
             let step = max(1, points.count / 1000)
+            downsampled = step > 1
             for i in stride(from: 0, to: points.count, by: step) {
                 let bucket = points[i..<min(points.count, i + step)]
                 let low = bucket.min { $0[keyPath: value] < $1[keyPath: value] }!
@@ -29,19 +28,17 @@ nonisolated struct SignalOverview: Sendable {
                     if path.isEmpty { path.move(to: p) } else { path.addLine(to: p) }
                 }
             }
-            path.addLine(to: CGPoint(x: 1, y: 1 - points.last![keyPath: value] / peak))
+            if downsampled { path.addLine(to: CGPoint(x: 1, y: 1 - points.last![keyPath: value] / peak)) }
             self.path = path
         }
     }
 
     init(_ trace: ReviewTrace, settings: DetectionSettings) {
-        // Input and Response share a luma axis. Progress uses its own 0–100% scale.
         let minimum = Double(max(trace.regions.input.threshold(settings.inputThreshold),
             trace.regions.response.threshold(settings.responseThreshold))) * 2
         peak = trace.points.reduce(minimum) { max($0, $1.input, $1.response) }
         input = Series(trace, \.input, peak: peak)
         response = Series(trace, \.response, peak: peak)
-        progress = Series(trace, \.progress, peak: 1)
     }
 }
 
@@ -52,96 +49,78 @@ struct SignalChart: View {
     let frame: Int
     let seek: (Int) -> Void
     @Binding var scrubbing: Bool
-    @State private var zoomed = false
-    @State private var showProgress = false
-    @GestureState private var dragWindow: ClosedRange<Int>?
+    @State private var zoom = 1.0
+    @State private var dragTime: Double?
 
-    private var window: ClosedRange<Int> {
-        // Keep the zoomed time axis stationary under the finger until release.
-        if let dragWindow { return dragWindow }
-        let last = trace.points.count - 1
-        let width = zoomed ? min(last, 90) : last
-        let start = min(last - width, max(0, frame - width / 2))
-        return start...(start + width)
+    private var timeline: ReviewTimeline {
+        ReviewTimeline(trace: trace, center: dragTime ?? trace.points[frame].stamp.measurementTime, zoom: zoom)
     }
 
     var body: some View {
-        let range = window
-        let point = trace.points[frame]
-        let start = trace.points[range.lowerBound].stamp.measurementTime
-        let end = trace.points[range.upperBound].stamp.measurementTime
+        let elapsed = milliseconds(trace.points[frame].stamp.measurementTime)
         VStack(spacing: 7) {
-            HStack(spacing: 10) {
-                Picker("Signal range", selection: $zoomed) {
-                    Text("Whole run").tag(false)
-                    Text("Near frame").tag(true)
-                }.pickerStyle(.segmented)
-                Toggle("Progress", isOn: $showProgress)
-                    .toggleStyle(.button).tint(.indigo).controlSize(.small)
-                    .accessibilityIdentifier("Show progress")
-            }
             HStack {
-                legend("Input", .lagoon, point.input)
-                Spacer()
-                legend("Response", .orange, point.response)
-                if showProgress {
-                    Spacer()
-                    Label(point.progress.formatted(.percent), systemImage: "circle.fill")
-                        .accessibilityIdentifier("Progress reading")
-                        .foregroundStyle(.indigo).accessibilityLabel("Progress \(point.progress.formatted(.percent))")
+                legend("Input", .lagoon).frame(maxWidth: .infinity, alignment: .leading)
+                VStack(spacing: 1) {
+                    Text("Frame \(frame)").fontWeight(.semibold)
+                    Text(elapsed).foregroundStyle(.secondary)
                 }
+                legend("Response", .orange).frame(maxWidth: .infinity, alignment: .trailing)
             }.font(.caption.monospacedDigit())
-            GeometryReader { proxy in
-                plot(range, start: start, span: max(0.001, end - start))
-                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 9))
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .updating($dragWindow) { _, window, _ in
-                                if window == nil { window = range }
-                            }
-                            .onChanged { touch in
-                                let fraction = min(1, max(0, touch.location.x / max(1, proxy.size.width)))
-                                seek(trace.frame(atMeasurementTime: start + fraction * (end - start)))
-                            }
-                    )
-                    .onChange(of: dragWindow != nil) { _, active in scrubbing = active }
-                    .accessibilityElement()
-                    .accessibilityLabel("Signal timeline")
-                    .accessibilityValue("Frame \(frame)")
-                    .accessibilityAdjustableAction { direction in
-                        seek(min(trace.points.count - 1, max(0, frame + (direction == .increment ? 1 : -1))))
-                    }
-            }.frame(height: 126)
-            HStack {
-                Text(milliseconds(start))
-                Spacer()
-                Text("Drag to seek")
-                Spacer()
-                Text(milliseconds(end))
-            }.font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            plot(timeline)
+                .frame(height: 126)
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 9))
+            Text("Drag to scrub · Pinch to zoom").font(.caption).foregroundStyle(.secondary)
         }
+        .overlay {
+            TimelineGestures(drag: drag, magnify: magnify)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Signal timeline")
+        .accessibilityValue("Frame \(frame), \(elapsed)")
+        .accessibilityHint("Adjust to move one frame at a time.")
+        .accessibilityAdjustableAction { direction in
+            seek(min(trace.points.count - 1, max(0, frame + (direction == .increment ? 1 : -1))))
+        }
+        .accessibilityAction(named: "Zoom in") { magnify(2) }
+        .accessibilityAction(named: "Zoom out") { magnify(0.5) }
     }
 
-    private func legend(_ label: String, _ color: Color, _ value: Double) -> some View {
+    private func drag(_ distance: Double?) {
+        guard let distance else {
+            dragTime = nil
+            scrubbing = false
+            return
+        }
+        let moved = timeline.dragged(by: distance)
+        dragTime = moved.center
+        let target = moved.nearestFrame
+        if !scrubbing || target != frame { seek(target) }
+        scrubbing = true
+    }
+
+    private func magnify(_ scale: Double) {
+        zoom = ReviewTimeline(trace: trace, center: timeline.center, zoom: zoom * scale).zoom
+    }
+
+    private func legend(_ label: String, _ color: Color) -> some View {
         HStack(spacing: 5) {
             Capsule().fill(color).frame(width: 14, height: 4)
             Text(label).fontWeight(.medium)
-            Text(value.formatted(.number.precision(.fractionLength(1))))
         }
     }
 
-    private func plot(_ range: ClosedRange<Int>, start: Double, span: Double) -> some View {
+    private func plot(_ timeline: ReviewTimeline) -> some View {
         let settings = run.analysis.settings
         let points = trace.points
         let point = points[frame]
         let inputs = run.analysis.presses.compactMap(\.input)
         let responses = run.responses
-        let zoomed = zoomed
+        let range = timeline.drawingRange
         return Canvas { context, size in
             let w = size.width
             let h = size.height - 20
-            func x(_ time: Double) -> CGFloat { (time - start) / span * w }
+            func x(_ time: Double) -> CGFloat { timeline.position(of: time) * w }
             func y(_ fraction: Double) -> CGFloat { 10 + h * (1 - fraction) }
             func line(_ from: CGPoint, _ to: CGPoint, _ color: Color, dashed: Bool = false) {
                 var path = Path()
@@ -149,13 +128,17 @@ struct SignalChart: View {
                 path.addLine(to: to)
                 context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1, dash: dashed ? [4, 3] : []))
             }
-            for i in 1...3 {
-                let dx = w * CGFloat(i) / 4
-                line(CGPoint(x: dx, y: 0), CGPoint(x: dx, y: size.height), .secondary.opacity(0.2))
+            let left = max(0, x(0))
+            let right = min(w, x(timeline.duration))
+            if range.count < 32 {
+                for sample in points[range] {
+                    let dx = x(sample.stamp.measurementTime)
+                    line(CGPoint(x: dx, y: 0), CGPoint(x: dx, y: size.height), .secondary.opacity(0.2))
+                }
             }
             func threshold(_ fraction: Double, _ color: Color) {
                 let dy = y(fraction)
-                line(CGPoint(x: 0, y: dy), CGPoint(x: w, y: dy), color.opacity(0.8), dashed: true)
+                line(CGPoint(x: left, y: dy), CGPoint(x: right, y: dy), color.opacity(0.8), dashed: true)
             }
             let inputThreshold = run.analysis.regions.input.threshold(settings.inputThreshold)
             let responseThreshold = run.analysis.regions.response.threshold(settings.responseThreshold)
@@ -165,10 +148,10 @@ struct SignalChart: View {
                 threshold(Double(inputThreshold) / overview.peak, .lagoon)
                 threshold(Double(responseThreshold) / overview.peak, .orange)
             }
-            if showProgress { threshold(settings.actuationPoint, .indigo) }
             func markers(_ events: [Event], color: Color, top: Bool) {
-                for event in events where range.contains(event.frame) {
-                    let dx = max(0, x(event.time))
+                for event in events {
+                    let dx = x(event.time)
+                    guard dx >= -4 && dx <= w + 4 else { continue }
                     line(CGPoint(x: dx, y: 0), CGPoint(x: dx, y: size.height), color.opacity(0.55))
                     let edge = top ? 0.0 : size.height
                     var flag = Path()
@@ -180,30 +163,71 @@ struct SignalChart: View {
             }
             markers(inputs, color: .lagoon, top: true)
             markers(responses, color: .orange, top: false)
-            let dx = x(point.stamp.measurementTime)
-            line(CGPoint(x: dx, y: 0), CGPoint(x: dx, y: size.height), .primary)
-            func draw(_ series: SignalOverview.Series, _ color: Color, width: CGFloat, dashed: Bool = false) {
+            func draw(_ series: SignalOverview.Series, _ color: Color, width: CGFloat) {
                 var path = Path()
-                if zoomed {
+                if series.downsampled && range.count <= 4000 {
                     for sample in points[range] {
                         let p = CGPoint(
-                            x: x(sample.stamp.measurementTime), y: y(sample[keyPath: series.value] / series.peak))
+                            x: x(sample.stamp.measurementTime), y: y(sample[keyPath: series.value] / overview.peak))
                         if path.isEmpty { path.move(to: p) } else { path.addLine(to: p) }
                     }
                 } else {
-                    path = series.path.applying(CGAffineTransform(a: w, b: 0, c: 0, d: h, tx: 0, ty: 10))
+                    let transform = CGAffineTransform(a: w * timeline.zoom, b: 0, c: 0, d: h, tx: x(0), ty: 10)
+                    path = series.path.applying(transform)
                 }
-                context.stroke(
-                    path, with: .color(color), style: StrokeStyle(lineWidth: width, dash: dashed ? [6, 3] : []))
-                let level = y(point[keyPath: series.value] / series.peak)
-                let dot = Path(ellipseIn: CGRect(x: min(w - 8, max(0, dx - 4)), y: level - 4, width: 8, height: 8))
+                context.stroke(path, with: .color(color), lineWidth: width)
+                let level = y(point[keyPath: series.value] / overview.peak)
+                let dot = Path(ellipseIn: CGRect(
+                    x: x(point.stamp.measurementTime) - 4, y: level - 4, width: 8, height: 8))
                 context.fill(dot, with: .color(color))
                 context.stroke(dot, with: .color(.primary), lineWidth: 1)
             }
             draw(overview.input, .lagoon, width: 3)
             draw(overview.response, .orange, width: 1.8)
-            if showProgress { draw(overview.progress, .indigo, width: 2, dashed: true) }
+            line(CGPoint(x: w / 2, y: 0), CGPoint(x: w / 2, y: size.height), .primary)
         }.clipped()
+    }
+}
+
+/// One finger moves the chart, two fingers change its scale. Leave vertical
+/// drags to the surrounding ScrollView and never interpret taps as seeks.
+private struct TimelineGestures: UIViewRepresentable {
+    let drag: (Double?) -> Void
+    let magnify: (Double) -> Void
+
+    func makeUIView(context: Context) -> Surface {
+        let view = Surface()
+        let pan = UIPanGestureRecognizer(target: view, action: #selector(Surface.pan))
+        pan.maximumNumberOfTouches = 1
+        view.addGestureRecognizer(pan)
+        view.addGestureRecognizer(UIPinchGestureRecognizer(target: view, action: #selector(Surface.pinch)))
+        return view
+    }
+
+    func updateUIView(_ view: Surface, context: Context) { view.gestures = self }
+
+    final class Surface: UIView {
+        var gestures: TimelineGestures?
+
+        override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
+            let velocity = pan.velocity(in: self)
+            return abs(velocity.x) > abs(velocity.y)
+        }
+
+        @objc func pan(_ gesture: UIPanGestureRecognizer) {
+            if gesture.state == .began || gesture.state == .changed || gesture.state == .ended {
+                let distance = gesture.translation(in: self).x / max(1, bounds.width)
+                gestures?.drag(distance)
+                gesture.setTranslation(.zero, in: self)
+            }
+            if gesture.state == .ended || gesture.state == .cancelled { gestures?.drag(nil) }
+        }
+
+        @objc func pinch(_ gesture: UIPinchGestureRecognizer) {
+            gestures?.magnify(gesture.scale)
+            gesture.scale = 1
+        }
     }
 }
 

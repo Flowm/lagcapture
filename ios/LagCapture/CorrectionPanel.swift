@@ -25,6 +25,12 @@ enum FrameEdit: Equatable {
     }
 }
 
+extension ReviewTrace {
+    func start(of press: Press) -> Int {
+        press.input?.frame ?? frame(atMeasurementTime: press.travel.lowerBound)
+    }
+}
+
 struct CorrectionPanel: View {
     let run: TestRun
     let trace: ReviewTrace
@@ -45,7 +51,7 @@ struct CorrectionPanel: View {
                         ForEach(presses.indices, id: \.self) { i in
                             Button("Press \(i+1) · \(presses[i].displayOutcome)") {
                                 selected = i
-                                seek(start(of: presses[i]))
+                                seek(trace.start(of: presses[i]))
                             }
                         }
                     } label: {
@@ -63,7 +69,7 @@ struct CorrectionPanel: View {
                     } else {
                         Text("No usable Hold. Choose the frame where the button actuated.").font(.subheadline)
                     }
-                    Button("Choose Input frame") { begin(.accept(number), start(of: press)) }
+                    Button("Choose Input frame") { begin(.accept(number), trace.start(of: press)) }
                 } else if let input = press.input {
                     eventRow("Input", input, .input)
                     if let response = press.response {
@@ -114,10 +120,6 @@ struct CorrectionPanel: View {
         }
         .buttonStyle(.borderless)
         .padding().background(.quaternary, in: RoundedRectangle(cornerRadius: 16))
-    }
-
-    private func start(of press: Press) -> Int {
-        press.input?.frame ?? trace.frame(atMeasurementTime: press.travel.lowerBound)
     }
 
     private func eventRow(_ label: String, _ event: Event, _ kind: Correction.Kind) -> some View {

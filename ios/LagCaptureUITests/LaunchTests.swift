@@ -322,22 +322,50 @@ final class LaunchTests: XCTestCase {
         placeCalibrationRegions(app)
         if mechanical { app.buttons["Key · 50%"].tap() }
         app.buttons["Analyze"].tap()
-        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 30))
+    }
+
+    private func timeline(_ app: XCUIApplication) -> XCUIElement {
+        let chart = app.descendants(matching: .any)["Signal timeline"]
+        XCTAssertTrue(chart.waitForExistence(timeout: 30))
+        return chart
+    }
+
+    private func position(_ chart: XCUIElement) -> Int {
+        let value = chart.value as? String ?? ""
+        let frame = value.split(separator: " ").dropFirst().first ?? ""
+        return Int(frame.replacingOccurrences(of: ",", with: "")) ?? -1
+    }
+
+    private func drag(_ chart: XCUIElement, by distance: CGFloat, height: CGFloat = 0.5) {
+        let start = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.5 + distance / 2, dy: height))
+        let end = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.5 - distance / 2, dy: height))
+        start.press(forDuration: 0.1, thenDragTo: end)
+    }
+
+    private func advanceOneFrame(_ chart: XCUIElement) {
+        let before = position(chart)
+        for _ in 0..<4 { chart.pinch(withScale: 5, velocity: 6) }
+        XCTAssertEqual(position(chart), before)
+        drag(chart, by: 1.0 / 6)
+        XCTAssertEqual(position(chart), before + 1)
     }
 
     func testFrameCorrectionAndReprocess() {
         let app = launch()
         analyzeFixture(app, mechanical: true)
         app.buttons["Frame review"].tap()
-        let next = app.buttons["Next event"]
-        guard next.waitForExistence(timeout: 12) else { return XCTFail(app.debugDescription) }
+        let chart = timeline(app)
+        let next = app.buttons["Next Press"]
+        let previous = app.buttons["Previous Press"]
+        XCTAssertFalse(previous.isEnabled)
         next.tap()
-        XCTAssertTrue(app.staticTexts["Current frame"].label.contains("248"))
-        app.buttons["Next frame"].tap()
-        XCTAssertTrue(app.staticTexts["Current frame"].label.contains("249"))
-        app.buttons["Previous frame"].tap()
+        XCTAssertEqual(position(chart), 248)
         next.tap()
-        XCTAssertTrue(app.staticTexts["Current frame"].label.contains("260"))
+        XCTAssertEqual(position(chart), 728)
+        XCTAssertFalse(next.isEnabled)
+        previous.tap()
+        XCTAssertEqual(position(chart), 248)
         app.buttons["Correct events"].tap()
         app.buttons["Exclude Measurement"].tap()
         guard app.buttons["Include Measurement"].waitForExistence(timeout: 5) else {
@@ -395,12 +423,11 @@ final class LaunchTests: XCTestCase {
         app.buttons["Frame review"].tap()
         let edit = app.buttons["Correct events"]
         XCTAssertTrue(edit.waitForExistence(timeout: 10))
-        app.buttons["Near frame"].tap()
-        app.buttons["Whole run"].tap()
         edit.tap()
         app.buttons["Move Response"].tap()
-        XCTAssertTrue(app.staticTexts["Current frame"].label.contains("260"))
-        app.buttons["Next frame"].tap()
+        let chart = timeline(app)
+        XCTAssertEqual(position(chart), 260)
+        advanceOneFrame(chart)
         app.buttons["Use frame 261"].tap()
         edit.tap()
         XCTAssertTrue(app.staticTexts["Show frame 261"].exists)
@@ -416,33 +443,22 @@ final class LaunchTests: XCTestCase {
         let app = launch()
         analyzeFixture(app, mechanical: true)
         app.buttons["Frame review"].tap()
-        let chart = app.descendants(matching: .any)["Signal timeline"]
-        XCTAssertTrue(chart.waitForExistence(timeout: 12))
-        let reading = app.descendants(matching: .any)["Progress reading"]
-        XCTAssertFalse(reading.exists)
-        let progress = app.descendants(matching: .any)["Show progress"]
-        progress.tap()
-        XCTAssertTrue(reading.waitForExistence(timeout: 3))
-        progress.tap()
-        XCTAssertFalse(reading.exists)
-        let current = app.staticTexts["Current frame"]
-        func position() -> Int {
-            let frame = current.label.split(separator: " ").dropFirst().first ?? ""
-            return Int(frame.replacingOccurrences(of: ",", with: "")) ?? -1
-        }
-        let start = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
-        let end = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
-        start.tap()
-        XCTAssertTrue((110...130).contains(position()), current.label)
-        start.press(forDuration: 0.15, thenDragTo: end)
-        XCTAssertTrue((470...490).contains(position()), current.label)
-        app.buttons["Near frame"].tap()
-        let before = position()
-        start.press(forDuration: 0.15, thenDragTo: end)
-        XCTAssertTrue((before - 12...before - 6).contains(position()), current.label)
-        let input = position()
+        let chart = timeline(app)
+        XCTAssertFalse(app.buttons["Show progress"].exists)
+        XCTAssertFalse(app.buttons["Near frame"].exists)
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
+        XCTAssertEqual(position(chart), 0)
+        drag(chart, by: -0.3)
+        XCTAssertEqual(position(chart), 0)
+        drag(chart, by: 0.4, height: 0.08)
+        // UIKit starts reporting pan translation after the initial touch threshold.
+        let forward = position(chart)
+        XCTAssertTrue((430...490).contains(forward), "Dragged to frame \(forward)")
+        drag(chart, by: -0.1, height: 0.94)
+        let input = position(chart)
+        XCTAssertTrue((70...130).contains(forward - input), "Dragged back to frame \(input)")
         app.buttons["Add Input"].tap()
-        app.buttons["Next frame"].tap()
+        advanceOneFrame(chart)
         app.buttons["Add Response"].tap()
         app.buttons["Correct events"].tap()
         XCTAssertTrue(app.staticTexts["Show frame \(input)"].exists)
@@ -454,16 +470,33 @@ final class LaunchTests: XCTestCase {
         let app = launch()
         analyzeFixture(app, mechanical: true)
         app.buttons["Frame review"].tap()
+        let chart = timeline(app)
         let play = app.buttons["Play"]
-        XCTAssertTrue(play.waitForExistence(timeout: 12))
+        let faster = app.buttons["Faster"]
+        XCTAssertEqual(play.value as? String, "1×")
+        app.buttons["Slower"].tap()
+        XCTAssertEqual(play.value as? String, "0.5×")
         play.tap()
-        let next = app.buttons["Next frame"]
-        XCTAssertTrue(next.wait(for: \.isEnabled, toEqual: false, timeout: 12))
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 3))
+        faster.tap()
+        faster.tap()
+        faster.tap()
+        XCTAssertFalse(faster.isEnabled)
+        XCTAssertTrue(play.waitForExistence(timeout: 8))
+        XCTAssertEqual(play.value as? String, "2×")
+        XCTAssertEqual(position(chart), 1199)
+        drag(chart, by: 0.3)
+        XCTAssertEqual(position(chart), 1199)
+        app.buttons["Previous Press"].tap()
+        XCTAssertEqual(position(chart), 728)
+        let slower = app.buttons["Slower"]
+        for _ in 0..<5 { slower.tap() }
+        XCTAssertFalse(slower.isEnabled)
+        play.tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 3))
+        drag(chart, by: -0.3)
         XCTAssertTrue(play.waitForExistence(timeout: 3))
-        let frame = app.staticTexts["Current frame"]
-        XCTAssertEqual(frame.label.replacingOccurrences(of: ",", with: ""), "Frame 1199 / 1199")
-        app.buttons["Previous event"].tap()
-        XCTAssertTrue(frame.label.contains("740"), frame.label)
+        XCTAssertLessThan(position(chart), 728)
     }
 
     private func selectableRuns(_ app: XCUIApplication) -> XCUIElementQuery {
@@ -572,19 +605,18 @@ final class LaunchTests: XCTestCase {
         app.buttons["Try demo"].tap()
         XCTAssertTrue(app.buttons["Analyze"].waitForExistence(timeout: 8))
         app.buttons["Analyze"].tap()
-        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 30))
         XCTAssertEqual(app.staticTexts["Median latency"].label, "50.00 ms")
         let press = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Press 2'")).firstMatch
         for _ in 0..<4 where !press.isHittable { app.swipeUp() }
         press.tap()
         app.buttons["Review this press"].tap()
-        let current = app.staticTexts["Current frame"]
-        XCTAssertTrue(current.waitForExistence(timeout: 10))
-        XCTAssertTrue(current.label.contains("728"))
-        app.buttons["Forward ten frames"].tap()
-        XCTAssertTrue(current.label.contains("738"))
-        app.buttons["Back ten frames"].tap()
-        XCTAssertTrue(current.label.contains("728"))
+        let chart = timeline(app)
+        XCTAssertEqual(position(chart), 728)
+        app.buttons["Previous Press"].tap()
+        XCTAssertEqual(position(chart), 248)
+        app.buttons["Next Press"].tap()
+        XCTAssertEqual(position(chart), 728)
     }
 
     func testCalibrationReplay() {
