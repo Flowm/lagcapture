@@ -38,8 +38,9 @@ final class SupportTests: LagCaptureTestCase {
         app.buttons["Tutorial"].tap()
         XCTAssertTrue(app.buttons["Press the key"].waitForExistence(timeout: 10))
         app.buttons["Record your setup"].tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Choose New Live Run'"))
-            .firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Choose New Live Run'"))
+                .firstMatch.waitForExistence(timeout: 5))
     }
 
     func testSupportWithoutPermissions() {
@@ -52,11 +53,13 @@ final class SupportTests: LagCaptureTestCase {
         permissions.tap()
         let recovery = app.buttons["A recording was interrupted"]
         recovery.tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Recover recording'"))
-            .firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Recover recording'"))
+                .firstMatch.waitForExistence(timeout: 5))
         recovery.tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'LagCapture ' AND label CONTAINS 'iOS '"))
-            .firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'LagCapture ' AND label CONTAINS 'iOS '"))
+                .firstMatch.waitForExistence(timeout: 5))
         app.buttons["Share support details"].tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 5) || app.buttons["Copy"].exists)
     }

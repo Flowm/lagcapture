@@ -60,7 +60,8 @@ struct RegionEditor<Content: View>: View {
         .clipShape(RoundedRectangle(cornerRadius: fullScreen ? 0 : 15))
         .onChange(of: regions) { old, next in
             if (old.input != next.input && next.input.detectedContrast != nil)
-                || (old.response != next.response && next.response.detectedContrast != nil) {
+                || (old.response != next.response && next.response.detectedContrast != nil)
+            {
                 zoom = 1
                 pan = .zero
             }

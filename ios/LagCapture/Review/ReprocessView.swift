@@ -13,7 +13,8 @@ private struct TimingDraft {
     func applying(to settings: DetectionSettings) -> DetectionSettings? {
         guard minimumRest.isValid, minimumHold.isValid, maximumHold.isValid,
             let rest = minimumRest.value, let lower = minimumHold.value, let upper = maximumHold.value,
-            lower > 0, upper >= lower else { return nil }
+            lower > 0, upper >= lower
+        else { return nil }
         var result = settings
         result.minimumRest = rest
         result.minimumHold = lower

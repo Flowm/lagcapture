@@ -1,5 +1,5 @@
-import Foundation
 import CoreGraphics
+import Foundation
 import LagCaptureCore
 
 actor FrameCache {
@@ -40,7 +40,8 @@ struct TraceCache: Codable {
             let cache = try? PropertyListDecoder().decode(Self.self, from: data),
             cache.revision == Analysis.currentVersion, cache.fps == fps,
             cache.size == attributes.fileSize, cache.modified == attributes.contentModificationDate,
-            cache.trace.matches(analysis) {
+            cache.trace.matches(analysis)
+        {
             try Task.checkCancellation()
             return cache.trace
         }

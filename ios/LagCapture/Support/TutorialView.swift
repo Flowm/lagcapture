@@ -15,13 +15,16 @@ struct TutorialView: View {
     }
 
     private static let steps = [
-        Step(frame: 0, title: "At rest",
+        Step(
+            frame: 0, title: "At rest",
             explanation: "Keep the key and screen in one shot. Try moving the Input box over the key and Response over the target. Drag the bottom corner to resize.",
             action: "Press the key", icon: "keyboard"),
-        Step(frame: 126, title: "Key press",
+        Step(
+            frame: 126, title: "Key press",
             explanation: "The key is halfway down. This demo assumes the switch registers here. In Settings, choose the actuation point that fits your button.",
             action: "Show the flash", icon: "display"),
-        Step(frame: 134, title: "Screen flash",
+        Step(
+            frame: 134, title: "Screen flash",
             explanation: "The screen lights up eight frames later. At 240 fps that’s about 33 ms. LagCapture estimates the timing between frames for each press.",
             action: "Open Game Mode demo", icon: "play.fill"),
     ]
@@ -72,7 +75,9 @@ struct TutorialView: View {
                     Text("Start recording with the button released. Guide plays a high tone to press and a low tone to release. Stop recording to see the final results.")
                 }
                 DisclosureGroup("Import a video") {
-                    Text("Choose Import Video, then Photos or Files. Use the original high-speed recording. Scrub to just before several presses and try Auto-detect. Adjust the boxes and tap Analyze.")
+                    Text(
+                        "Choose Import Video, then Photos or Files. Use the original high-speed recording. Scrub to just before several presses and try Auto-detect. Adjust the boxes and tap Analyze."
+                    )
                     Text("If the export was slowed down, choose the known slowdown factor. Choose Keep file timing if you’re unsure.")
                 }
                 DisclosureGroup("Read the results") {
@@ -81,11 +86,15 @@ struct TutorialView: View {
                 }
                 DisclosureGroup("Check or correct a press") {
                     Text("Tap a point on the latency chart. Drag the signal timeline to scrub, then pinch to zoom in to individual frames.")
-                    Text("Use Add Input or Add Response for a missed event. Open the press below the chart to move an event or exclude the measurement. Undo reverses the last change.")
+                    Text(
+                        "Use Add Input or Add Response for a missed event. Open the press below the chart to move an event or exclude the measurement. Undo reverses the last change."
+                    )
                     Text("Detection Settings lets you adjust the boxes or timing. Reprocess replaces the results and clears corrections after confirmation.")
                 }
                 DisclosureGroup("Compare and share") {
-                    Text("Try Standard and Game Mode under Import Video. Analyze both. In Runs, tap Select, choose Standard first, then Game Mode and tap Compare. The first run is the baseline.")
+                    Text(
+                        "Try Standard and Game Mode under Import Video. Analyze both. In Runs, tap Select, choose Standard first, then Game Mode and tap Compare. The first run is the baseline."
+                    )
                     Text("Compare two to six runs. Export CSV includes one row per press. Check original videos for audio and location information before sharing.")
                 }
             }

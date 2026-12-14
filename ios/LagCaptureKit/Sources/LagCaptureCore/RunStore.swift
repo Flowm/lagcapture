@@ -112,7 +112,10 @@ public actor RunStore {
                 let run = try? JSONDecoder().decode(TestRun.self, from: data),
                 run.formatVersion == 1, (try? folder(run).lastPathComponent) == url.lastPathComponent,
                 let size = try? movie.resourceValues(forKeys: [.fileSizeKey]).fileSize
-            else { unreadable.append(url.lastPathComponent); continue }
+            else {
+                unreadable.append(url.lastPathComponent)
+                continue
+            }
             entries.append(LibraryEntry(run: run, movie: movie, bytes: Int64(size) + Int64(data.count)))
         }
         return (entries.sorted { $0.run.createdAt > $1.run.createdAt }, unreadable.sorted())

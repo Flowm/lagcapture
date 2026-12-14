@@ -18,7 +18,8 @@ func bundledDemoTiming(demo: DemoRecording) async throws {
 
     let expected = demo == .standard ? 0.060 : 0.030
     for regions in [DemoRecording.regions, found] {
-        let analysis = try await Replay.analyze(movie, nominalFPS: info.fps, regions: regions,
+        let analysis = try await Replay.analyze(
+            movie, nominalFPS: info.fps, regions: regions,
             settings: DemoRecording.settings, frameHeight: info.height)
         #expect(analysis.presses.count == 12)
         #expect(analysis.summary.measurements == 12)

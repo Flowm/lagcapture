@@ -30,7 +30,8 @@ for name in args.dropFirst(5) {
         print("Expected an iPhone 18 Pro portrait capture for \(name)")
         exit(1)
     }
-    let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+    let ctx = CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
         space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
     // Lay out both sizes in the same design coordinates. Never stretch the UI.
     let scale = CGFloat(width) / 1206
@@ -39,14 +40,18 @@ for name in args.dropFirst(5) {
     let navy = CGColor(srgbRed: 0.02, green: 0.105, blue: 0.175, alpha: 1)
     let teal = CGColor(srgbRed: 0.025, green: 0.32, blue: 0.34, alpha: 1)
     let gradient = CGGradient(colorsSpace: space, colors: [navy, teal] as CFArray, locations: nil)!
-    ctx.drawLinearGradient(gradient, start: CGPoint(x: 430, y: top), end: CGPoint(x: 850, y: 0),
+    ctx.drawLinearGradient(
+        gradient, start: CGPoint(x: 430, y: top), end: CGPoint(x: 850, y: 0),
         options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
 
     for (line, color, baseline) in [(title, NSColor.white, 212.0), (detail, mint, 338.0)] {
-        let text = CTLineCreateWithAttributedString(NSAttributedString(string: line, attributes: [
-            .font: NSFont.systemFont(ofSize: 110, weight: .bold), .foregroundColor: color,
-            .kern: -2,
-        ]))
+        let text = CTLineCreateWithAttributedString(
+            NSAttributedString(
+                string: line,
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: 110, weight: .bold), .foregroundColor: color,
+                    .kern: -2,
+                ]))
         let length = CTLineGetTypographicBounds(text, nil, nil, nil)
         precondition(length < 1110, "Caption too wide: \(line)")
         ctx.textPosition = CGPoint(x: (1206 - length) / 2, y: top - baseline)

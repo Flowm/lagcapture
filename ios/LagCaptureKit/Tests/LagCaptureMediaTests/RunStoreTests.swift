@@ -81,9 +81,11 @@ import Testing
     defer { try? FileManager.default.removeItem(at: root) }
     let draft = try await store.begin()
     try Data([1]).write(to: draft.movie)
-    let info = RecordingInfo(source: .file, recordedAt: nil, width: 3, height: 1, fps: 100,
+    let info = RecordingInfo(
+        source: .file, recordedAt: nil, width: 3, height: 1, fps: 100,
         duration: 2, codec: "test", transform: .identity)
-    let run = try await store.commit(draft, recording: info, details: RunDetails(),
+    let run = try await store.commit(
+        draft, recording: info, details: RunDetails(),
         analysis: Analysis.run(SequenceFrames()), appVersion: "1")
     let folder = root.appending(path: "invalid.lagrun")
     try FileManager.default.moveItem(at: root.appending(path: run.id + ".lagrun"), to: folder)

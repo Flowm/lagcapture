@@ -149,9 +149,12 @@ struct RunsView: View {
             } message: { _ in
                 Text("This can’t be undone. Original videos imported from Photos or Files are kept.")
             }
-            .alert("Discard this unfinished recording?", isPresented: Binding(
-                get: { discarding != nil }, set: { if !$0 { discarding = nil } }
-            ), presenting: discarding) { capture in
+            .alert(
+                "Discard this unfinished recording?",
+                isPresented: Binding(
+                    get: { discarding != nil }, set: { if !$0 { discarding = nil } }
+                ), presenting: discarding
+            ) { capture in
                 Button("Delete recording", role: .destructive) { library.discardCapture(capture) }
                 Button("Cancel", role: .cancel) {}
             } message: { capture in
@@ -304,7 +307,8 @@ private struct RunRow: View {
         let run = entry.run
         let stats = run.analysis.summary.statistics
         VStack(alignment: .leading, spacing: 6) {
-            let heading = typeSize.isAccessibilitySize
+            let heading =
+                typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
             heading {
@@ -327,8 +331,15 @@ private struct RunRow: View {
                     .accessibilityLabel("Comparison baseline")
                     .accessibilityHidden(!baseline)
                 ViewThatFits(in: .horizontal) {
-                    HStack { date; Spacer(); badge }
-                    VStack(alignment: .leading, spacing: 6) { date; badge }
+                    HStack {
+                        date
+                        Spacer()
+                        badge
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        date
+                        badge
+                    }
                 }
             } else {
                 date

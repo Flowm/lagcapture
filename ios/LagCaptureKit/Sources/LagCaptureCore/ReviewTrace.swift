@@ -21,13 +21,16 @@ public struct ReviewTrace: Codable, Sendable {
 
     public func matches(_ analysis: Analysis) -> Bool {
         guard points.count == analysis.frameCount, !points.isEmpty,
-            settings == analysis.settings, regions == analysis.regions else { return false }
+            settings == analysis.settings, regions == analysis.regions
+        else { return false }
         for (index, point) in points.enumerated() {
             let stamp = point.stamp
             guard stamp.number == index, stamp.presentationTime.isFinite, stamp.measurementTime.isFinite,
                 point.input.isFinite, point.response.isFinite, point.progress.isFinite,
-                index == 0 || (stamp.presentationTime > points[index - 1].stamp.presentationTime
-                    && stamp.measurementTime > points[index - 1].stamp.measurementTime) else { return false }
+                index == 0
+                    || (stamp.presentationTime > points[index - 1].stamp.presentationTime
+                        && stamp.measurementTime > points[index - 1].stamp.measurementTime)
+            else { return false }
         }
         return crossings.values.allSatisfy { points.indices.contains($0.frame) && $0.time.isFinite }
     }

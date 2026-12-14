@@ -53,10 +53,7 @@ struct LiveView: View {
             }
             if phase == .active && !showDetails { model.resume(defaults: .liveDefaults(from: library.entries)) }
         }
-        .sheet(isPresented: $showDetails, onDismiss: {
-            cameraStopped = false
-            if scenePhase == .active { model.resume(defaults: .liveDefaults(from: library.entries)) }
-        }) {
+        .sheet(isPresented: $showDetails, onDismiss: resumeAfterDetails) {
             Group {
                 if cameraStopped {
                     DetailsSheet(details: model.details, focusTitleOnAppear: false) { model.details = $0 }
@@ -70,6 +67,11 @@ struct LiveView: View {
             }
             .presentationDetents([.medium, .large])
         }
+    }
+
+    private func resumeAfterDetails() {
+        cameraStopped = false
+        if scenePhase == .active { model.resume(defaults: .liveDefaults(from: library.entries)) }
     }
 
     private func editDetails() {
@@ -94,7 +96,11 @@ struct LiveView: View {
                     cameraBar
                     Spacer(minLength: 0)
                     panel(wide: wide)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
+                        .onGeometryChange(for: CGFloat.self) {
+                            $0.size.height
+                        } action: {
+                            panelHeight = $0
+                        }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .environment(\.colorScheme, .dark)
@@ -144,11 +150,15 @@ struct LiveView: View {
                     .background(.black.opacity(0.65), in: Capsule())
             }
             Spacer(minLength: 0)
-            cameraButton(fit ? "Fill screen" : "Fit whole frame",
-                symbol: fit ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left") {
+            cameraButton(
+                fit ? "Fill screen" : "Fit whole frame",
+                symbol: fit ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left"
+            ) {
                 fit.toggle()
             }
-            Button { model.toggleGuide(forPlacement: search.searching) } label: {
+            Button {
+                model.toggleGuide(forPlacement: search.searching)
+            } label: {
                 HStack(spacing: 5) {
                     Image(systemName: model.rhythm ? "metronome.fill" : "metronome")
                     Text("Guide")
@@ -188,9 +198,11 @@ struct LiveView: View {
                 VStack(spacing: 6) {
                     Text(model.guidePress ? "Press" : "Release")
                         .font(.headline).foregroundStyle(model.guidePress ? Color.lagoon : .white)
-                    ProgressView(timerInterval: search.started...search.started.addingTimeInterval(RegionDiscovery.duration),
-                        countsDown: false) { Text("Keep repeating until both boxes are found.") }
-                        .font(.caption).tint(.lagoon)
+                    ProgressView(
+                        timerInterval: search.started...search.started.addingTimeInterval(RegionDiscovery.duration),
+                        countsDown: false
+                    ) { Text("Keep repeating until both boxes are found.") }
+                    .font(.caption).tint(.lagoon)
                 }
                 .task(id: search.request) { await model.guide(forPlacement: true) }
             } else if model.phase == .framing || model.phase == .locked {
@@ -207,7 +219,8 @@ struct LiveView: View {
 
     private var setupControls: some View {
         VStack(spacing: 2) {
-            RunSetupActions(actuationPoint: model.settings.actuationPoint, locked: model.phase == .locked,
+            RunSetupActions(
+                actuationPoint: model.settings.actuationPoint, locked: model.phase == .locked,
                 editDetails: editDetails, openSettings: { showSettings = true })
             if model.phase == .framing, let message = search.message {
                 HStack {
@@ -277,10 +290,12 @@ struct LiveView: View {
                     if let check = model.preview.setup {
                         NoiseGuidance(check: check, settings: model.settings, regions: model.regions)
                         if max(check.input.flicker, check.response.flicker) > 8 {
-                            Text(model.settings.flickerCompensation
-                                ? "Flicker reduction is on. Setup Check shows the original light levels."
-                                : "Unlock and try Reduce lighting flicker under Settings.")
-                                .font(.subheadline).foregroundStyle(.secondary)
+                            Text(
+                                model.settings.flickerCompensation
+                                    ? "Flicker reduction is on. Setup Check shows the original light levels."
+                                    : "Unlock and try Reduce lighting flicker under Settings."
+                            )
+                            .font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -402,8 +417,8 @@ struct CaptureReadings: View {
     }
 }
 
-private extension CaptureFormat {
-    var liveLabel: String { "\(height)p · \(fps) fps" }
+extension CaptureFormat {
+    fileprivate var liveLabel: String { "\(height)p · \(fps) fps" }
 }
 
 private struct LiveFormatMenu: View {

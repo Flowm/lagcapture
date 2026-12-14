@@ -126,7 +126,8 @@ final class LiveSession {
         phase = .starting
         lock = nil
         monitor?.cancel()
-        regions = regions == rotation.liveRegions(for: format)
+        regions =
+            regions == rotation.liveRegions(for: format)
             ? rotation.liveRegions(for: next) : regions.rescaled(from: format, to: next)
         format = next
         let previousCamera = camera

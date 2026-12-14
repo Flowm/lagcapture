@@ -32,8 +32,10 @@ final class CaptureTests: LagCaptureTestCase {
             guard choice.waitForExistence(timeout: 4) else { return XCTFail(app.debugDescription) }
             choice.tap()
             let selected = NSPredicate(format: "value == %@", option)
-            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selected, object: format)],
-                timeout: 6), .completed)
+            XCTAssertEqual(
+                XCTWaiter.wait(
+                    for: [XCTNSPredicateExpectation(predicate: selected, object: format)],
+                    timeout: 6), .completed)
             XCTAssertTrue(app.buttons["Lock"].waitForExistence(timeout: 4))
             if option.hasPrefix("1080p") { XCTAssertNotEqual(input.value as? String, original) }
         }
@@ -55,7 +57,8 @@ final class CaptureTests: LagCaptureTestCase {
         let input = app.descendants(matching: .any)["Move Input"]
         let original = input.frame
         let response = app.descendants(matching: .any)["Resize Response"]
-        XCTAssertGreaterThan(app.descendants(matching: .any)["Move Response"].frame.minY,
+        XCTAssertGreaterThan(
+            app.descendants(matching: .any)["Move Response"].frame.minY,
             app.buttons["Format"].frame.maxY)
         XCTAssertLessThan(response.frame.maxY, original.minY)
         XCTAssertLessThan(original.maxY, app.buttons["Run details"].frame.minY)
@@ -77,8 +80,9 @@ final class CaptureTests: LagCaptureTestCase {
         XCTAssertFalse(app.buttons["Settings"].exists)
         app.buttons["Setup Check"].tap()
         XCTAssertFalse(app.buttons["Key · 50%"].exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'low contrast'"))
-            .firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'low contrast'"))
+                .firstMatch.waitForExistence(timeout: 5))
         app.buttons["Done"].tap()
         start.tap()
         let reset = app.buttons["Reset"]

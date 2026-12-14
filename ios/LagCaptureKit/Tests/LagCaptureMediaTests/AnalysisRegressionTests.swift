@@ -226,9 +226,11 @@ struct RecordedPattern: Decodable, FrameSource {
     static func load(_ id: String) throws -> Self {
         let url = realDirectory.appending(path: id + "-luma.json")
         let pattern = try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
-        try #require(!pattern.samples.isEmpty && pattern.samples.allSatisfy {
-            $0.count == 3 && UInt8(exactly: $0[1]) != nil && UInt8(exactly: $0[2]) != nil
-        })
+        try #require(
+            !pattern.samples.isEmpty
+                && pattern.samples.allSatisfy {
+                    $0.count == 3 && UInt8(exactly: $0[1]) != nil && UInt8(exactly: $0[2]) != nil
+                })
         return pattern
     }
 
@@ -263,7 +265,8 @@ struct RecordedPattern: Decodable, FrameSource {
     }
 
     func checkEdges(_ report: Analysis) throws {
-        let inputs = crossings(1), responses = crossings(2)
+        let inputs = crossings(1)
+        let responses = crossings(2)
         try #require(inputs.count == pressCount && responses.count == pressCount)
         #expect(report.frameCount == samples.count)
         #expect(report.gapCount == gapCount)
@@ -285,7 +288,8 @@ func recordedCalibrationEdges(id: String) async throws {
     try pattern.checkEdges(report)
 
     // Check the requested delay separately with a deterministic display clock.
-    let display = CalibrationPattern(refreshHz: Int(pattern.refreshHz.rounded()), travelFrames: pattern.travelFrames,
+    let display = CalibrationPattern(
+        refreshHz: Int(pattern.refreshHz.rounded()), travelFrames: pattern.travelFrames,
         crossingPercent: Int(pattern.actuationPoint * 100), delayFrames: pattern.delayFrames)
     let ideal = Scenario(fps: Int(pattern.fps), seed: 1, pattern: display)
     let simulated = try await repeatedAnalysis(SyntheticFrames(ideal), point: pattern.actuationPoint)

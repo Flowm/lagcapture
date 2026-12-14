@@ -179,7 +179,8 @@ func interpolatesProgress(point: Double) async throws {
     var frames = try SequenceFrames(input: {
         $0 < 50 || $0 >= 150 ? 0 : UInt8(min(100, ($0 - 49) * 5))
     })
-    frames.regions = FrameRegions(input: .init(x: 0, y: 0, width: 2, height: 1, detectedContrast: 100),
+    frames.regions = FrameRegions(
+        input: .init(x: 0, y: 0, width: 2, height: 1, detectedContrast: 100),
         response: frames.regions.response)
     let report = try await Analysis.run(frames, settings: settings)
     let press = try #require(report.presses.first)
@@ -205,9 +206,11 @@ func interpolatesProgress(point: Double) async throws {
 }
 
 @Test func lowActuationKeepsResponseAndGapInTheSearchWindow() async throws {
-    let frames = try SequenceFrames(gaps: [51], response: { $0 == 52 ? 200 : 0 }, input: {
-        $0 < 50 || $0 >= 175 ? 0 : UInt8(min(100, $0 - 49))
-    })
+    let frames = try SequenceFrames(
+        gaps: [51], response: { $0 == 52 ? 200 : 0 },
+        input: {
+            $0 < 50 || $0 >= 175 ? 0 : UInt8(min(100, $0 - 49))
+        })
     var settings = DetectionSettings()
     settings.actuationPoint = 0.015
     let report = try await Analysis.run(frames, settings: settings)
@@ -220,10 +223,12 @@ func interpolatesProgress(point: Double) async throws {
 
 @Test(arguments: [0.1, 0.25, 0.5, 0.9])
 func stationaryOffsetDoesNotShortenRest(point: Double) async throws {
-    let frames = try SequenceFrames(response: { $0 >= 90 ? 200 : 0 }, input: { i in
-        if (75..<125).contains(i) { return 100 }
-        return i == 0 ? 0 : 1
-    })
+    let frames = try SequenceFrames(
+        response: { $0 >= 90 ? 200 : 0 },
+        input: { i in
+            if (75..<125).contains(i) { return 100 }
+            return i == 0 ? 0 : 1
+        })
     var settings = DetectionSettings()
     settings.actuationPoint = point
     let report = try await Analysis.run(frames, settings: settings)
@@ -240,7 +245,8 @@ func interpolateFromSubthresholdPredecessor(point: Double) async throws {
         if i == 49 { return 15 }
         return (50..<120).contains(i) ? 100 : 0
     })
-    frames.regions = .init(input: .init(x: 0, y: 0, width: 2, height: 1, detectedContrast: 100),
+    frames.regions = .init(
+        input: .init(x: 0, y: 0, width: 2, height: 1, detectedContrast: 100),
         response: frames.regions.response)
     var settings = DetectionSettings()
     settings.actuationPoint = point

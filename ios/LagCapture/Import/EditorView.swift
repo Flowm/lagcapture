@@ -35,7 +35,8 @@ struct EditorView: View {
         }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 6) {
-                RunSetupActions(actuationPoint: session.settings.actuationPoint,
+                RunSetupActions(
+                    actuationPoint: session.settings.actuationPoint,
                     editDetails: { showDetails = true }, openSettings: { showSettings = true })
                 Button {
                     library.analyze(session)
@@ -69,7 +70,9 @@ struct EditorView: View {
                 }
             }
         } message: { hint in
-            Text("Most Holds last about \(hint.rawValue) seconds in this file. Only correct a known slow-motion export. The live guide uses a 500 ms Hold and calibration uses about 1 second.")
+            Text(
+                "Most Holds last about \(hint.rawValue) seconds in this file. Only correct a known slow-motion export. The live guide uses a 500 ms Hold and calibration uses about 1 second."
+            )
         }
     }
 

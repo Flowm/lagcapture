@@ -6,7 +6,8 @@ struct PrivacyView: View {
             Section {
                 Text("LagCapture analyzes video on your iPhone. It sends no recordings or results to the developer and uses no analytics or tracking.")
                 if let address = Bundle.main.object(forInfoDictionaryKey: "PrivacyPolicyURL") as? String,
-                    let url = URL(string: address) {
+                    let url = URL(string: address)
+                {
                     Link("Privacy policy", destination: url)
                 }
             }

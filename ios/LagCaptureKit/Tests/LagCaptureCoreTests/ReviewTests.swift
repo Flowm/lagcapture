@@ -158,9 +158,10 @@ private func snapshot(_ frames: SequenceFrames) async throws -> (TestRun, Review
 }
 
 @Test func addingEarlyResponseRestoresThePress() async throws {
-    let (run, trace) = try await snapshot(SequenceFrames(
-        response: { $0 >= 52 ? 200 : 0 },
-        input: { $0 < 50 || $0 >= 150 ? 0 : UInt8(min(100, ($0 - 49) * 10)) }))
+    let (run, trace) = try await snapshot(
+        SequenceFrames(
+            response: { $0 >= 52 ? 200 : 0 },
+            input: { $0 < 50 || $0 >= 150 ? 0 : UInt8(min(100, ($0 - 49) * 10)) }))
     #expect(run.analysis.summary.early == 1)
     let removed = try run.applying(.delete(press: 1, event: .response), trace: trace)
     let before = try removed.addingEvent(.response, at: 49, trace: trace)
@@ -171,7 +172,8 @@ private func snapshot(_ frames: SequenceFrames) async throws -> (TestRun, Review
 }
 
 @Test func acceptedEventsSurviveDetectorChangesAndLegacyUndo() async throws {
-    let frames = try SequenceFrames(end: 260,
+    let frames = try SequenceFrames(
+        end: 260,
         response: { (65..<100).contains($0) || $0 >= 155 ? 200 : 0 },
         input: { i in
             if (50..<100).contains(i) { return 100 }

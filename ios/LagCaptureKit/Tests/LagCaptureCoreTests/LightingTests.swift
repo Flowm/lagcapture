@@ -58,10 +58,12 @@ import Testing
 }
 
 @Test func changedRestRecoversAfterRelease() async throws {
-    var frames = try SequenceFrames(end: 930, response: { $0 % 200 >= 165 ? 200 : 0 },
+    var frames = try SequenceFrames(
+        end: 930, response: { $0 % 200 >= 165 ? 200 : 0 },
         input: { $0 % 200 >= 150 ? 100 : 0 })
     frames.samples = frames.samples.map { f in
-        RegionFrame(stamp: f.stamp, input: f.input.map { $0 + (f.stamp.number >= 100 ? 24 : 0) },
+        RegionFrame(
+            stamp: f.stamp, input: f.input.map { $0 + (f.stamp.number >= 100 ? 24 : 0) },
             response: f.response)
     }
     let report = try await Analysis.run(frames)

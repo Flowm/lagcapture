@@ -168,8 +168,7 @@ final class RunLibrary {
     }
 
     func refreshRecovery() {
-        do { pending = try SavedCapture.pending(in: captureDirectory) }
-        catch { problem = error.localizedDescription }
+        do { pending = try SavedCapture.pending(in: captureDirectory) } catch { problem = error.localizedDescription }
     }
 
     func discardCapture(_ capture: SavedCapture) {
@@ -195,7 +194,8 @@ final class RunLibrary {
 
     func reprocess(_ run: TestRun, settings: DetectionSettings, regions: FrameRegions) {
         perform(.analyzing) { [self] in
-            try await Replay.reprocess(run, settings: settings, regions: regions, in: store,
+            try await Replay.reprocess(
+                run, settings: settings, regions: regions, in: store,
                 progress: reporter(duration: run.recording.duration * settings.timeScale))
             try await refreshLibrary()
         }

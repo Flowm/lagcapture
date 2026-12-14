@@ -7,10 +7,11 @@ enum DemoMovies {
     static func generate(in directory: URL) async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for demo in DemoRecording.allCases {
-            let delays = switch demo {
-            case .standard: [15, 13, 18, 12, 14, 17, 16, 15, 11, 13, 19, 16]
-            case .gameMode: [8, 6, 9, 10, 7, 5, 6, 11, 8, 9, 4, 7]
-            }
+            let delays =
+                switch demo {
+                case .standard: [15, 13, 18, 12, 14, 17, 16, 15, 11, 13, 19, 16]
+                case .gameMode: [8, 6, 9, 10, 7, 5, 6, 11, 8, 9, 4, 7]
+                }
             let movie = directory.appending(path: demo.resource + ".mov")
             try await writeMovie(to: movie, delays: delays)
             print(movie.lastPathComponent)
@@ -19,9 +20,11 @@ enum DemoMovies {
 
     private static func writeMovie(to url: URL, delays: [Int]) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: 640, AVVideoHeightKey: 360,
-        ])
+        let input = AVAssetWriterInput(
+            mediaType: .video,
+            outputSettings: [
+                AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: 640, AVVideoHeightKey: 360,
+            ])
         input.mediaTimeScale = 240
         let attributes = CVPixelBufferCreationAttributes(
             pixelFormatType: .init(rawValue: kCVPixelFormatType_32BGRA), size: .init(width: 640, height: 360))
@@ -56,10 +59,13 @@ enum DemoMovies {
         canvas.translateBy(x: 0, y: 360)
         canvas.scaleBy(x: 1, y: -1)
         func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ radius: CGFloat, _ rgb: Int) {
-            canvas.setFillColor(red: CGFloat(rgb >> 16) / 255, green: CGFloat(rgb >> 8 & 255) / 255,
+            canvas.setFillColor(
+                red: CGFloat(rgb >> 16) / 255, green: CGFloat(rgb >> 8 & 255) / 255,
                 blue: CGFloat(rgb & 255) / 255, alpha: 1)
-            canvas.addPath(CGPath(roundedRect: CGRect(x: x, y: y, width: w, height: h),
-                cornerWidth: radius, cornerHeight: radius, transform: nil))
+            canvas.addPath(
+                CGPath(
+                    roundedRect: CGRect(x: x, y: y, width: w, height: h),
+                    cornerWidth: radius, cornerHeight: radius, transform: nil))
             canvas.fillPath()
         }
         rect(0, 0, 640, 360, 0, 0x182940)

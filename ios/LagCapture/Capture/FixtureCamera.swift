@@ -28,7 +28,10 @@
         }
 
         func monitor(_ next: LiveFeed) {
-            guard !previewOnly else { next.finish(); return }
+            guard !previewOnly else {
+                next.finish()
+                return
+            }
             stopped = false
             playback?.cancel()
             feed = next

@@ -34,8 +34,11 @@ nonisolated struct SignalOverview: Sendable {
     }
 
     init(_ trace: ReviewTrace, settings: DetectionSettings) {
-        let minimum = Double(max(trace.regions.input.threshold(settings.inputThreshold),
-            trace.regions.response.threshold(settings.responseThreshold))) * 2
+        let minimum =
+            Double(
+                max(
+                    trace.regions.input.threshold(settings.inputThreshold),
+                    trace.regions.response.threshold(settings.responseThreshold))) * 2
         peak = trace.points.reduce(minimum) { max($0, $1.input, $1.response) }
         input = Series(trace, \.input, peak: peak)
         response = Series(trace, \.response, peak: peak)
@@ -177,8 +180,9 @@ struct SignalChart: View {
                 }
                 context.stroke(path, with: .color(color), lineWidth: width)
                 let level = y(point[keyPath: series.value] / overview.peak)
-                let dot = Path(ellipseIn: CGRect(
-                    x: x(point.stamp.measurementTime) - 4, y: level - 4, width: 8, height: 8))
+                let dot = Path(
+                    ellipseIn: CGRect(
+                        x: x(point.stamp.measurementTime) - 4, y: level - 4, width: 8, height: 8))
                 context.fill(dot, with: .color(color))
                 context.stroke(dot, with: .color(.primary), lineWidth: 1)
             }

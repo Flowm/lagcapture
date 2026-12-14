@@ -26,9 +26,11 @@ public struct RegionDiscovery: Sendable {
     /// so the capture queue never retains buffers from the camera pool.
     public mutating func sample(_ base: UnsafeRawPointer, stride: Int, time: Double, width: Int, height: Int) {
         guard width == self.width, height == self.height, columns >= 4, rows >= 4,
-            stride >= width, needsSample(at: time) else { return }
+            stride >= width, needsSample(at: time)
+        else { return }
         let bytes = base.assumingMemoryBound(to: UInt8.self)
-        let cols = columns, lines = rows
+        let cols = columns
+        let lines = rows
         let pixels = [UInt8](unsafeUninitializedCapacity: cols * lines) { out, count in
             for y in 0..<lines {
                 let top = bytes + ((4 * y + 1) * height / (4 * lines)) * stride
@@ -78,7 +80,9 @@ public struct RegionDiscovery: Sendable {
         var last = [Int](repeating: -1, count: count)
         for t in 2..<(frames.count - 1) {
             try Task.checkCancellation()
-            let a = frames[t - 2], b = frames[t], c = frames[t + 1]
+            let a = frames[t - 2]
+            let b = frames[t]
+            let c = frames[t + 1]
             for i in 0..<count {
                 let change = Int(min(b[i], c[i])) - Int(a[i])
                 guard change >= 32 else { continue }
@@ -104,7 +108,8 @@ public struct RegionDiscovery: Sendable {
             let neighbors = [i - columns - 1, i - columns + 1, i + columns - 1, i + columns + 1]
             guard neighbors.allSatisfy({ levels[$0] >= threshold }) else { continue }
             if (levels[i - columns] >= threshold && levels[i + columns] >= threshold)
-                || (levels[i - 1] >= threshold && levels[i + 1] >= threshold) {
+                || (levels[i - 1] >= threshold && levels[i + 1] >= threshold)
+            {
                 on[i] = true
             }
         }
@@ -112,9 +117,14 @@ public struct RegionDiscovery: Sendable {
         for seed in on.indices where on[seed] {
             var stack = [seed]
             on[seed] = false
-            var left = columns, right = 0, top = rows, bottom = 0, count = 0
+            var left = columns
+            var right = 0
+            var top = rows
+            var bottom = 0
+            var count = 0
             while let i = stack.popLast() {
-                let x = i % columns, y = i / columns
+                let x = i % columns
+                let y = i / columns
                 left = min(left, x)
                 right = max(right, x)
                 top = min(top, y)
@@ -128,7 +138,10 @@ public struct RegionDiscovery: Sendable {
             }
             let box = Patch(x: left, y: top, w: right - left + 1, h: bottom - top + 1)
             if box.w >= 2, box.h >= 2, count >= 5, count * 2 >= box.area,
-                box.area * 2 < levels.count { result.append(box) }
+                box.area * 2 < levels.count
+            {
+                result.append(box)
+            }
         }
         return result.sorted { $0.area > $1.area }
     }
@@ -141,7 +154,8 @@ public struct RegionDiscovery: Sendable {
             }
             return sum / box.area
         }
-        let low = values.min()!, high = values.max()!
+        let low = values.min()!
+        let high = values.max()!
         let span = high - low
         guard span >= 32 else { return nil }
         var edges = [Int]()
@@ -150,7 +164,8 @@ public struct RegionDiscovery: Sendable {
             let mid = low + span / 2
             guard values[t - 1] < mid, values[t] >= mid, values[t + 1] >= mid, values[t + 2] >= mid,
                 times[t] - times[0] >= 0.15,
-                times[t] - (edges.last.map { times[$0] } ?? -.infinity) > 0.3 else { continue }
+                times[t] - (edges.last.map { times[$0] } ?? -.infinity) > 0.3
+            else { continue }
             edges.append(t)
             steps.append(values[t + 1] - values[t - 2])
         }
@@ -162,9 +177,11 @@ public struct RegionDiscovery: Sendable {
 
     private func precedes(_ a: Flash, _ b: Flash) -> Bool {
         let matches = b.edges.count { end in
-            guard let start = a.edges.min(by: {
-                abs(times[$0] - times[end]) < abs(times[$1] - times[end])
-            }) else { return false }
+            guard
+                let start = a.edges.min(by: {
+                    abs(times[$0] - times[end]) < abs(times[$1] - times[end])
+                })
+            else { return false }
             return times[start] < times[end] && times[end] - times[start] <= 0.5
         }
         return matches >= 2 && matches * 2 >= max(a.edges.count, b.edges.count)
@@ -182,12 +199,14 @@ public struct RegionDiscovery: Sendable {
                 times.lastIndex { $0 <= times[edge] + offset }.map { frames[$0] }
             }
             guard let before = at(-0.22), let quiet = at(-0.32),
-                times.last! >= times[edge] + 0.07, let held = at(0.055), let later = at(0.07) else { continue }
+                times.last! >= times[edge] + 0.07, let held = at(0.055), let later = at(0.07)
+            else { continue }
             events += 1
             let moving = frames[edge - 1]
             let approach = [-0.04, -0.08, -0.12, -0.16].compactMap(at)
             for i in sums.indices {
-                let rest = Int(before[i]), down = Int(held[i])
+                let rest = Int(before[i])
+                let down = Int(held[i])
                 let residual = abs(down - Int(moving[i])) + abs(down - Int(later[i]))
                 let drift = abs(rest - Int(quiet[i])) + abs(rest - Int(frames[0][i]))
                 // Prefer the last moving edge at contact over a hand entering
@@ -247,8 +266,10 @@ public struct RegionDiscovery: Sendable {
         if early && (deltas.count != edges.count || deltas.contains(where: { $0 < 24 })) { return nil }
         let contrast = deltas.sorted()[deltas.count / 2]
         guard contrast >= 24 else { return nil }
-        let x = box.x * width / columns, y = box.y * height / rows
-        return FrameRegion(x: x, y: y, width: (box.x + box.w) * width / columns - x,
+        let x = box.x * width / columns
+        let y = box.y * height / rows
+        return FrameRegion(
+            x: x, y: y, width: (box.x + box.w) * width / columns - x,
             height: (box.y + box.h) * height / rows - y,
             detectedContrast: UInt8(contrast))
     }
@@ -266,9 +287,11 @@ public struct RegionDiscovery: Sendable {
         // Keep the whole bar for Progress, even when it fills in one refresh.
         var button: Patch?
         for other in flashes.dropFirst() where other.strength * 2 >= strongest.strength {
-            let a = strongest.box, b = other.box
+            let a = strongest.box
+            let b = other.box
             guard min(a.w, b.w) * 2 >= max(a.w, b.w), min(a.h, b.h) * 2 >= max(a.h, b.h),
-                !a.intersects(b) else { continue }
+                !a.intersects(b)
+            else { continue }
             let otherFirst = precedes(other, strongest)
             let strongestFirst = precedes(strongest, other)
             guard otherFirst || strongestFirst else { continue }
@@ -282,10 +305,13 @@ public struct RegionDiscovery: Sendable {
             // Tiny fragments of a moving hand can dominate the first two
             // flashes. Wait for the full scan below the area cap in Flash.score.
             guard screen.box.area >= Flash.fullWeightArea, let last = times.last,
-                let edge = screen.edges.last, last - times[edge] >= 0.15 else { return nil }
+                let edge = screen.edges.last, last - times[edge] >= 0.15
+            else { return nil }
             if let button {
                 guard button.area >= Flash.fullWeightArea else { return nil }
-            } else if screen.edges.count < 3 { return nil }
+            } else if screen.edges.count < 3 {
+                return nil
+            }
         }
         if button == nil {
             guard let motionBox = try motion(before: screen) else { return nil }
@@ -293,16 +319,19 @@ public struct RegionDiscovery: Sendable {
                 // Require a new press to confirm the same moving edge. Two
                 // snapshots of a single hold provide no additional evidence.
                 guard let prior = try motion(before: screen, excludingLast: true),
-                    motionBox.stable(comparedWith: prior) else { return nil }
+                    motionBox.stable(comparedWith: prior)
+                else { return nil }
             }
             button = motionBox
         }
         guard let button else { return nil }
         let b = screen.box
-        let dx = b.w / 4, dy = b.h / 4
+        let dx = b.w / 4
+        let dy = b.h / 4
         let center = Patch(x: b.x + dx, y: b.y + dy, w: b.w - 2 * dx, h: b.h - 2 * dy)
         guard let input = region(button, edges: screen.edges, early: early),
-            let response = region(center, edges: screen.edges, early: early) else { return nil }
+            let response = region(center, edges: screen.edges, early: early)
+        else { return nil }
         return FrameRegions(input: input, response: response)
     }
 }

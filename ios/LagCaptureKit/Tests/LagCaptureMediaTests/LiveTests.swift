@@ -10,11 +10,12 @@ import Testing
     let hd240 = CaptureFormat(width: 1280, height: 720, fps: 240)
     let hd120 = CaptureFormat(width: 1280, height: 720, fps: 120)
     let full120 = CaptureFormat(width: 1920, height: 1080, fps: 120)
-    #expect(all == [
-        hd240, .diagnostic, hd120, full120,
-        CaptureFormat(width: 1280, height: 720, fps: 60),
-        CaptureFormat(width: 1920, height: 1080, fps: 60),
-    ])
+    #expect(
+        all == [
+            hd240, .diagnostic, hd120, full120,
+            CaptureFormat(width: 1280, height: 720, fps: 60),
+            CaptureFormat(width: 1920, height: 1080, fps: 60),
+        ])
     #expect(all.first == hd240)
     #expect(CaptureFormat.supported { $0 == .diagnostic || $0 == hd120 }.first == .diagnostic)
     #expect(CaptureFormat.supported { $0.fps < 240 }.first == hd120)
@@ -27,7 +28,8 @@ import Testing
             let regions = rotation.liveRegions(for: format)
             let portrait = rotation == .portrait || rotation == .upsideDown
             let viewport = portrait ? CGSize(width: 402, height: 874) : CGSize(width: 754, height: 402)
-            let map = VideoGeometry(size: CGSize(width: format.width, height: format.height),
+            let map = VideoGeometry(
+                size: CGSize(width: format.width, height: format.height),
                 orientation: rotation.transform(for: format), viewport: viewport, fill: true)
             let response = map.display(regions.response)
             let input = map.display(regions.input)
@@ -113,12 +115,15 @@ import Testing
 
 private func provisionalTake(in folder: URL) throws -> SavedCapture {
     let url = folder.appending(path: "Camera-\(UUID()).mov")
-    let lock = CameraLock(exposureSeconds: 0.001, iso: 100, lensPosition: 0.5,
+    let lock = CameraLock(
+        exposureSeconds: 0.001, iso: 100, lensPosition: 0.5,
         redGain: 1.5, greenGain: 1, blueGain: 1.2)
-    var capture = LiveCapture(format: .diagnostic, lock: lock, setup: nil,
+    var capture = LiveCapture(
+        format: .diagnostic, lock: lock, setup: nil,
         cameraDrops: 0, writerStalls: 0, previewDrops: 0, maxCallbackMS: 0)
     capture.incomplete = true
-    let take = SavedCapture(url: url, date: Date(), device: "Test", capture: capture,
+    let take = SavedCapture(
+        url: url, date: Date(), device: "Test", capture: capture,
         regions: CameraRotation.portrait.liveRegions(for: .diagnostic), settings: .init(), details: .init())
     try take.checkpoint()
     return take
@@ -155,7 +160,8 @@ func emptyTakeCleanupRequiresFailureOrRelaunch(emptyFile: Bool) throws {
     let take = try provisionalTake(in: folder)
     try Data([1]).write(to: take.url)
     let region = RegionCheck(noise: 1, flicker: 2, contrast: 10, clippedFraction: 0)
-    let setup = SetupCheck(input: region, response: region, samples: 121,
+    let setup = SetupCheck(
+        input: region, response: region, samples: 121,
         unstableResponse: false, heightWarning: false)
     _ = try take.checkpoint(setup: setup, metrics: nil, incomplete: true)
     #expect(try SavedCapture.pending(in: folder).first?.capture.setup == setup)
@@ -239,7 +245,8 @@ func emptyTakeCleanupRequiresFailureOrRelaunch(emptyFile: Bool) throws {
     #expect(final.summary.measurements == 2)
     #expect(abs(try #require(final.summary.statistics).median - 0.05) < 0.0001)
 
-    let separated = FrameRegions(input: scenario.regions.input,
+    let separated = FrameRegions(
+        input: scenario.regions.input,
         response: FrameRegion(x: 288, y: 0, width: 192, height: 48))
     try await Replay.reprocess(restored, settings: settings, regions: separated, in: store)
     let changed = try #require(try await store.library().first?.run)
@@ -254,9 +261,11 @@ func emptyTakeCleanupRequiresFailureOrRelaunch(emptyFile: Bool) throws {
     var fileSettings = settings
     fileSettings.timeScale = 0.25
     fileSettings.actuationPoint = 0.7
-    let analysis = try await Replay.analyze(imported.movie, nominalFPS: fileInfo.fps,
+    let analysis = try await Replay.analyze(
+        imported.movie, nominalFPS: fileInfo.fps,
         regions: scenario.regions, settings: fileSettings)
-    _ = try await store.commit(imported, recording: fileInfo, details: RunDetails(),
+    _ = try await store.commit(
+        imported, recording: fileInfo, details: RunDetails(),
         analysis: analysis, appVersion: "1")
     let defaults = DetectionSettings.liveDefaults(from: try await store.library())
     #expect(defaults.actuationPoint == 0.7)

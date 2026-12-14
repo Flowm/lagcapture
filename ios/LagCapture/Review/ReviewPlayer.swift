@@ -124,8 +124,10 @@ struct ReviewPlayer: View {
                 }.disabled(saving || playing || edit != nil)
             }
         }
-        .confirmationDialog("Restore the run to before your edits and clear undo history?",
-            isPresented: $confirmingReset, titleVisibility: .visible) {
+        .confirmationDialog(
+            "Restore the run to before your edits and clear undo history?",
+            isPresented: $confirmingReset, titleVisibility: .visible
+        ) {
             Button("Reset corrections", role: .destructive) { save(run.restoringBaseline()) }
         }
         .task {
@@ -365,8 +367,7 @@ struct ReviewPlayer: View {
     }
 
     private func history(_ redo: Bool, _ trace: ReviewTrace) {
-        do { try save(run.changingHistory(redo: redo, trace: trace)) }
-        catch { problem = error.localizedDescription }
+        do { try save(run.changingHistory(redo: redo, trace: trace)) } catch { problem = error.localizedDescription }
     }
 
     private func save(_ updated: TestRun) {

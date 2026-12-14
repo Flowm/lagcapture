@@ -2,10 +2,10 @@ import Foundation
 import LagCaptureCore
 import Testing
 
-private extension RecordedPattern {
+extension RecordedPattern {
     // Subtract the two sampling brackets directly, before any detector logic.
     // Include both crossing intervals when checking for gaps, in either order.
-    func opticalIntervals(rising: Bool, threshold: Int) throws -> [ClosedRange<Double>] {
+    fileprivate func opticalIntervals(rising: Bool, threshold: Int) throws -> [ClosedRange<Double>] {
         let inputs = crossings(1, rising: rising, threshold: threshold)
         let responses = crossings(2, rising: rising, threshold: threshold)
         try #require(inputs.count == responses.count)
@@ -32,9 +32,11 @@ struct OpticalTrace: Sendable {
     let covered, simultaneous, shorter, flagged: Int
 
     static let recordings = [
-        OpticalTrace(id: "16b146e9", rises: 26, falls: 25, medianMS: 29.09,
+        OpticalTrace(
+            id: "16b146e9", rises: 26, falls: 25, medianMS: 29.09,
             covered: 7, simultaneous: 19, shorter: 13, flagged: 0),
-        OpticalTrace(id: "9508db1a", rises: 29, falls: 30, medianMS: 62.33,
+        OpticalTrace(
+            id: "9508db1a", rises: 29, falls: 30, medianMS: 62.33,
             covered: 10, simultaneous: 24, shorter: 12, flagged: 1),
     ]
 }
@@ -54,9 +56,10 @@ func recordedCalibrationTiming(expected: OpticalTrace) throws {
         let bias = delays.reduce(0, +) / Double(delays.count) - requested
         let covered = rises.count { $0.contains(requested) }
         let simultaneous = falls.count { midpoint($0) == 0 }
-        print("Optical \(id) luma \(level): median \(String(format: "%.2f", median * 1000)) ms, "
-            + "bias \(String(format: "%.2f", bias * 1000)) ms, covered \(covered)/\(rises.count), "
-            + "same-frame releases \(simultaneous)/\(falls.count)")
+        print(
+            "Optical \(id) luma \(level): median \(String(format: "%.2f", median * 1000)) ms, "
+                + "bias \(String(format: "%.2f", bias * 1000)) ms, covered \(covered)/\(rises.count), "
+                + "same-frame releases \(simultaneous)/\(falls.count)")
         #expect(abs(median * 1000 - expected.medianMS) < 0.01)
         #expect(bias < -pattern.framePeriod)
         #expect(falls.allSatisfy { $0.contains(0) })
