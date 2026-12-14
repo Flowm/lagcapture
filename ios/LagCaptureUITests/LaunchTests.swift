@@ -71,7 +71,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertEqual(input.value as? String, original)
     }
 
-    private func detectLiveCalibration(_ app: XCUIApplication) {
+    private func detectCalibration(_ app: XCUIApplication) {
         app.buttons["Auto-detect"].tap()
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 45))
     }
@@ -96,7 +96,7 @@ final class LaunchTests: XCTestCase {
         app.buttons["Fit whole frame"].tap()
         XCTAssertEqual(input.frame.height, original.height, accuracy: 1)
         XCTAssertEqual(input.value as? String, placement)
-        detectLiveCalibration(app)
+        detectCalibration(app)
         chooseKey(app)
         let guide = app.buttons["Rhythm guide"]
         guide.tap()
@@ -164,7 +164,7 @@ final class LaunchTests: XCTestCase {
         guard lock.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         let input = app.descendants(matching: .any)["Move Input"]
         let initial = input.value as? String
-        detectLiveCalibration(app)
+        detectCalibration(app)
         XCTAssertNotEqual(input.value as? String, initial)
         let rhythm = app.buttons["Rhythm guide"]
         XCTAssertEqual(rhythm.label, "Rhythm guide off")
@@ -331,15 +331,11 @@ final class LaunchTests: XCTestCase {
         importMovie(app)
         let input = app.descendants(matching: .any)["Move Input"]
         let original = input.value as? String
-        let detect = app.buttons["Auto-detect"]
-        detect.tap()
-        let undo = app.buttons["Undo"]
-        XCTAssertTrue(undo.waitForExistence(timeout: 12))
+        detectCalibration(app)
         XCTAssertEqual(input.value as? String, "32,120,192,48")
-        undo.tap()
+        app.buttons["Undo"].tap()
         XCTAssertEqual(input.value as? String, original)
-        detect.tap()
-        XCTAssertTrue(undo.waitForExistence(timeout: 12))
+        detectCalibration(app)
         chooseKey(app)
         app.buttons["Analyze"].tap()
         XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 12))
@@ -349,15 +345,12 @@ final class LaunchTests: XCTestCase {
     func testLiveAutoDetect() {
         let app = launch()
         app.buttons["New Live Run"].tap()
-        let detect = app.buttons["Auto-detect"]
-        XCTAssertTrue(detect.waitForExistence(timeout: 6))
-        detect.tap()
-        let undo = app.buttons["Undo"]
-        XCTAssertTrue(undo.waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["Auto-detect"].waitForExistence(timeout: 6))
+        detectCalibration(app)
         let input = app.descendants(matching: .any)["Move Input"]
         XCTAssertEqual(input.value as? String, "32,120,192,48")
         XCTAssertTrue(app.buttons["Fill screen"].exists)
-        undo.tap()
+        app.buttons["Undo"].tap()
         XCTAssertNotEqual(input.value as? String, "32,120,192,48")
         XCTAssertTrue(app.buttons["Lock"].isEnabled)
     }
@@ -561,11 +554,15 @@ final class LaunchTests: XCTestCase {
         drag(chart, by: -0.1, height: 0.94)
         let input = position(chart)
         XCTAssertTrue((70...130).contains(forward - input), "Dragged back to frame \(input)")
+        // Frame decoding and saving corrections both disable editing asynchronously.
+        XCTAssertTrue(app.buttons["Add Input"].wait(for: \.isEnabled, toEqual: true, timeout: 8))
         app.buttons["Add Input"].tap()
         advanceOneFrame(chart)
+        XCTAssertTrue(app.buttons["Add Response"].wait(for: \.isEnabled, toEqual: true, timeout: 8))
         app.buttons["Add Response"].tap()
+        XCTAssertTrue(app.buttons["Correct events"].wait(for: \.isEnabled, toEqual: true, timeout: 8))
         app.buttons["Correct events"].tap()
-        XCTAssertTrue(app.staticTexts["Show frame \(input)"].exists)
+        XCTAssertTrue(app.staticTexts["Show frame \(input)"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Show frame \(input + 1)"].exists)
         XCTAssertTrue(app.staticTexts["4.17 ms"].exists)
     }
@@ -704,15 +701,19 @@ final class LaunchTests: XCTestCase {
         app.buttons["Detection Settings"].tap()
         let maximum = app.textFields["Maximum Hold"]
         if !maximum.isHittable { app.swipeUp() }
-        maximum.tap()
+        XCTAssertEqual(maximum.value as? String, "2")
+        // The text is right aligned. A center tap can put the caret before the digit.
+        maximum.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
         maximum.typeText(XCUIKeyboardKey.delete.rawValue)
         app.swipeUp()
         let reprocess = app.buttons["Reprocess"]
         XCTAssertTrue(reprocess.waitForExistence(timeout: 5))
         XCTAssertFalse(reprocess.isEnabled)
         maximum.typeText("0")
+        XCTAssertEqual(maximum.value as? String, "0")
         XCTAssertFalse(reprocess.isEnabled)
         maximum.typeText(".5")
+        XCTAssertEqual(maximum.value as? String, "0.5")
         XCTAssertTrue(reprocess.isEnabled)
     }
 
