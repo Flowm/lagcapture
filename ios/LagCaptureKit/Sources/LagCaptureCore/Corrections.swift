@@ -17,8 +17,9 @@ public enum CorrectionError: LocalizedError {
 
 extension Press {
     fileprivate var lastFrameBeforePress: Double {
-        if manualInput == true, let input { return input.bracket.lowerBound }
-        return travel.lowerBound
+        // Moving an automatic Input preserves its observed Travel, but
+        // can close the preceding Response window before that Travel.
+        min(travel.lowerBound, input?.bracket.lowerBound ?? .infinity)
     }
 }
 
@@ -212,7 +213,7 @@ extension TestRun {
                 continue
             }
             switch correction {
-            case .add(.input, _), .move(_, .input, _):
+            case .add(.input, _), .move(_, .input, _), .accept:
                 loose.append(response)
                 presses[i] = try revise(presses[i], input: input, response: nil)
             default: throw CorrectionError.invalidPair

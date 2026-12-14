@@ -523,6 +523,23 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["4.17 ms"].exists)
     }
 
+    func testAddingDuringPlaybackPausesOnSavedFrame() {
+        let app = launch()
+        analyzeFixture(app, mechanical: true)
+        app.buttons["Frame review"].tap()
+        let chart = timeline(app)
+        for _ in 0..<3 { app.buttons["Slower"].tap() }
+        app.buttons["Play"].tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 3))
+        app.buttons["Add Input"].tap()
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 3))
+        let saved = position(chart)
+        XCTAssertGreaterThan(saved, 0)
+        app.buttons["Correct events"].tap()
+        XCTAssertTrue(app.staticTexts["Show frame \(saved)"].waitForExistence(timeout: 3))
+        XCTAssertEqual(position(chart), saved)
+    }
+
     func testPlaybackStopsAtLastFrame() {
         let app = launch()
         analyzeFixture(app, mechanical: true)

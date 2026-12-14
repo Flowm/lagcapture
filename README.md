@@ -88,6 +88,7 @@ exclusion. Excluded measurements stay on the timeline and in the CSV.
    The tortoise and hare buttons adjust playback from 0.125× to 2×.
    Use the buttons beside the Press below the chart to jump between presses.
 2. Tap **Add Input** or **Add Response** to mark the displayed frame.
+   During playback, either button pauses the movie and marks the frame at the tap.
    A Response pairs with an unmatched Input from the start of Travel to
    500 ms after actuation. The search stops at the next Press. A Response
    before actuation counts as an Early Response.

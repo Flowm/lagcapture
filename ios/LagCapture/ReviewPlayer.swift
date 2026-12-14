@@ -14,6 +14,7 @@ struct ReviewPlayer: View {
     private static let speeds: [Float] = [0.125, 0.25, 0.5, 1, 1.5, 2]
     @State private var speedIndex = 3
     @State private var playing = false
+    @State private var startingPlayback = false
     @State private var scrubbing = false
     @State private var still: CGImage?
     @State private var problem: String?
@@ -165,10 +166,11 @@ struct ReviewPlayer: View {
         let first = frame == points.count - 1 ? 0 : frame
         let time = CMTime(seconds: points[first].stamp.presentationTime, preferredTimescale: 1_000_000_000)
         await player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, playing else { return }
+        startingPlayback = false
         player.playImmediately(atRate: Self.speeds[speedIndex])
         defer { player.pause() }
-        while !Task.isCancelled {
+        while playing && !Task.isCancelled {
             if player.status == .failed {
                 problem = player.error?.localizedDescription ?? "Playback failed."
                 playing = false
@@ -227,6 +229,13 @@ struct ReviewPlayer: View {
         if edit == nil { selectPress(at: index) }
     }
 
+    private func pauseAtCurrentFrame() {
+        guard playing, let player, let movie else { return }
+        player.pause()
+        let seconds = player.currentTime().seconds
+        seek(!startingPlayback && seconds.isFinite ? movie.trace.frame(atPresentationTime: seconds) : frame)
+    }
+
     private func selectPress(at index: Int) {
         guard let movie else { return }
         selected = presses.lastIndex { movie.trace.start(of: $0) <= index } ?? 0
@@ -238,8 +247,12 @@ struct ReviewPlayer: View {
             Button("Slower", systemImage: "tortoise.fill") { speedIndex -= 1 }
                 .labelStyle(.iconOnly).disabled(speedIndex == 0)
             Button {
-                if playing { player.pause() }
-                playing.toggle()
+                if playing {
+                    pauseAtCurrentFrame()
+                } else {
+                    startingPlayback = true
+                    playing = true
+                }
             } label: {
                 HStack {
                     Image(systemName: playing ? "pause.fill" : "play.fill")
@@ -309,22 +322,22 @@ struct ReviewPlayer: View {
                 add(.input, trace)
             } label: {
                 Label("Add Input", systemImage: "plus").frame(maxWidth: .infinity)
-            }.tint(.lagoon).disabled(presses.contains { $0.input?.frame == frame })
+            }.tint(.lagoon).disabled(!playing && presses.contains { $0.input?.frame == frame })
             Button {
                 add(.response, trace)
             } label: {
                 Label("Add Response", systemImage: "plus").frame(maxWidth: .infinity)
-            }.tint(.orange).disabled(run.responses.contains { $0.frame == frame })
+            }.tint(.orange).disabled(!playing && run.responses.contains { $0.frame == frame })
             Button("Undo", systemImage: "arrow.uturn.backward") {
                 history(false, trace)
             }.labelStyle(.iconOnly).disabled(!run.canUndo || playing)
         }
         .font(.subheadline.weight(.medium)).buttonStyle(.bordered)
-        .disabled(scrubbing || saving || (!playing && loadedFrame != frame))
+        .disabled(scrubbing || saving || (playing ? startingPlayback : loadedFrame != frame))
     }
 
     private func add(_ kind: Correction.Kind, _ trace: ReviewTrace) {
-        if playing { seek(frame) }
+        pauseAtCurrentFrame()
         do {
             try save(run.recordingEdit(run.addingEvent(kind, at: frame, trace: trace)))
         } catch { problem = error.localizedDescription }

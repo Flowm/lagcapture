@@ -266,3 +266,24 @@ private func snapshot(_ frames: SequenceFrames) async throws -> (TestRun, Review
     #expect(migrated.analysis == accepted.analysis)
     #expect(try migrated.changingHistory(redo: true, trace: current).analysis == edited.analysis)
 }
+
+@Test(arguments: [false, true])
+func earlierCorrectedInputDisplacesOverlappingResponse(accept: Bool) async throws {
+    let frames = try SequenceFrames(input: { (50..<(accept ? 54 : 120)).contains($0) ? 100 : 0 })
+    let (run, trace) = try await snapshot(frames)
+    let before = try run.addingEvent(.input, at: 10, trace: trace)
+        .addingEvent(.response, at: 45, trace: trace)
+    let edit: Correction = accept ? .accept(press: 2, inputFrame: 40) : .move(press: 2, event: .input, frame: 40)
+    let after = try before.recordingEdit(before.applying(edit, trace: trace))
+    #expect(after.analysis.presses.first?.outcome == .missedResponse)
+    #expect(after.unpairedResponses?.map(\.frame) == [45])
+    #expect(after.analysis.presses.last?.response?.frame == 65)
+    #expect(after.analysis.summary.measurements == 1)
+    #expect(throws: CorrectionError.invalidPair) {
+        try after.applying(.pair(inputFrame: 10, responseFrame: 45), trace: trace)
+    }
+    let undone = try after.changingHistory(redo: false, trace: trace)
+    #expect(undone.analysis == before.analysis)
+    #expect(undone.unpairedResponses == nil)
+    #expect(try undone.changingHistory(redo: true, trace: trace) == after)
+}
