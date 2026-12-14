@@ -39,9 +39,11 @@ make metadata-upload DRY_RUN=1 ASC_READ_ONLY=1
 ```
 
 Validate offline, then preview remote changes. `make metadata-download`
-backs up local files under `build/` before replacement. Drafts without version
-text leave them intact. Metadata and screenshot downloads prefer the newest
-active draft, then the live version. Override with `VERSION=1.0`.
+backs up local files under `build/` and refreshes app info and the selected
+version. Other versions stay intact. A draft without version text leaves
+all local files unchanged. Both downloads prefer the newest active draft,
+including one in review, then the live version. Override with `VERSION=1.0`.
+Run `make test-listing` to test downloads offline.
 
 ## Screenshots
 
@@ -98,7 +100,9 @@ release check, then submit manually in App Store Connect.
 ### App Review notes
 
 > No account, external hardware or permissions are needed for the demos.
-> Choose Import Video → Standard → Analyze. Repeat with Game Mode. Select
-> both runs and tap Compare. Open Frame review to inspect individual presses.
+> Choose Import Video → Standard → Analyze. Return to Runs and repeat with
+> Game Mode. Return to Runs, tap Select, choose Standard first and Game Mode
+> second, then tap Compare. To inspect individual presses, go back to Runs,
+> open either run and tap Frame review.
 > Live capture uses the camera. Photos imports require access to the selected
 > video. All analysis runs on the iPhone.

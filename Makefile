@@ -31,10 +31,13 @@ override ASC_APP_ID := 6846917104
 export ASC_APP_ID
 LISTING_TASKS := metadata-validate metadata-download metadata-upload screenshots-download screenshots-upload release-check
 
-.PHONY: $(LISTING_TASKS) screenshots screenshots-caption
+.PHONY: $(LISTING_TASKS) test-listing screenshots screenshots-caption
 
 $(LISTING_TASKS):
 	ios/scripts/listing.sh $@
+
+test-listing:
+	bash ios/scripts/test-listing.sh
 
 screenshots:
 	ios/scripts/screenshots.sh "$(DESTINATION)"

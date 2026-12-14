@@ -1,0 +1,61 @@
+#!/bin/bash
+# Exercise the real download commands in a disposable checkout with a local asc stub.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/ios/"{Config,scripts,metadata/ios/1.0}
+cp Config/App.xcconfig "$work/ios/Config/"
+cp scripts/listing.sh "$work/ios/scripts/"
+cd "$work/ios"
+export PATH="$PWD:$PATH" ASC_APP_ID=test
+unset VERSION
+
+cat > asc <<'STUB'
+#!/bin/bash
+set -euo pipefail
+case "$1 $2" in
+    "versions list") cat versions.json ;;
+    "metadata pull")
+        # --platform IOS --version TARGET --dir DIR
+        mkdir -p "$8/app-info"
+        echo '{"name":"LagCapture"}' > "$8/app-info/en-US.json"
+        if [[ ! -f empty-draft ]]; then
+            mkdir -p "$8/version/$6"
+            echo '{"description":"Updated"}' > "$8/version/$6/en-US.json"
+        fi
+        ;;
+    "localizations list") jq -n --arg id "$6" '{data:[{id:$id}]}' ;;
+    "screenshots download") echo "$4" > "$6/version" ;;
+    *) exit 1 ;;
+esac
+STUB
+chmod +x asc
+
+echo '{"description":"Original"}' > metadata/ios/1.0/en-US.json
+cp metadata/ios/1.0/en-US.json original.json
+echo '{"data":[{"attributes":{"versionString":"1.0","appVersionState":"IN_REVIEW"}}]}' > versions.json
+scripts/listing.sh metadata-download
+jq -e '.description == "Updated"' metadata/ios/1.0/en-US.json >/dev/null
+cmp original.json ../build/previous-metadata.*/metadata/ios/1.0/en-US.json
+
+cat > versions.json <<'JSON'
+{"data":[
+  {"attributes":{"versionString":"1.0","appVersionState":"READY_FOR_DISTRIBUTION"}},
+  {"attributes":{"versionString":"2.0","appVersionState":"IN_REVIEW"}}
+]}
+JSON
+cp metadata/ios/1.0/en-US.json saved.json
+scripts/listing.sh metadata-download
+cmp saved.json metadata/ios/1.0/en-US.json
+test -f metadata/ios/2.0/en-US.json
+scripts/listing.sh screenshots-download
+test "$(cat screenshots/app-store/version)" = 2.0
+
+cp original.json metadata/ios/2.0/en-US.json
+VERSION=1.0 scripts/listing.sh metadata-download
+cmp original.json metadata/ios/2.0/en-US.json
+touch empty-draft
+scripts/listing.sh metadata-download
+cmp original.json metadata/ios/2.0/en-US.json
+echo "Listing download tests passed."

@@ -27,7 +27,7 @@ download_version() {
     # Drafts in review can still be downloaded. Prefer the current state over
     # appStoreState, which can still say READY_FOR_SALE after removal.
     asc versions list --platform IOS --paginate --output json |
-        jq -er --arg drafts "$editable,READY_FOR_REVIEW,WAITING_FOR_REVIEW" '
+        jq -er --arg drafts "$editable,READY_FOR_REVIEW,WAITING_FOR_REVIEW,IN_REVIEW" '
             ($drafts | split(",")) as $states |
             [.data[].attributes |
                 (.appVersionState // .appStoreState) as $state |
@@ -68,13 +68,18 @@ case "$1" in
             jq . "$file" > "$stage/formatted"
             mv "$stage/formatted" "$file"
         done
-        if [[ ! -d "$stage/metadata/ios" ]]; then
+        localizations=("$stage/metadata/ios/$target/"*.json)
+        if (( ${#localizations[@]} == 0 )); then
             empty=$(mktemp -d ../build/empty-listing.XXXXXX)
             mv "$stage/metadata" "$empty/"
             echo "No remote version text yet. Saved app info in ios/$empty/metadata and kept the local draft."
             exit 0
         fi
-        # A first pull can be nearly empty. Keep the local draft recoverable.
+        # asc pulls one version. Preserve the others without reformatting them.
+        for previous in metadata/ios/*; do
+            [[ "${previous##*/}" == "$target" ]] || cp -Rp "$previous" "$stage/metadata/ios/"
+        done
+        # Keep the previous app info and draft recoverable.
         if [[ -d metadata ]]; then
             backup=$(mktemp -d ../build/previous-metadata.XXXXXX)
             mv metadata "$backup/"
