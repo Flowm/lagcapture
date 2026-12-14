@@ -1,6 +1,11 @@
 # Development and testing
 
-See [Development](../README.md#development) for build and test commands.
+Run `make check` from the repository root with Xcode 27.2, Node.js 24 and
+`jq`. It checks Swift formatting, tests the listing scripts offline, runs
+the stimulus and Swift package tests, then builds the unsigned simulator app
+and UI tests. Use `make format` to apply the Swift formatting rules.
+
+Run `make test-ios` to execute the UI tests on the iPhone 18 Pro simulator.
 Override the simulator with `make test-ios DESTINATION='platform=iOS Simulator,id=<UDID>'`.
 UI tests use an isolated library. The Debug camera always sends the whole
 calibration movie to analysis, so use an iPhone to test capture throughput.
@@ -64,7 +69,7 @@ finely textured recordings for bias before changing detection thresholds.
 
 ## Accuracy checks
 
-Run `node --test stimulus/calibration.test.mjs` for the offline Stimulus Page.
+Run `make test-stimulus` for the offline Stimulus Page.
 The [regression tests](../ios/LagCaptureKit/Tests/LagCaptureMediaTests/AnalysisRegressionTests.swift)
 compare results at two processing speeds and set limits for bias, interval
 coverage, false detections and rejections. Synthetic tests alone cannot

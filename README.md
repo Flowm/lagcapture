@@ -20,8 +20,8 @@ metadata that travel with the original if you share it.
 ## Development
 
 Open `ios/LagCapture.xcodeproj` in Xcode 27.2 and select **LagCapture**.
-The app targets iOS 27. Run `make build` for the iPhone 18 Pro simulator,
-`make test` for the Mac package and `make test-ios` for UI tests.
+The app targets iOS 27. Run `make help` for commands, `make check` for the
+same checks as CI and `make test-ios` to run the UI tests on a simulator.
 
 - [Design](docs/DESIGN.md) explains how LagCapture measures latency and saves runs.
 - [Testing](docs/TESTING.md) covers the Mac CLI, hardware checks and calibration.

@@ -10,8 +10,7 @@ Use `asc auth login` or select a profile with `ASC_PROFILE`. Keep credentials ou
 
 1. Match `MARKETING_VERSION` in [App.xcconfig](../ios/Config/App.xcconfig) to
    the App Store draft. For manual uploads, choose an unused build number.
-2. Run `make fixtures`, `make test`, `make test-ios` and
-   `node --test stimulus/calibration.test.mjs`. Complete the
+2. Run `make fixtures`, `make check` and `make test-ios`. Complete the
    [iPhone checks](TESTING.md#iphone-checks) and [calibration](TESTING.md#accuracy-checks).
 3. Confirm membership of the **All** internal group before merging to `main`.
    The **Default** Xcode Cloud workflow archives changes to `main` for
