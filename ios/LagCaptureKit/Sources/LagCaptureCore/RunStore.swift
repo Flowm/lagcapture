@@ -110,7 +110,7 @@ public actor RunStore {
                 (try? isMovie(movie)) == true,
                 let data = try? Data(contentsOf: json),
                 let run = try? JSONDecoder().decode(TestRun.self, from: data),
-                run.formatVersion == 1, run.id + ".lagrun" == url.lastPathComponent,
+                run.formatVersion == 1, (try? folder(run).lastPathComponent) == url.lastPathComponent,
                 let size = try? movie.resourceValues(forKeys: [.fileSizeKey]).fileSize
             else { unreadable.append(url.lastPathComponent); continue }
             entries.append(LibraryEntry(run: run, movie: movie, bytes: Int64(size) + Int64(data.count)))

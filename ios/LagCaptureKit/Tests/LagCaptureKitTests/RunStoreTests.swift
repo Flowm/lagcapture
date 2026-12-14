@@ -75,6 +75,27 @@ import Testing
     #expect(try await reopened.library().map(\.run) == [second])
 }
 
+@Test func invalidRunIDIsReportedEvenWhenTheFolderMatches() async throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let store = RunStore(root: root)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let draft = try await store.begin()
+    try Data([1]).write(to: draft.movie)
+    let info = RecordingInfo(source: .file, recordedAt: nil, width: 3, height: 1, fps: 100,
+        duration: 2, codec: "test", transform: .identity)
+    let run = try await store.commit(draft, recording: info, details: RunDetails(),
+        analysis: Analysis.run(SequenceFrames()), appVersion: "1")
+    let folder = root.appending(path: "invalid.lagrun")
+    try FileManager.default.moveItem(at: root.appending(path: run.id + ".lagrun"), to: folder)
+    let json = folder.appending(path: "run.json")
+    let edited = try String(contentsOf: json, encoding: .utf8).replacingOccurrences(of: run.id, with: "invalid")
+    try Data(edited.utf8).write(to: json)
+    let scan = try await store.scanLibrary()
+    #expect(scan.entries.isEmpty)
+    #expect(scan.unreadable == ["invalid.lagrun"])
+    #expect(try Data(contentsOf: folder.appending(path: "recording.mov")) == Data([1]))
+}
+
 @Test func interruptedImportsAndIncompletePackagesStayHidden() async throws {
     let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
     let store = RunStore(root: root)
