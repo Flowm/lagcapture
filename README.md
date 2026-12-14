@@ -360,24 +360,55 @@ All times in these files are seconds from the first frame.
 
 Open [the Stimulus Page](stimulus/index.html) directly on the display under
 test. It runs offline and starts the Calibration Pattern after measuring 60
-refresh intervals. Use a fixed refresh rate. Hold the phone in landscape
-so both rectangles fall on the same camera sensor rows. Keep the outlines,
-labels and green marker outside the regions.
-Set the app's Actuation Point to match the page when analyzing the Recording.
-Use the displayed Expected Latency for that display's measured rate. A missed
-refresh cancels the cycle and returns both rectangles to Rest. Discard that
-cycle from accuracy checks. The page measures browser callbacks. A display
-may present the two changes at a different interval even when the counter
-shows no missed refreshes. The pattern cannot establish when a physical
-switch actuates. See the [recorded edge checks](Fixtures/real/README.md#recorded-calibration-edges).
+refresh intervals. Use a fixed refresh rate. Keep the outlines, labels
+and green marker outside the regions.
 
-For interactive testing, choose **Input mode**. Select the full display or
-a top, middle or bottom band. Fullscreen and pointer lock are optional.
-Choose **Start input test** and press a key, mouse button or gamepad button.
-The white area stays lit until all inputs are released. Escape returns to
-setup. Losing focus or disconnecting a gamepad stops the test. Some system
-shortcuts can still interrupt it. Gamepad polling adds at least one refresh
-interval with no guaranteed upper limit.
+With rolling shutter, the camera reads different rows of its sensor at
+slightly different times. Line up the targets along the phone's long edge
+so both fall on the same sensor rows.
+
+- **Horizontal** places the targets side by side. Film in landscape and
+  keep both targets level. Prefer this setup for accuracy checks.
+- **Vertical** stacks the response above the input. Film in portrait and
+  align their centers vertically. Display scanout can still introduce a
+  timing difference between the top and bottom targets.
+
+Set the app's Actuation Point to match the page when analyzing the Recording.
+Use the displayed **Expected latency** for the measured rate. **Last callback
+delay** shows the time between the browser callbacks for the crossing and
+the response. Neither value establishes when the pixels actually changed
+or a physical switch actuated. A missed refresh cancels the cycle and
+returns both rectangles to Rest. Discard that cycle from accuracy checks.
+
+For a [filmed timing check](Fixtures/real/optical-timing.md#next-filming-checks),
+choose **1 step**, **Key 50%**, **Horizontal** and a delay of **0**.
+Enable **Frame counter**. Its number advances on every animation callback.
+Zero marks the Input crossing and the Response lights at the selected
+number. Film the counter between the two regions. Use **Swap targets** to
+check for position-dependent timing, then repeat at **5** and **10** frames.
+Keep the targets on the same display and camera rows in both arrangements.
+
+**Export timing CSV** saves one row per cycle since the page opened.
+Times are in milliseconds on the page's animation clock. Each row gives
+the settings, both callback timestamps, their difference and the cycle
+outcome. Use complete cycles for comparisons. Unfinished events have blank
+timestamps. Pausing or changing settings keeps earlier rows. Reloading
+the page clears the log.
+
+For interactive testing, choose **Input test**. Select the full target or
+a top, middle or bottom band. Use **Full screen** in the header to enlarge
+the page. Choose **Start test** and press a key, click inside the target or
+press a gamepad button. The target stays white until all inputs are released.
+The controls stay visible. Choose **Stop test** or press Escape to stop.
+Pointer lock may take the first Escape. Losing focus or disconnecting a
+gamepad stops the test. Gamepad presses can wait until the next animation
+callback, adding delay. A short tap between polls can be missed.
+
+The browser counts completed presses and shows the last hold, average hold
+and rest before the last press. Overlapping inputs count as one hold.
+Stopping discards an unfinished hold and keeps the totals until **Reset
+stats** or a page reload. To measure latency, film the physical input and
+the changing target together in LagCapture.
 
 Run `node --test stimulus/calibration.test.mjs` to check the page with
 simulated refresh timestamps and input events. The page needs no Node installation.

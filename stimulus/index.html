@@ -3,164 +3,334 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LagCapture · Stimulus Page</title>
+<title>LagCapture · Stimulus</title>
 <style>
 :root {
   color-scheme: dark;
-  --ink: #f0f3f5;
-  --muted: #a4afb9;
-  --line: #303943;
-  --mint: #65e9c2;
-  --orange: #ffba7d;
-  font: 16px/1.5 system-ui, sans-serif;
-  background: #101419;
+  --ink: #f3f5f6;
+  --muted: #a7b0b9;
+  --line: #30363c;
+  --surface: #181d21;
+  --mint: #50e8cc;
+  --orange: #ffab67;
+  font: 16px/1.45 system-ui, sans-serif;
+  background: #101316;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 * { box-sizing: border-box }
-body { margin: 0 }
-main { width: min(1120px, 92%); margin: auto; padding: 3vh 0 }
-header, .brand, .actions, .status, .readout { display: flex; align-items: center; gap: 12px }
-header, .readout { justify-content: space-between }
-header { border-bottom: 1px solid var(--line); padding-bottom: 20px; flex-wrap: wrap }
-.brand { font-size: 19px; font-weight: 650; letter-spacing: -.5px }
+[hidden] { display: none !important }
+body { margin: auto; width: min(1120px, 93%); padding-bottom: 24px }
+header, .brand, .actions, .strip, .status, nav, .check, .tools { display: flex; align-items: center; gap: 10px }
+header, .strip { justify-content: space-between }
+header { padding: clamp(14px, 3vh, 30px) 0; display: grid; grid-template-columns: 1fr auto 1fr }
+.brand { font-size: 21px; font-weight: 650; letter-spacing: -.6px }
 .brand svg { width: 32px; color: var(--mint) }
 button, input, select {
-  font: inherit; color: inherit; background: #192028; border: 1px solid #39444f;
-  border-radius: 8px; padding: 9px 13px; font-variant-numeric: tabular-nums;
+  font: inherit; color: inherit; background: var(--surface); border: 1px solid #394148;
+  border-radius: 9px; padding: 9px 13px; font-variant-numeric: tabular-nums;
 }
-button, select { cursor: pointer }
-button:hover, select:hover { background: #25303a }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--mint) }
-.actions { gap: 8px; font-size: 14px }
-.readout { flex-wrap: wrap; margin: 3vh 0 2vh }
-h1 { margin: 0; font-size: clamp(24px, 3.2vw, 40px); letter-spacing: -.04em; font-weight: 580 }
-.status { color: var(--mint); font-size: 15px; gap: 8px; margin-top: 6px }
-.status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor }
-.status[data-warning="true"] { color: var(--orange) }
-small, .caption { color: var(--muted); font-size: 14px }
-output { display: block; font-size: clamp(28px, 4vw, 50px); font-weight: 550; letter-spacing: -.04em; line-height: 1.15 }
-.readout aside { text-align: right }
-.stage {
-  --offset: clamp(50px, 11vh, 118px);
-  display: grid; grid-template-columns: repeat(2, 1fr); align-items: center; gap: 9%;
-  height: calc(var(--offset) * 3.7); padding: 0 6%;
-  background: #060809; border: 1px solid var(--line); border-radius: 14px;
+button, select, summary { cursor: pointer }
+button, summary { font-size: 14px; font-weight: 550 }
+button { display: inline-flex; gap: 8px; align-items: center; justify-content: center }
+button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8 }
+button:enabled:hover, select:hover { background: #293138 }
+button:disabled { opacity: .48; cursor: default }
+:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px }
+nav, .presets { padding: 4px; background: #080a0c; border-radius: 12px; gap: 3px }
+nav button, .presets button { border: none; background: transparent; color: var(--muted) }
+nav button[aria-pressed="true"], .presets button[aria-pressed="true"] { color: var(--mint); background: #15342f }
+#fullscreen { justify-self: end; background: transparent }
+.strip { flex-wrap: wrap }
+.monitor { background: #060809; border: 1px solid var(--line); border-radius: 18px; overflow: hidden }
+.monitor .strip { padding: 14px 20px 0 }
+.monitor button { background: transparent; padding: 7px 12px }
+#pause { width: 92px }
+#pause[aria-pressed="false"] .play, #pause[aria-pressed="true"] .pause { display: none }
+.status { color: var(--mint); font-weight: 550; font-size: 14px }
+.status::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor }
+.status[data-warning="true"], #missed[data-warning="true"], #warning, #advice { color: var(--orange) }
+.status[data-idle="true"] { color: var(--muted) }
+.cycle { white-space: nowrap; padding-left: 12px; border-left: 1px solid var(--line); color: var(--muted); font-size: 14px }
+.stage { display: block; width: 100%; height: clamp(226px, 35vh, 400px) }
+.stage text { font: 600 14px ui-monospace, monospace; letter-spacing: .1em }
+.stage .outline { stroke: #66717b; fill: none; vector-effect: non-scaling-stroke }
+.stage .input { fill: var(--mint) }
+.stage .output { fill: var(--orange) }
+#frameNumber { font-size: 36px; letter-spacing: 0; fill: #d6dade }
+.patch[data-lit="true"] { fill: white }
+.telemetry, .settings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px }
+.telemetry { border-top: 1px solid var(--line); background: #14181c; padding: 16px 20px; margin: 0 }
+.telemetry div + div { border-left: 1px solid var(--line); padding-left: 20px }
+dt, label, .caption, .tools, details { color: var(--muted); font-size: 14px }
+dd { margin: 2px 0 0; font-size: clamp(20px, 2.45vw, 32px); font-weight: 550; letter-spacing: -.04em }
+dd small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); letter-spacing: normal }
+#latency, #pressCount { color: var(--mint) }
+h1 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -.025em }
+.configuration { margin: 24px 0 12px }
+.tools { gap: 18px }
+.check { gap: 8px; cursor: pointer }
+input[type="checkbox"] { margin: 0; width: 17px; height: 17px; accent-color: var(--mint) }
+input[type="number"], select { display: block; width: 100%; min-width: 0; margin-top: 6px; color: var(--ink); font-size: 17px; height: 46px }
+input:invalid { border-color: var(--orange) }
+.presets { display: flex; margin-top: 7px; padding: 2px; border-radius: 8px }
+.presets button { padding: 5px 0; font-size: 13px; border-radius: 6px; flex: 1 }
+details { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 22px }
+summary { color: var(--ink) }
+p, ol { margin: 10px 0; max-width: 85ch }
+li + li { margin-top: 6px }
+#orientation { display: flex; align-items: center; gap: 7px; margin-top: 10px; font-size: 14px; color: var(--mint) }
+#orientation::before { content: ""; flex: none; width: 18px; height: 11px; border: 1.5px solid; border-radius: 3px }
+#orientation[data-vertical="true"]::before { width: 11px; height: 18px }
+#inputSetup .options { display: flex; align-items: center; gap: 16px 24px; flex-wrap: wrap }
+.options select { display: inline-block; margin: 0 0 0 8px; width: auto }
+#startInput { min-width: 116px; padding: 9px 16px; font-weight: 650 }
+#startInput[data-running="false"] { background: var(--mint); color: #09241e; border-color: transparent }
+#startInput[data-running="false"]:hover { background: #85f4df }
+#flash {
+  position: relative; margin: 18px 20px 20px; height: clamp(185px, 38vh, 500px);
+  background: black; outline: 1px solid #57616a; user-select: none; touch-action: manipulation;
 }
-.target { position: relative; height: min(8vh, 8vw); min-height: 34px; background: black;
-  outline: 1px solid #525c66; outline-offset: 6px }
-.target span { position: absolute; bottom: calc(100% + 15px); color: var(--muted);
-  font: 12px ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase }
-#bar { height: 100%; background: white; width: 0 }
-#marker { position: absolute; top: calc(100% + 12px); transform: translateX(-50%);
-  border: 6px solid transparent; border-bottom: 9px solid var(--mint); border-top: 0 }
-#response[data-position="higher"] { transform: translateY(calc(-1 * var(--offset))) }
-#response[data-position="lower"] { transform: translateY(var(--offset)) }
-#response[data-lit="true"] { background: white }
-.telemetry { display: flex; gap: 1rem 2rem; flex-wrap: wrap; padding: 14px 0 24px; color: var(--muted); font-size: 14px }
-.telemetry b { color: var(--ink); font-weight: 550 }
-#missed[data-warning="true"] { color: var(--orange) }
-.settings { display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); padding: 22px 0 12px }
-label { font-size: 14px; color: var(--muted) }
-input, select { display: block; width: 100%; margin-top: 6px; color: var(--ink); font-size: 17px }
-p { max-width: 82ch; margin: 10px 0 }
-@media (max-width: 680px) {
-  .settings { grid-template-columns: 1fr 1fr }
-  .readout aside { text-align: left }
-  .actions { gap: 4px }
-  .telemetry { gap: 5px 16px }
-  .stage { --offset: 70px }
-  .target span { font-size: 10px }
-}
-.actions { flex-wrap: wrap }
-#inputMode, #startInput { background: var(--mint); color: #09241e; font-weight: 650 }
-#inputSetup { max-width: 640px; margin: 6vh auto; padding: 20px 0 }
-#inputSetup label { display: block; margin: 16px 0; font-size: 16px }
-#inputSetup input { display: inline; width: auto; margin: 0 6px 0 0; accent-color: var(--mint) }
-#inputSetup .actions { margin-top: 24px }
-#warning { color: var(--orange); font-weight: 600 }
-#flash { position: fixed; inset: 0; background: black; cursor: none; user-select: none; touch-action: none }
-#flash[data-lit="true"]::before { content: ""; position: absolute; inset: 0; background: white }
+#flash[data-running="true"] { cursor: none }
+#flash::before { content: ""; position: absolute; inset: 0; background: #202529 }
+#flash[data-running="true"]::before { background: black }
+#flash[data-lit="true"]::before { background: white }
 #flash[data-band="top"]::before { bottom: 80% }
 #flash[data-band="middle"]::before { top: 40%; bottom: 40% }
 #flash[data-band="bottom"]::before { top: 80% }
+#warning:empty { display: none }
+@media (max-width: 760px) {
+  header { grid-template-columns: 1fr auto; gap: 14px }
+  nav { grid-row: 2; grid-column: 1/-1 }
+  nav button { flex: 1 }
+  .settings, .telemetry { grid-template-columns: 1fr 1fr; gap: 12px }
+  .telemetry div + div { padding-left: 0; border: none }
+  .telemetry, .monitor .strip { padding: 12px }
+  .monitor .strip { padding-bottom: 0 }
+  .monitor button { padding: 8px }
+  .tools { width: 100%; flex-wrap: wrap; gap: 12px }
+  .stage { height: clamp(140px, 36vw, 245px) }
+  .stage text { font-size: 22px; letter-spacing: 0 }
+  .actions { flex-wrap: wrap }
+  #flash { margin: 12px; height: clamp(140px, 28vh, 290px) }
+  #inputSetup .configuration { align-items: flex-start }
+  #inputSetup .options { width: 100%; justify-content: space-between }
+  #inputSetup .monitor .strip { gap: 12px }
+  #inputSetup .monitor .actions { justify-content: space-between; width: 100% }
+}
 </style>
 </head>
 <body>
+<header id="header">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+      <path d="M3 11V4h7m12 0h7v7m0 10v7h-7m-12 0H3v-7M1 16h9l4-7 5 14 4-7h8"/>
+    </svg>
+    LagCapture
+  </div>
+  <nav aria-label="Stimulus mode">
+    <button id="back" aria-pressed="true" aria-controls="calibration">Calibration</button>
+    <button id="inputMode" aria-pressed="false" aria-controls="inputSetup">Input test</button>
+  </nav>
+  <button id="fullscreen">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5"/></svg>
+    <span id="fullscreenLabel">Full screen</span>
+  </button>
+</header>
 <main id="calibration">
-  <header>
-    <div class="brand">
-      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
-        <path d="M3 11V4h7m12 0h7v7m0 10v7h-7m-12 0H3v-7M1 16h9l4-7 5 14 4-7h8"/>
-      </svg>
-      LagCapture
+  <section class="monitor" aria-label="Calibration pattern">
+    <div class="strip">
+      <div class="actions">
+        <span class="status" id="status" role="status">Measuring refresh rate…</span>
+        <span class="cycle">Cycle <b id="cycle">—</b></span>
+      </div>
+      <div class="actions">
+        <button id="restart" title="Measure the refresh rate again">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3v5h5m-5 0a7 7 0 1 1 1 6"/></svg>
+          Recheck rate
+        </button>
+        <button id="pause" aria-pressed="false">
+          <svg viewBox="0 0 20 20" aria-hidden="true" fill="currentColor">
+            <path class="pause" d="M6 4v12m8-12v12" stroke-width="4"/>
+            <path class="play" d="M5 3l11 7-11 7z" fill="currentColor"/>
+          </svg>
+          <span id="pauseLabel">Pause</span>
+        </button>
+      </div>
     </div>
-    <div class="actions">
-      <button id="inputMode">Input mode</button>
-      <button id="restart">Recheck refresh rate</button>
-      <button id="pause">Pause</button>
-      <button id="fullscreen">Full screen</button>
+    <svg class="stage" viewBox="0 0 1000 300" preserveAspectRatio="none" role="img"
+      aria-label="Input bar and delayed response. Frame only the black interiors of the two rectangles.">
+      <g id="inputTarget" transform="translate(52 120)">
+        <text class="input" y="-19">INPUT</text>
+        <rect class="outline" x="-7" y="-7" width="374" height="74"/>
+        <svg width="360" height="60">
+          <rect width="100%" height="100%" fill="black"/>
+          <rect id="bar" class="patch" width="100%" height="100%" fill="black"/>
+        </svg>
+        <path class="input" id="marker" d="M0 72l-7 11h14z"/>
+      </g>
+      <text id="frameNumber" x="500" y="162" text-anchor="middle"></text>
+      <g id="responseTarget" transform="translate(588 120)">
+        <text class="output" y="-19">RESPONSE</text>
+        <rect class="outline" x="-7" y="-7" width="374" height="74"/>
+        <rect class="patch" id="responsePatch" width="360" height="60" fill="black"/>
+      </g>
+    </svg>
+    <dl class="telemetry">
+      <div><dt>Expected latency</dt><dd><output id="latency">— ms</output></dd></div>
+      <div><dt>Refresh estimate</dt><dd id="rate">— Hz</dd></div>
+      <div><dt>Last callback delay</dt><dd id="observed">— ms</dd></div>
+      <div><dt>Missed refreshes</dt><dd><span id="missed">0</span><small id="skipNotice" hidden>Last skipped cycle <b id="skipped">—</b></small></dd></div>
+    </dl>
+  </section>
+  <div class="strip configuration">
+    <h1>Pattern settings</h1>
+    <div class="tools">
+      <label class="check"><input type="checkbox" id="swap">Swap targets</label>
+      <label class="check"><input type="checkbox" id="showFrames">Frame counter</label>
+      <button id="exportLog" disabled>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1v12m-5-5 5 5 5-5M3 13v5h14v-5"/></svg>
+        Export timing CSV
+      </button>
     </div>
-  </header>
-  <div class="readout">
-    <div>
-      <h1>Calibration Pattern</h1>
-      <div class="status" id="status">Measuring refresh rate…</div>
-    </div>
-    <aside><small>Expected Latency</small><output id="latency">— ms</output></aside>
-  </div>
-  <div class="stage">
-    <div class="target"><span>Input</span><div id="bar"></div><i id="marker"></i></div>
-    <div class="target" id="response"><span>Response</span></div>
-  </div>
-  <div class="telemetry">
-    <span>Refresh rate &nbsp;<b id="rate">— Hz</b></span>
-    <span>Cycle &nbsp;<b id="cycle">—</b></span>
-    <span>Missed refreshes &nbsp;<b id="missed">0</b></span>
-    <span>Last skipped cycle &nbsp;<b id="skipped">—</b></span>
   </div>
   <div class="settings" id="settings">
-    <label>Delay · frames<input id="delay" type="number" value="3" min="0" max="120" required></label>
-    <label>Travel · frames<input id="travel" type="number" value="6" min="1" max="120" required></label>
-    <label>Actuation Point · %<input id="crossing" type="number" value="50" min="1" max="99" required></label>
-    <label>Response position<select id="position">
-      <option value="beside">Beside input</option>
-      <option value="higher">Higher</option>
-      <option value="lower">Lower</option>
-    </select></label>
+    <div>
+      <label>Delay · frames<input id="delay" type="number" value="3" min="0" max="120" required></label>
+      <div class="presets" role="group" aria-label="Delay in frames">
+        <button data-field="delay" value="0">0</button><button data-field="delay" value="3">3</button>
+        <button data-field="delay" value="5">5</button><button data-field="delay" value="10">10</button>
+      </div>
+    </div>
+    <div>
+      <label>Travel · frames<input id="travel" type="number" value="6" min="1" max="120" required></label>
+      <div class="presets" role="group" aria-label="Travel in frames">
+        <button data-field="travel" value="1">1 step</button><button data-field="travel" value="6">6 steps</button>
+      </div>
+    </div>
+    <div>
+      <label>Actuation point · %<input id="crossing" type="number" value="50" min="1" max="99" required></label>
+      <div class="presets" role="group" aria-label="Actuation point">
+        <button data-field="crossing" value="50">Key 50%</button><button data-field="crossing" value="90">Button 90%</button>
+      </div>
+    </div>
+    <div>
+      <label>Response position<select id="position" aria-describedby="orientation">
+        <option value="horizontal">Horizontal</option>
+        <option value="vertical">Vertical</option>
+      </select></label>
+      <span id="orientation" aria-live="polite"></span>
+    </div>
   </div>
-  <p class="caption">Frame both rectangles tightly. Match the Actuation Point in LagCapture and enter the Expected Latency shown above. Keep the rectangles level for accuracy checks. Offset the response to explore scanout and rolling shutter.</p>
-  <p class="caption">Use a fixed display refresh rate. Recheck after switching displays. Skip marked cycles when comparing results.</p>
+  <p class="caption">
+    <span id="alignment"></span>
+    With rolling shutter, the camera reads sensor rows at slightly different times.
+    Keeping both targets on the same sensor rows reduces timing error.
+  </p>
+  <p class="caption" id="advice" hidden></p>
+  <p class="caption">Frame both black rectangles tightly. Match the actuation point and expected latency in LagCapture.</p>
+  <details>
+    <summary>How to check display timing</summary>
+    <ol>
+      <li>Use a fixed display rate and recheck it after switching displays. For the most accurate comparison, use Horizontal, hold the phone in landscape and keep both targets level.</li>
+      <li>For a timing check, use one step of Travel at 50%. Turn on the frame counter and keep it in the shot. Zero marks the input crossing. The response turns white at the selected delay.</li>
+      <li>Start at zero delay. Swap targets and repeat, then try five and ten frames. Inspect the numbers in frame review. Check for camera gaps and discard skipped cycles.</li>
+      <li>Export the timing CSV to compare scheduled and actual browser callback intervals. The browser cannot confirm when pixels changed on the display.</li>
+    </ol>
+  </details>
 </main>
 <main id="inputSetup" hidden>
-  <div class="brand">LagCapture</div>
-  <h1>Input mode</h1>
+  <section class="monitor" aria-label="Input test">
+    <div class="strip">
+      <div class="actions">
+        <span class="status" id="inputStatus" role="status" data-idle="true">Ready</span>
+        <span class="cycle" id="source">No input yet</span>
+      </div>
+      <div class="actions">
+        <button id="resetStats" disabled>Reset stats</button>
+        <button id="startInput" data-running="false">Start test</button>
+      </div>
+    </div>
+    <div id="flash" tabindex="-1" role="img" aria-label="Response target" data-lit="false"></div>
+    <dl class="telemetry">
+      <div><dt>Completed presses</dt><dd id="pressCount">0</dd></div>
+      <div><dt>Last hold</dt><dd id="lastHold">— ms</dd></div>
+      <div><dt>Average hold</dt><dd id="meanHold">— ms</dd></div>
+      <div><dt>Last rest</dt><dd id="lastRest">— ms</dd></div>
+    </dl>
+  </section>
   <p id="warning" role="alert"></p>
-  <p>Press any key, mouse button or gamepad button to turn the screen white.
-    Release all inputs to return to black. Press Escape to return here.</p>
-  <label>White area<select id="band">
-    <option value="full">Full screen</option><option value="top">Top band</option>
-    <option value="middle">Middle band</option><option value="bottom">Bottom band</option>
-  </select></label>
-  <label><input id="useFullscreen" type="checkbox">Enter full screen</label>
-  <label><input id="useLock" type="checkbox">Lock the mouse pointer</label>
-  <p class="caption">Gamepad input is polled once per display refresh. Measured latency includes at least one extra refresh interval, with no guaranteed upper limit.</p>
-  <p class="caption">Some system shortcuts cannot be blocked. If the browser releases the pointer first, press Escape again to return.</p>
-  <div class="actions"><button id="startInput">Start input test</button><button id="back">Calibration Pattern</button></div>
+  <div class="strip configuration">
+    <h1>Input settings</h1>
+    <div class="options">
+      <label>White area<select id="band">
+        <option value="full">Full target</option><option value="top">Top band</option>
+        <option value="middle">Middle band</option><option value="bottom">Bottom band</option>
+      </select></label>
+      <label class="check"><input id="useLock" type="checkbox">Lock mouse pointer</label>
+    </div>
+  </div>
+  <p>Start the test, then press a key, a mouse button over the target or a gamepad button. Release all inputs to return to black. Press <strong>Escape</strong> to stop.</p>
+  <p class="caption">Stats show your rhythm as observed by the browser. A hold lasts from the first press to the final release. Rest is the gap before the next press. Film the button and target in LagCapture to measure latency.</p>
+  <details>
+    <summary>Recording and input tips</summary>
+    <p>Choose a band level with your physical button and film in landscape to reduce rolling shutter error. Keep the controls and stats outside the Response box.</p>
+    <p>The browser polls gamepads once per animation callback. A press can wait until the next callback, adding delay, and a short tap can be missed. Browser and system shortcuts may interrupt the test. With pointer lock, you may need to press Escape twice.</p>
+  </details>
 </main>
-<div id="flash" hidden></div>
 <script>
 "use strict";
 const byId = id => document.getElementById(id);
-const bar = byId("bar"), response = byId("response"), statusLine = byId("status");
+const bar = byId("bar"), response = byId("responsePatch"), statusLine = byId("status");
 const controls = ["delay", "travel", "crossing"].map(byId);
-let period, halfCycle, delay, travel, crossing, target, tick, last, cycle, missed, samples;
+const presets = document.querySelectorAll("[data-field]");
+const log = [];
+let period, halfCycle, delay, travel, crossing, target, tick, last, samples;
+let cycle = 0, missed = 0, current, outsideRate, rateStart, intervals;
 let paused = false, valid = false;
 
 function setStatus(text, warning = false) {
   statusLine.textContent = text;
   statusLine.dataset.warning = String(warning);
 }
+
+// Times in this log are animation callback timestamps, never presentation times.
+function startCycle(now) {
+  byId("cycle").textContent = String(++cycle);
+  current = {
+    cycle, start_ms: now, refresh_hz: 1000 / period, travel_frames: travel,
+    actuation_percent: Math.round(target * 100), position: byId("position").value,
+    input_side: byId("inputTarget").dataset.side, counter: Number(byId("showFrames").checked),
+    delay_frames: delay, expected_ms: delay * period, input_ms: null, response_ms: null,
+    callback_delay_ms: null, missed_refreshes: 0, outcome: "running",
+  };
+}
+
+function finishCycle(outcome, lost = 0) {
+  if (!current) return;
+  current.outcome = outcome;
+  current.missed_refreshes = lost;
+  log.push(current);
+  current = undefined;
+  byId("exportLog").disabled = false;
+}
+
+function timingCSV() {
+  const rows = current ? [...log, current] : log;
+  const fields = Object.keys(rows[0]);
+  // All fields are numeric or fixed tokens from the pattern controls.
+  const lines = rows.map(row => fields.map(key => row[key]).join(","));
+  return [fields.join(","), ...lines, ""].join("\r\n");
+}
+
+byId("exportLog").onclick = () => {
+  const file = new Blob([timingCSV()], { type: "text/csv" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = "LagCapture-timing.csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
 
 function draw(step) {
   // Put the threshold halfway across a jump, never on a plateau.
@@ -170,30 +340,52 @@ function draw(step) {
   if (step >= travel) fill = 1;
   else if (step > 0 && step < crossing) fill = (target - gap) * step / (crossing - 1);
   else if (step > 0) fill = 1 - (1 - target - gap) * (travel - step) / (travel - crossing);
-  bar.style.width = (fill * 100) + "%";
+  // A single-step test changes only the fill of each patch in the same SVG.
+  if (travel !== 1) bar.setAttribute("width", (fill * 100) + "%");
+  bar.dataset.lit = String(step > 0);
   response.dataset.lit = String(step >= crossing + delay);
 }
 
+function placeTargets() {
+  const vertical = byId("position").value === "vertical";
+  const swapped = byId("swap").checked;
+  const slots = vertical ? ["320 202", "320 45"] : ["52 120", "588 120"];
+  byId("inputTarget").setAttribute("transform", "translate(" + slots[swapped ? 1 : 0] + ")");
+  byId("responseTarget").setAttribute("transform", "translate(" + slots[swapped ? 0 : 1] + ")");
+  byId("inputTarget").dataset.side = vertical ? (swapped ? "top" : "bottom") : (swapped ? "right" : "left");
+  byId("orientation").dataset.vertical = String(vertical);
+  byId("orientation").textContent = vertical ? "Film in portrait" : "Film in landscape";
+  byId("alignment").textContent = vertical
+    ? "Line up the centers vertically. The display may refresh its upper and lower areas at different times."
+    : "Keep the phone level and both targets at the same height.";
+}
+
 function configure() {
+  finishCycle(paused ? "paused" : "interrupted");
   const [d, t, percent] = controls.map(control => control.valueAsNumber);
   valid = false;
   tick = 0;
-  cycle = 1;
-  missed = 0;
+  outsideRate = 0;
+  intervals = 0;
+  rateStart = undefined;
   last = undefined;
-  byId("cycle").textContent = "—";
-  byId("skipped").textContent = "—";
-  byId("missed").textContent = "0";
-  byId("missed").dataset.warning = "false";
+  byId("frameNumber").textContent = "";
   byId("latency").textContent = "— ms";
-  bar.style.width = "0%";
+  byId("advice").hidden = true;
+  bar.setAttribute("width", t === 1 ? "100%" : "0%");
+  bar.dataset.lit = "false";
   response.dataset.lit = "false";
-  response.dataset.position = byId("position").value;
+  placeTargets();
+  for (const button of presets) {
+    const active = byId(button.dataset.field).valueAsNumber === Number(button.value);
+    button.setAttribute("aria-pressed", String(active));
+  }
+  byId("marker").style.visibility = Number.isFinite(percent) && percent >= 1 && percent <= 99 ? "" : "hidden";
   if (controls.some(control => !control.checkValidity())) {
     setStatus("Enter whole numbers within the field limits.", true);
     return;
   }
-  byId("marker").style.left = percent + "%";
+  byId("marker").setAttribute("transform", "translate(" + 360 * percent / 100 + " 0)");
   if (!period) {
     setStatus(paused ? "Paused" : "Measuring refresh rate…");
     return;
@@ -213,6 +405,11 @@ function configure() {
   target = percent / 100;
   crossing = Math.ceil(travel * percent / 100);
   byId("latency").textContent = (delay * period).toFixed(2) + " ms";
+  const advice = [];
+  if (delay * period > 500 + 1e-6) advice.push("This delay exceeds the app’s 500 ms response window.");
+  if (travel === 1 && percent !== 50) advice.push("Use 50% for a single step to center the input crossing.");
+  byId("advice").textContent = advice.join(" ");
+  byId("advice").hidden = !advice.length;
   valid = true;
   setStatus(paused ? "Paused" : "Running");
 }
@@ -221,13 +418,14 @@ function measure() {
   samples = [];
   period = undefined;
   byId("rate").textContent = "— Hz";
+  byId("observed").textContent = "— ms";
   configure();
 }
 
 function refresh(now) {
   requestAnimationFrame(refresh);
   if (testing) { pollGamepads(); return; }
-  if (settingUp || paused || document.hidden) return;
+  if (inInputMode || paused || document.hidden) return;
   const elapsed = last === undefined ? 0 : now - last;
   last = now;
   if (!period) {
@@ -246,35 +444,79 @@ function refresh(now) {
     configure();
     return;
   }
-  if (!valid) return;
-  if (elapsed > 1.5 * period) {
-    missed += Math.round(elapsed / period) - 1;
+  // Catch abrupt changes as well as a smaller sustained shift (e.g. 120 to 144 Hz).
+  // Average over several callbacks so timestamp rounding doesn't trip the check.
+  outsideRate = elapsed > 0 && Math.abs(elapsed - period) > period * 0.25 ? outsideRate + 1 : 0;
+  if (valid && elapsed > 1.5 * period) {
+    const lost = Math.round(elapsed / period) - 1;
+    missed += lost;
+    finishCycle("skipped", lost);
     byId("missed").textContent = String(missed);
     byId("missed").dataset.warning = "true";
+    byId("skipNotice").hidden = false;
     byId("skipped").textContent = String(cycle);
-    setStatus("Cycle " + cycle + " skipped · restarting at Rest", true);
-    draw(0);
-    cycle++;
+    setStatus("Restarting", true);
     tick = 0;
+    rateStart = undefined;
+  }
+  if (rateStart === undefined) {
+    rateStart = now;
+    intervals = 0;
+  } else {
+    intervals++;
+  }
+  if (outsideRate >= 6 || (intervals === 24 && Math.abs((now - rateStart) / intervals - period) > period * 0.05)) {
+    measure();
+    setStatus("Refresh rate changed. Rechecking…", true);
     return;
   }
-  if (tick === 2 * halfCycle) {
-    tick = 0;
-    cycle++;
+  if (intervals === 24) {
+    intervals = 0;
+    rateStart = now;
   }
-  if (tick === 0) byId("cycle").textContent = String(cycle);
+  // A faster display may make the requested Travel and delay valid again.
+  if (!valid) return;
+  if (tick === 2 * halfCycle) {
+    finishCycle("complete");
+    tick = 0;
+  }
+  if (tick === 0) startCycle(now);
   // One second at Rest. The first visible Travel step is numbered one.
   const step = tick - halfCycle + 1;
-  if (step === 1) setStatus("Running");
+  if (tick === 1 && statusLine.dataset.warning === "true") setStatus("Running");
   if (tick === 0 || step > 0 && step <= Math.max(travel, crossing + delay)) draw(step);
+  const frame = step - crossing;
+  if (byId("showFrames").checked) {
+    byId("frameNumber").textContent = String(frame);
+  }
+  if (frame === 0) current.input_ms = now;
+  if (frame === delay) {
+    current.response_ms = now;
+    current.callback_delay_ms = now - current.input_ms;
+    byId("observed").textContent = current.callback_delay_ms.toFixed(2) + " ms";
+    byId("exportLog").disabled = false;
+  }
   tick++;
 }
 
-byId("settings").addEventListener("input", configure);
+function settingsChanged() {
+  byId("observed").textContent = "— ms";
+  configure();
+}
+for (const button of presets) {
+  button.onclick = () => {
+    byId(button.dataset.field).value = button.value;
+    settingsChanged();
+  };
+}
+byId("swap").onchange = settingsChanged;
+byId("showFrames").onchange = settingsChanged;
+byId("settings").addEventListener("input", settingsChanged);
 byId("restart").onclick = measure;
 byId("pause").onclick = () => {
   paused = !paused;
-  byId("pause").textContent = paused ? "Resume" : "Pause";
+  byId("pause").setAttribute("aria-pressed", String(paused));
+  byId("pauseLabel").textContent = paused ? "Resume" : "Pause";
   configure();
 };
 byId("fullscreen").hidden = !document.fullscreenEnabled;
@@ -283,62 +525,112 @@ byId("fullscreen").onclick = async () => {
     if (document.fullscreenElement) await document.exitFullscreen();
     else await document.documentElement.requestFullscreen();
   } catch {
-    setStatus("Full screen unavailable.", true);
+    if (inInputMode) byId("warning").textContent = "Full screen unavailable.";
+    else setStatus("Full screen unavailable.", true);
   }
 };
 document.addEventListener("fullscreenchange", () => {
-  byId("fullscreen").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
-  measure();
+  byId("fullscreenLabel").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
+  if (!inInputMode) measure();
 });
 const keys = new Set(), mouse = new Set();
 const flash = byId("flash"), setup = byId("inputSetup");
-let testing = false, settingUp = false, padHeld = false, enteredFullscreen = false;
+let testing = false, inInputMode = false, padHeld = false;
+let presses = 0, totalHold = 0, pressedAt, releasedAt;
 
-function light() {
-  const lit = String(keys.size > 0 || mouse.size > 0 || padHeld);
-  if (flash.dataset.lit !== lit) flash.dataset.lit = lit;
+function milliseconds(value) {
+  return Math.round(value) + " ms";
+}
+
+function resetStats() {
+  presses = totalHold = 0;
+  releasedAt = undefined;
+  byId("pressCount").textContent = "0";
+  for (const id of ["lastHold", "meanHold", "lastRest"]) byId(id).textContent = "— ms";
+  byId("source").textContent = "No input yet";
+  byId("resetStats").disabled = true;
+}
+
+// The same transition drives the patch and the stats. Overlapping inputs
+// produce one continuous hold, regardless of key repeats or gamepad polls.
+function light(source) {
+  if (source) byId("source").textContent = source;
+  const lit = keys.size > 0 || mouse.size > 0 || padHeld;
+  if (lit === (pressedAt !== undefined)) return;
+  const now = performance.now();
+  flash.dataset.lit = String(lit);
+  if (lit) {
+    pressedAt = now;
+    byId("resetStats").disabled = true;
+  } else {
+    const hold = now - pressedAt;
+    totalHold += hold;
+    byId("pressCount").textContent = String(++presses);
+    byId("lastHold").textContent = milliseconds(hold);
+    byId("meanHold").textContent = milliseconds(totalHold / presses);
+    byId("lastRest").textContent = releasedAt === undefined ? "— ms" : milliseconds(pressedAt - releasedAt);
+    releasedAt = now;
+    pressedAt = undefined;
+    byId("resetStats").disabled = false;
+  }
+}
+
+function showTestState(running) {
+  testing = running;
+  flash.dataset.running = String(running);
+  byId("startInput").dataset.running = String(running);
+  byId("startInput").textContent = running ? "Stop test" : "Start test";
+  byId("inputStatus").dataset.idle = String(!running);
+  byId("inputStatus").textContent = running ? "Listening" : "Ready";
+  byId("useLock").disabled = running || !flash.requestPointerLock;
+  byId("band").disabled = running;
 }
 
 function stopInput(message = "") {
-  testing = false;
+  // A cancelled hold has no observed release. Leave completed stats intact.
   keys.clear();
   mouse.clear();
   padHeld = false;
-  light();
-  flash.hidden = true;
-  setup.hidden = false;
+  pressedAt = releasedAt = undefined;
+  flash.dataset.lit = "false";
+  showTestState(false);
+  byId("resetStats").disabled = presses === 0;
   byId("warning").textContent = message;
   if (document.pointerLockElement === flash) document.exitPointerLock();
-  if (enteredFullscreen && document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  enteredFullscreen = false;
 }
 
-byId("inputMode").onclick = () => {
-  settingUp = true;
-  byId("calibration").hidden = true;
-  byId("useFullscreen").disabled = !document.fullscreenEnabled;
-  byId("useLock").disabled = !flash.requestPointerLock;
-  stopInput();
-};
-byId("back").onclick = () => {
-  settingUp = false;
-  setup.hidden = true;
-  byId("calibration").hidden = false;
-  measure();
+function selectMode(input) {
+  if (input === inInputMode) return;
+  inInputMode = input;
+  byId("inputMode").setAttribute("aria-pressed", String(input));
+  byId("back").setAttribute("aria-pressed", String(!input));
+  byId("calibration").hidden = input;
+  setup.hidden = !input;
+  if (input) {
+    finishCycle("interrupted");
+    flash.dataset.band = byId("band").value;
+    showTestState(false);
+  } else {
+    stopInput();
+    measure();
+  }
+}
+byId("inputMode").onclick = () => selectMode(true);
+byId("back").onclick = () => selectMode(false);
+byId("band").onchange = () => { flash.dataset.band = byId("band").value; };
+byId("resetStats").onclick = () => {
+  resetStats();
+  if (testing) flash.focus({ preventScroll: true });
 };
 byId("startInput").onclick = async () => {
-  setup.hidden = true;
-  flash.hidden = false;
+  if (testing) { stopInput(); return; }
+  byId("warning").textContent = "";
   flash.dataset.band = byId("band").value;
-  testing = true;
-  try {
-    if (byId("useFullscreen").checked && !document.fullscreenElement) {
-      await document.documentElement.requestFullscreen();
-      enteredFullscreen = true;
-    }
-    if (testing && byId("useLock").checked) await flash.requestPointerLock();
-  } catch {
-    stopInput("Full screen or pointer lock was denied. Turn off that option and try again.");
+  showTestState(true);
+  flash.focus({ preventScroll: true });
+  if (byId("useLock").checked && flash.requestPointerLock) {
+    try { await flash.requestPointerLock(); }
+    catch { stopInput("Pointer lock unavailable. Turn off pointer lock and try again."); }
   }
 };
 
@@ -346,24 +638,37 @@ function pollGamepads() {
   let pads;
   try { pads = navigator.getGamepads?.() ?? []; }
   catch { pads = []; }
-  padHeld = Array.from(pads).some(pad => pad?.connected !== false && pad?.buttons.some(button => button.pressed));
-  light();
+  const pressed = Array.from(pads).some(pad => pad?.connected !== false && pad?.buttons.some(button => button.pressed));
+  if (pressed === padHeld) return;
+  padHeld = pressed;
+  light(pressed ? "Gamepad" : undefined);
 }
 for (const type of ["keydown", "keyup", "mousedown", "mouseup"]) {
   window.addEventListener(type, event => {
     if (!testing) return;
     if (event.key === "Escape") { stopInput(); return; }
-    event.preventDefault();
     const keyboard = type.startsWith("key");
     const held = keyboard ? keys : mouse;
     const id = keyboard ? event.code || event.key : event.button;
-    if (type.endsWith("down")) held.add(id);
-    else held.delete(id);
-    light();
+    const down = type.endsWith("down");
+    if (down) {
+      // Keep navigation and the visible controls usable. Always accept the
+      // matching release, even if the pointer or focus has moved elsewhere.
+      if (keyboard && (event.key === "Tab" ||
+          (["Enter", " "].includes(event.key) && event.target?.closest?.("button, select, input, summary")))) return;
+      if (!keyboard && event.target !== flash) return;
+      event.preventDefault();
+      if (event.repeat || held.has(id)) return;
+      held.add(id);
+    } else {
+      if (!held.delete(id)) return;
+      event.preventDefault();
+    }
+    light(down ? (keyboard ? "Keyboard" : "Mouse") : undefined);
   }, true);
 }
 for (const type of ["contextmenu", "auxclick", "dragstart", "wheel"]) {
-  window.addEventListener(type, event => { if (testing) event.preventDefault(); }, { passive: false, capture: true });
+  flash.addEventListener(type, event => { if (testing) event.preventDefault(); }, { passive: false });
 }
 function lostFocus() {
   if (testing) stopInput("Focus lost. Release all inputs before restarting.");
@@ -372,12 +677,16 @@ window.addEventListener("blur", lostFocus);
 window.addEventListener("gamepaddisconnected", () => {
   if (testing) stopInput("Gamepad disconnected. Reconnect it or restart without it.");
 });
+document.addEventListener("pointerlockchange", () => {
+  // A pending request can complete after the user has stopped the test.
+  if (!testing && document.pointerLockElement === flash) document.exitPointerLock();
+});
 document.addEventListener("pointerlockerror", () => {
   if (testing) stopInput("Pointer lock unavailable. Turn off pointer lock and try again.");
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) lostFocus();
-  if (!settingUp) measure();
+  if (!inInputMode) measure();
 });
 measure();
 requestAnimationFrame(refresh);

@@ -63,16 +63,19 @@ browser presentation or panel response.
    with the patches on the same display **and encoded camera rows**.
    Verify the coordinates before recording a batch. Lock exposure and
    focus, use fixed refresh and keep only gap-free takes for accuracy.
-2. Record zero delay first and inspect both rising and falling edges
-   optically. Swap the targets left to right and repeat at 5 and 10
+2. On the [Stimulus Page](../../stimulus/index.html), select **1 step**,
+   **Key 50%** and **Horizontal**. Record zero delay first and inspect
+   both rising and falling edges optically. Use **Swap targets** to exchange
+   the left and right targets. Repeat both arrangements at 5 and 10
    refreshes. A sign change with position would point to spatial skew.
    Similar release times alone cannot exclude effects specific to rises.
-3. Compare the original width change and background change with two
-   identical step targets drawn together in one surface. Keep repainting
-   through Rest and show a small per-refresh counter outside the measured
-   patches. Look for repeated or skipped displayed values near the first
-   change after Rest. A callback count alone cannot identify when a
-   change reached the panel.
+3. Compare the original pattern at `e24712c` with the current one-step
+   pattern, which changes both fills in one SVG. Repeat with **Frame
+   counter** enabled to keep drawing during Rest. Check the sequence near
+   zero against the camera timestamps. At 240 fps filming a 144 Hz display,
+   one number can legitimately appear in two consecutive camera frames.
+   **Export timing CSV** records browser callbacks for each cycle.
+   A callback count alone cannot identify when a change reached the panel.
 4. Repeat on another fixed rate or browser, changing one variable at a
    time. If the discrepancy persists, measure both optical transitions
    independently with synchronized light sensors. Use fresh independent
