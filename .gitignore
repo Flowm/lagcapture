@@ -8,3 +8,6 @@ xcuserdata/
 *.xcarchive/
 *.ipa
 /Fixtures/synthetic/
+/ios/screenshots/
+/.asc/
+/ios/.asc/

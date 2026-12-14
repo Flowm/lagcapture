@@ -60,7 +60,7 @@ struct CompareView: View {
                         VStack(alignment: .leading) {
                             Text(run.displayTitle)
                             if run.details.isDemo == true {
-                                Text("Synthetic calibration").font(.caption).foregroundStyle(.secondary)
+                                Text("Simulated recording").font(.caption).foregroundStyle(.secondary)
                             }
                             if !run.hasTitle {
                                 Text(run.createdAt.formatted(date: .abbreviated, time: .standard))

@@ -1,6 +1,10 @@
 # Input Events are estimated at the Actuation Point of a protocol-shaped Press
 
-A camera cannot see a switch actuate, and the first visible movement comes before actuation by the button's pre-travel. So we ask the user to follow a Press Protocol (hold about 1 s, pause about 1 s; accepted Hold 100 ms–2 s, Rest at least 400 ms). A still Hold gives a reliable "fully pressed" reference image. For each frame, Progress measures how far the Input Region has moved from the Rest reference image toward the Hold reference image, comparing pixel by pixel. The Input Event is the moment Progress crosses the Actuation Point, interpolated between frames. Presets are 90% for mouse and gamepad buttons (100% is never reliably reached with image noise) and 50% for mechanical key switches. Presses that do not fit the protocol, or whose Rest and Hold images differ too little to measure, become Rejected Presses rather than falling back to another method, so every statistic comes from a single, consistent definition.
+A camera sees button travel but cannot tell when the switch registers. The [live guide](../../ios/LagCaptureKit/Sources/LagCaptureCore/GuideRhythm.swift) cues 750 ms of Rest and 500 ms of Hold by default. The detector accepts at least 400 ms of Rest and 100 ms to 2 s of Hold with default settings.
+
+These pauses provide two reference images. For each frame, compare pixels with both references to estimate Progress. Interpolate the Input Event where Progress crosses the Actuation Point. If Progress jumps from 0 to 1 in a single frame, use the midpoint between the two timestamps because no intermediate position was observed.
+
+Use 50% for mechanical keys and 90% for mouse and gamepad buttons because image noise makes 100% unreliable. Reject presses outside the protocol or with too little contrast so all measurements use the same definition.
 
 ## Considered Options
 

@@ -4,11 +4,18 @@ import LagCaptureFixtures
 @main
 struct GenerateFixtures {
     static func main() async throws {
-        guard CommandLine.arguments.count == 2 else {
-            print("Usage: lagcapture-fixtures <output-directory>")
+        var arguments = CommandLine.arguments.dropFirst()
+        let demos = arguments.first == "--demos"
+        if demos { arguments.removeFirst() }
+        guard arguments.count == 1, let path = arguments.first, !path.isEmpty, !path.hasPrefix("--") else {
+            print("Usage: lagcapture-fixtures [--demos] <output-directory>")
             exit(2)
         }
-        let directory = URL(filePath: CommandLine.arguments[1], directoryHint: .isDirectory)
+        let directory = URL(filePath: path, directoryHint: .isDirectory)
+        if demos {
+            try await DemoMovies.generate(in: directory)
+            return
+        }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

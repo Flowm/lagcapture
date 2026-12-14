@@ -1,0 +1,81 @@
+# Development and testing
+
+See [Development](../README.md#development) for build and test commands.
+Override the simulator with `make test-ios DESTINATION='platform=iOS Simulator,id=<UDID>'`.
+UI tests use an isolated library. The Debug camera always sends the whole
+calibration movie to analysis, so use an iPhone to test capture throughput.
+
+## Analyze a recording on the Mac
+
+From the repository root, generate the fixtures and check the 50 ms example.
+
+```sh
+make fixtures
+swift run -c release --package-path ios/LagCaptureKit lagcapture analyze \
+  Fixtures/synthetic/calibration-240.mov --regions Fixtures/synthetic/calibration-240.json
+ios/LagCaptureKit/.build/release/lagcapture --help
+```
+
+For Auto-detect, replace the path after `--regions` with `auto --actuation mechanical`.
+For manual placement, measure from the top left of the unrotated video.
+Text output uses milliseconds. JSON uses seconds and zero-based frame numbers.
+Each event points to the later frame in its [timing bracket](DESIGN.md#statistics).
+
+## iPhone checks
+
+Use a signed Release build on a physical iPhone. Open **Runs → Diagnostics**
+with the gauge button. Diagnostic recordings and Photos copies stay in
+**Files → On My iPhone → LagCapture**. Remove them when finished.
+
+1. **Throughput.** Record several minutes of motion at 1080p/240. Repeat in
+   **New Live Run** with the preview active. Log device, OS, duration, measured
+   rate, received and saved counts, camera drops, writer stalls, preview drops,
+   movie gaps, slowest callback and peak thermal state. Look for matching
+   counts, sustained frame rate, zero drops, stalls and gaps, and no throttling.
+   At 240 fps, a gap exceeds 6.25 ms.
+2. **Photos timing.** Use **Choose video** on a known 240 fps slow-motion
+   recording, then its edited and iCloud-only versions. Compare frame counts,
+   elapsed time, median and longest frame intervals with the original.
+   Check the slowed section against known capture timing.
+3. **Permissions and recovery.** Deny Camera and Photos access. Try the
+   tutorial, demos and Files import. Check that demo settings stay separate
+   from live capture. Test backgrounding, interruptions and low storage.
+   Recover after relaunch and verify the original start time and settings.
+4. **Review and accessibility.** Check the tutorial, editor and review on
+   small screens, in landscape, with large text and with VoiceOver. Verify
+   frame timestamps while scrubbing a long 1080p video twice, before and
+   after the cache warms up.
+
+### Diagnosing live capture
+
+Camera drops precede delivery. Writer stalls count frames the encoder refused.
+Preview drops can occur even with a complete movie. Only gaps in the saved
+movie flag measurements.
+
+In Debug, repeat a run with `-LAGCAPTURE_PREVIEW_DELAY_MS 25` to slow only
+the preview. Compare counts and gaps with the undelayed run. Reanalyze the
+same movie with identical regions and settings. Event times and statistics
+should match the saved results.
+
+Verify [Setup Check warnings](../ios/LagCaptureKit/Sources/LagCaptureCore/LiveCapture.swift)
+under noisy or flickering light, low contrast and clipped highlights. Test
+vertical separation and response changes at threshold. Check high-ISO and
+finely textured recordings for bias before changing detection thresholds.
+
+## Accuracy checks
+
+Run `node --test stimulus/calibration.test.mjs` for the offline Stimulus Page.
+The [regression tests](../ios/LagCaptureKit/Tests/LagCaptureKitTests/AnalysisRegressionTests.swift)
+compare results at two processing speeds and set limits for bias, interval
+coverage, false detections and rejections. Synthetic tests alone cannot
+establish device accuracy.
+
+Follow the [filming procedure](../Fixtures/real/optical-timing.md#next-filming-checks)
+with both actuation presets and multiple refresh rates. Keep targets on the
+same display and camera rows. Browser callbacks cannot establish when pixels
+changed or a switch registered.
+
+Add [gap-free recordings and reference JSON](../Fixtures/real/README.md)
+and run `make test-calibration`. Require zero extra or rejected presses,
+absolute bias within one camera frame and at least 90% interval coverage.
+Without iPhone movies, `make test` skips this check and `make test-calibration` fails.

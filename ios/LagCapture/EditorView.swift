@@ -14,7 +14,7 @@ struct EditorView: View {
         let info = session.info
         Form {
             if session.details.isDemo == true {
-                Text("Demo · The screen responds 50 ms after the bar crosses halfway. Tap Analyze to save the demo and check the result.")
+                Text("Tap Analyze to measure 12 simulated key presses. Try both demos to compare Standard and Game Mode.")
                     .font(.subheadline)
             }
             RecordingPlacement(info: info, url: session.draft.movie, regions: $session.regions, image: $image, search: search)

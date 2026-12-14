@@ -58,13 +58,6 @@ final class LiveSession {
         private var fixture: FixtureCamera?
     #endif
 
-    private static var deviceModel: String {
-        var info = utsname()
-        guard uname(&info) == 0 else { return UIDevice.current.model }
-        let bytes = withUnsafeBytes(of: &info.machine) { Array($0.prefix { $0 != 0 }) }
-        return String(decoding: bytes, as: UTF8.self)
-    }
-
     func resume(defaults: DetectionSettings) {
         guard phase == .suspended else { return }
         phase = .starting
@@ -237,7 +230,7 @@ final class LiveSession {
         let url = directory.appending(path: "Camera-\(UUID()).mov")
         let start = Date()
         let rotation = rotation
-        var device = Self.deviceModel
+        var device = AppInfo.deviceModel
         #if DEBUG
             if fixture != nil { device = "Simulator fixture" }
         #endif
