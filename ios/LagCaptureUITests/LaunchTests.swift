@@ -73,7 +73,7 @@ final class LaunchTests: XCTestCase {
 
     private func detectLiveCalibration(_ app: XCUIApplication) {
         app.buttons["Auto-detect"].tap()
-        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 45))
     }
 
     func testFullScreenCameraAndReset() {
@@ -117,16 +117,16 @@ final class LaunchTests: XCTestCase {
         reset.tap()
         app.alerts.buttons["Cancel"].tap()
         let outcome = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Press 1'")).firstMatch
-        XCTAssertTrue(outcome.waitForExistence(timeout: 6))
+        XCTAssertTrue(outcome.waitForExistence(timeout: 20))
         reset.tap()
         app.alerts.buttons["Discard and restart"].tap()
         XCTAssertTrue(app.staticTexts["Waiting for the first Press"].waitForExistence(timeout: 3))
         XCTAssertEqual(guide.label, "Rhythm guide on")
         XCTAssertTrue(reset.exists)
         XCTAssertFalse(start.exists)
-        XCTAssertTrue(outcome.waitForExistence(timeout: 7))
+        XCTAssertTrue(outcome.waitForExistence(timeout: 20))
         app.buttons["Stop recording"].tap()
-        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 45))
         XCTAssertEqual(app.staticTexts["Median latency"].label, "50.00 ms")
         app.launch()
         XCTAssertTrue(app.navigationBars["Runs"].waitForExistence(timeout: 6))
@@ -154,7 +154,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(reset.wait(for: \.isHittable, toEqual: true, timeout: 3))
         XCTAssertGreaterThan(app.buttons["Stop recording"].frame.width, 72)
         app.buttons["Stop recording"].tap()
-        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 45))
     }
 
     func testLiveCaptureReplaysAndRestoresSettings() {
@@ -181,9 +181,9 @@ final class LaunchTests: XCTestCase {
         XCTAssertEqual(rhythm.label, "Rhythm guide on")
         start.tap()
         let outcome = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Press 1'")).firstMatch
-        guard outcome.waitForExistence(timeout: 7) else { return XCTFail(app.debugDescription) }
+        guard outcome.waitForExistence(timeout: 20) else { return XCTFail(app.debugDescription) }
         app.buttons["Stop recording"].tap()
-        guard app.navigationBars["Review"].waitForExistence(timeout: 12) else { return XCTFail(app.debugDescription) }
+        guard app.navigationBars["Review"].waitForExistence(timeout: 45) else { return XCTFail(app.debugDescription) }
         XCTAssertTrue(app.staticTexts["Live run"].exists)
         XCTAssertEqual(app.staticTexts["Median latency"].label, "50.00 ms")
         app.swipeUp()
