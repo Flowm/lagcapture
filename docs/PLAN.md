@@ -163,8 +163,8 @@ while device and account access are pending.
   Measurement count and median. Support title, description, Expected Latency,
   whole-run deletion, New Live Run and import. Use a single navigation stack.
 - [x] Import from Files and Photos, retaining Timing Source. Warn below
-  60 fps. When most Holds are rejected as too long and cluster near 4× or 8×,
-  offer a Time Scale correction. Show and persist the user's choice.
+  60 fps. Check both guide cadences when suggesting a Time Scale for a
+  4× or 8× slowdown. Show and persist the user's choice.
 - [x] Share one draggable, resizable region editor between a scrubbable
   paused frame and the live preview. Store a list with placement method, role,
   frame coordinates and independent Sensitivity. Verify orientation, crop and

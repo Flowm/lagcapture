@@ -13,7 +13,7 @@ The video of a **Test Run**, keeping the timestamp of every frame.
 _Avoid_: Clip, footage
 
 **Timing Source**:
-Where a **Recording**'s frame timestamps come from: the live camera, an original Photos video, or a file. It says how far the timestamps can be trusted as real capture times.
+The live camera, Photos resource or file that supplied a **Recording**'s timestamps. Photos timing remains unverified even when the app retrieves the original resource.
 _Avoid_: Provenance, origin
 
 **Time Scale**:

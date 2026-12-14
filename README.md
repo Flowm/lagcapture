@@ -34,8 +34,9 @@ reference delay already set. It saves as a labeled demo in Runs. Live setup
 skips demos when restoring previous settings.
 
 1. In **Runs**, choose **Import Video** and select **Files** or **Photos**.
-   Photos requests access to the original video. A clip below 60 fps triggers
-   a warning about the limits of frame sampling.
+   Photos supplies the original video resource. The app labels its timing
+   as unverified because the timestamps may reflect an earlier export.
+   A clip below 60 fps triggers a warning about frame sampling.
 2. Scrub to just before a series of presses and tap **Auto-detect**.
    The app looks ahead up to eight seconds for at least two presses with
    a bright screen response. Check that **Input** covers the moving key or
@@ -48,9 +49,10 @@ skips demos when restoring previous settings.
    Sensitivity or reduce lighting flicker. **Run details** opens the same
    form as in live setup. For the calibration fixture, select **Key · 50%**
    in Settings and enter 50 ms as the Expected Latency in Run details.
-4. Choose **Analyze**. If more than half of all Presses are rejected for long
-   Holds within 20% of four or eight seconds, the app offers to multiply file
-   times by 0.25 or 0.125. Accept only for a known slow-motion export.
+4. Choose **Analyze**. If most Holds last about two, four or eight seconds,
+   the app asks about slow motion. A four-second Hold could be a 500 ms
+   Hold slowed by 8× or a one-second Hold slowed by 4×. Choose the known
+   export speed or **Keep file timing** if unsure.
 5. In **Review**, expand a Press to inspect event frames and times. The typical
    interval uses the median of the lower bounds and the median of the upper
    bounds. **Edit** lets you change the title, description or Expected Latency.
@@ -86,11 +88,13 @@ exclusion. Excluded measurements stay on the timeline and in the CSV.
    The tortoise and hare buttons adjust playback from 0.125× to 2×.
    Use the buttons beside the Press below the chart to jump between presses.
 2. Tap **Add Input** or **Add Response** to mark the displayed frame.
-   A Response pairs with the preceding Input if that Input has no Response
-   and is at most 500 ms earlier. The search stops at the next Press.
+   A Response pairs with an unmatched Input from the start of Travel to
+   500 ms after actuation. The search stops at the next Press. A Response
+   before actuation counts as an Early Response.
    If you add the Input second, the app pairs it only if exactly one
    unpaired Response fits. **Undo** reverses the last edit and any pairing
    it made. **Edit history** also offers **Redo** and **Reset corrections**.
+   Accepted events keep their original timestamps across detector updates.
    History survives relaunch. Reset returns to the state before the first
    tracked edit, keeping any older corrections made before history was available.
    Expand the Press row for manual pairing, exclusions, moving or deleting
@@ -125,8 +129,8 @@ Fields that do not apply are blank.
 1. Choose **New Live Run**. The format picker offers 720p and 1080p at
    each supported rate of 240, 120 or 60 fps. New setups prefer 720p at
    the fastest available rate to save space. Choose 1080p for small buttons
-   or fine edges. A previous live run restores its resolution and rate
-   when available. The last run supplies the starting regions, Actuation
+   or fine edges. The last live run restores its resolution and rate even
+   after an import. The last non-demo run supplies the starting regions, Actuation
    Point and Sensitivity. Live camera time always starts at 1×.
 2. Frame in portrait or landscape. The camera fills the screen. Tap the
    diagonal arrows beside **Guide** to fit the whole frame between the
@@ -267,8 +271,11 @@ ios/LagCaptureKit/.build/release/lagcapture analyze Fixtures/synthetic/calibrati
 - Text times are milliseconds. JSON times are seconds, with zero-based frame
   numbers. The event frame is the upper end of its sampling bracket.
 
-Algorithm 4 uses Accelerate to compare matching brightness pixels. Travel
-starts when the mean absolute difference from Rest reaches the Input threshold.
+Algorithm 5 uses Accelerate to compare matching brightness pixels. The
+Input threshold confirms motion. For Actuation Points below 50%, the detector
+also checks the rising signal before confirmation, retaining up to 64 frames
+or 8 MiB of region samples. This lets it locate an earlier crossing and
+include Responses and frame gaps during that motion.
 The base threshold is `18 − 16 × Sensitivity` luma levels. Auto-detect also
 measures the typical change in each box. The threshold is at least 18.75% of
 that change at default Sensitivity, so light spilling from one region into

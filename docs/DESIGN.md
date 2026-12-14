@@ -44,6 +44,7 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 - **Input Kind** is part of the run format, but only `button` is implemented. A joystick can reuse the button detector, with the deadzone as its Actuation Point. Mouse movement needs a new detector that finds the first frame of movement.
 
 ### Detector revisions and recovery
+- Algorithm 5 retains rising Input samples below the motion threshold for Actuation Points below 50%. Limit this history to 64 samples and 8 MiB. Include the recovered Travel in Response search, gap flags and frame review.
 - Algorithm 4 stores the median observed luma change with each suggested region. With base threshold B = 18 − 16 × Sensitivity and contrast C, use max(B, C × min(0.35, B / 32)). Editing a rectangle clears its contrast. Tolerate small brightness shifts during Hold, avoid adopting a drifting Hold as Rest, and refresh the resting image once after release settles.
 - Algorithm 3 uses the same midpoint convention for manual events and detected steps, including gaps. Frame zero has no earlier observation and keeps its timestamp. Preserve the full sampling brackets. The algorithm version identifies detector behavior independently of settings such as flicker reduction.
 - Keep saved measurements unchanged on open. Show when a run uses older timing and require explicit Reprocess to upgrade. Warn when comparing different revisions.
@@ -61,8 +62,8 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 
 ### Replay Mode
 - Import a video from Files or Photos. The video is copied into the run. Clips below 60 fps get a warning.
-- Frame timestamps are read from the file and used as they are. Each run stores its **Timing Source**: live camera, Photos original (Camera app slow-motion clips use their original 240 fps track with the real capture times), or file.
-- A slow-motion clip exported as an ordinary video looks like a normal 30 fps file, and nothing in the file says it was slowed down. When most Presses are rejected as "held too long" and their Holds cluster at a whole multiple of the expected length (about 4× or 8×), the app suggests that the video was slowed down and offers a **Time Scale** correction. The Time Scale is stored in the Detection Settings and shown on the run.
+- Read frame timestamps from the file. Store the **Timing Source** as live camera, Photos resource or file. PhotoKit provides the original resource. Label its timing unverified until the capture timeline can be independently established.
+- A slow-motion clip exported as an ordinary video looks like a normal 30 fps file, and nothing in the file says it was slowed down. When most Holds cluster within 20% of two, four or eight seconds, offer a **Time Scale** correction or keep file timing. Account for both the 500 ms guide and one-second calibration. Four-second Holds allow either 4× or 8× slowdown. The Time Scale is stored in the Detection Settings and shown on the run.
 
 ### Storage ([ADR 0002](adr/0002-test-runs-are-folder-packages.md))
 - Each **Test Run** is a folder named like `20261213T143052Z-7f3a.lagrun/`, containing `recording.mov` and a versioned `run.json`.
@@ -83,7 +84,7 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 - Pause the preview while editing live Run details and restore setup afterwards. Persist a live capture manifest alongside the temporary movie so launch can offer recovery or discard. Preserve start time, setup and original format on retry. Protect finalization when backgrounded. Never resume recording automatically.
 - Report unreadable packages in the library without removing them. Keep recording, writer and preview drop counts distinct. A bounded writer buffer must demonstrate improved throughput on hardware before adoption.
 - Cache only derived frame signals and crossings on disk. Check movie identity, settings, regions, frame count and algorithm revision. Fall back to the original Recording if the cache cannot be used. Keep decoded images in a bounded memory cache.
-- Keep a baseline before the first edit and group related Corrections for persistent undo and redo. Reset restores the baseline after confirmation. A successful Reprocess replaces the baseline and clears history. Preserve older edits if their original baseline is unavailable.
+- Keep a baseline before the first edit and group related Corrections for persistent undo and redo. Reset restores the baseline after confirmation. Record the resolved events when accepting a Press. Rebuild legacy corrections with their original detector rules. A successful Reprocess replaces the baseline and clears history. Preserve older edits if their original baseline is unavailable.
 
 ## Screens
 
@@ -129,7 +130,7 @@ Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). The reasons behi
 
 ### Calibration Pattern
 - A self-running pattern that follows the Press Protocol (1 s press, 1 s pause) with no input needed.
-- A **fake button rectangle** animates a Travel: a bar fills over a set number of refresh frames, then stays full for the Hold.
+- A **fake button rectangle** shows a bar filling over a set number of refresh frames. Reserve at least 100 ms for the full Hold, counting the first full refresh.
 - Center the two adjacent fill levels around the chosen crossing where possible. Avoid resting exactly on the threshold for a whole refresh. A **response rectangle** turns white a set number of refresh frames after the bar crosses a chosen fraction.
 - **Adjustable settings:** delay (in refresh frames, also shown in ms), Travel duration, the crossing fraction (matching the app's Actuation Point), and the response rectangle's position (beside the bar by default, or higher or lower on the screen to measure rolling-shutter and scanout effects).
 - **Reference delay:** both rectangles use the same transition on the same screen, so screen pixel response time and panel delay cancel out. Side by side at the same height, display scanout and camera rolling shutter cancel out too. The programmed delay is a whole number of refresh intervals. Camera sampling and different physical pixel transitions can still affect measured latency.
