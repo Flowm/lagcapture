@@ -26,3 +26,7 @@ The app targets iOS 27. Run `make build` for the iPhone 18 Pro simulator,
 - [Design](docs/DESIGN.md) explains how LagCapture measures latency and saves runs.
 - [Testing](docs/TESTING.md) covers the Mac CLI, hardware checks and calibration.
 - [Release](docs/RELEASE.md) covers TestFlight, listing text and screenshot generation.
+
+## License
+
+[MIT](LICENSE)
