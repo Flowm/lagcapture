@@ -86,8 +86,10 @@ Check both [display sizes](https://developer.apple.com/help/app-store-connect/re
 ## Before submitting 1.0
 
 - Confirm the support and marketing links open on GitHub while signed out.
-  Tap the life preserver in the upper left of **Runs** to test
-  [Support](../LagCapture/Support/SupportView.swift).
+  Tap the life preserver in the upper left of **Runs** to open
+  [Support](../LagCapture/Support/SupportView.swift). Check that **Report an
+  issue** opens the issue list and **View project on GitHub** opens the
+  repository without requiring private access.
 - Replace the [temporary privacy page](https://satvis.space/data/privacy) or add
   LagCapture coverage matching [in-app privacy](../LagCapture/Support/PrivacyView.swift).
   Keep `PrivacyPolicyURL` in [Info.plist](../Config/Info.plist) in sync with

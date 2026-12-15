@@ -60,11 +60,13 @@ final class SupportTests: LagCaptureTestCase {
             app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Recover recording'"))
                 .firstMatch.waitForExistence(timeout: 5))
         recovery.tap()
-        XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'LagCapture ' AND label CONTAINS 'iOS '"))
-                .firstMatch.waitForExistence(timeout: 5))
-        app.buttons["Share support details"].tap()
-        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 5) || app.buttons["Copy"].exists)
+        let copy = app.buttons["Copy diagnostics"]
+        if !copy.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.descendants(matching: .any)["Report an issue"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["View project on GitHub"].exists)
+        copy.tap()
+        XCTAssertTrue(app.buttons["Diagnostics copied"].waitForExistence(timeout: 2))
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
     }
 
     func testPrivacyWithoutPermissions() {

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct SupportView: View {
+    @State private var copied = false
+
     private let details = """
         LagCapture \(AppInfo.version) (\(AppInfo.build))
         \(AppInfo.deviceModel) · iOS \(UIDevice.current.systemVersion)
@@ -57,17 +59,25 @@ struct SupportView: View {
                 }
             }
 
-            Section {
-                Text(details).font(.subheadline.monospacedDigit()).textSelection(.enabled)
-                ShareLink(item: details, subject: Text("LagCapture support")) {
-                    Label("Share support details", systemImage: "square.and.arrow.up")
+            Section("Support") {
+                if let project = URL(string: "https://github.com/Flowm/lagcapture") {
+                    Link(destination: project.appending(path: "issues")) {
+                        Label("Report an issue", systemImage: "exclamationmark.bubble")
+                    }
+                    Link(destination: project) {
+                        Label("View project on GitHub", systemImage: "arrow.up.right.square")
+                    }
                 }
-            } header: {
-                Text("Report a problem")
-            } footer: {
-                Text(
-                    "Only the details above are shared. Include what happened, the steps to reproduce it and the frame rate if relevant. If you’re testing a beta, open LagCapture in TestFlight and choose Send Beta Feedback."
-                )
+                Button(copied ? "Diagnostics copied" : "Copy diagnostics", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                    UIPasteboard.general.string = details
+                    copied = true
+                }
+                .accessibilityHint("Copies the app version and build, device model and iOS version.")
+                .task(id: copied) {
+                    guard copied else { return }
+                    try? await Task.sleep(for: .seconds(2))
+                    copied = false
+                }
             }
         }
         .navigationTitle("Support")
