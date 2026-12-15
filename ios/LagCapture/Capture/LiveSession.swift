@@ -5,13 +5,12 @@ import SwiftUI
 
 @Observable
 final class LiveSession {
-    enum Phase { case suspended, starting, framing, metering, locked, recording, resetting, saving, saved, failed }
+    enum Phase { case suspended, starting, framing, preparing, recording, resetting, saving, saved, failed }
     private(set) var phase = Phase.suspended
     private(set) var formats: [CaptureFormat] = []
     private(set) var format = CaptureFormat.diagnostic
     private(set) var camera = CameraCapture()
     private(set) var preview = LivePreview()
-    private(set) var lock: CameraLock?
     private(set) var saved: SavedCapture?
     private(set) var problem: String?
     private(set) var elapsed = 0.0
@@ -34,7 +33,6 @@ final class LiveSession {
     private(set) var guidePress = false
 
     private var configured = false
-    private var restoreLock = false
     private var awaitingSetup: SavedCapture?
     private var feed: LiveFeed?
     private var monitor: Task<Void, Never>?
@@ -68,10 +66,6 @@ final class LiveSession {
                 try Task.checkCancellation()
                 if !configured { try await configure(defaults: defaults) }
                 try await open()
-                if restoreLock && !Task.isCancelled {
-                    restoreLock = false
-                    meter()
-                }
             } catch { fail(error) }
         }
     }
@@ -122,9 +116,8 @@ final class LiveSession {
     }
 
     func reconfigure(_ next: CaptureFormat) {
-        guard phase == .framing || phase == .locked else { return }
+        guard phase == .framing else { return }
         phase = .starting
-        lock = nil
         monitor?.cancel()
         regions =
             regions == rotation.liveRegions(for: format)
@@ -137,14 +130,17 @@ final class LiveSession {
         }
     }
 
-    func refreshFeed(keeping setup: SetupCheck? = nil) {
-        guard phase == .framing || phase == .locked else { return }
+    func refreshFeed() {
+        guard phase == .framing else { return }
+        startFeed(locked: false)
+    }
+
+    private func startFeed(locked: Bool, keeping setup: SetupCheck? = nil) {
         monitor?.cancel()
         feed?.finish()
         preview = LivePreview(setup: setup)
         let next = LiveFeed(regions: regions, needsBackground: settings.flickerCompensation)
         feed = next
-        let locked = phase == .locked
         monitor = Task { [weak self, format, settings] in
             await next.monitor(format: format, settings: settings, locked: locked, initialSetup: setup) { [weak self] value in
                 guard let self, !Task.isCancelled else { return }
@@ -168,39 +164,32 @@ final class LiveSession {
         camera.monitor(next)
     }
 
-    func meter() {
-        guard phase == .framing else { return }
-        phase = .metering
-        operation = Task {
-            do {
-                let result: CameraLock
-                #if DEBUG
-                    if let fixture { result = fixture.lock } else { result = try await camera.lock() }
-                #else
-                    result = try await camera.lock()
-                #endif
-                try Task.checkCancellation()
-                lock = result
-                phase = .locked
-                refreshFeed()
-            } catch { fail(error) }
-        }
+    private func prepareCamera() async throws -> CameraLock {
+        #if DEBUG
+            if let fixture { return try await fixture.lock() }
+        #endif
+        return try await camera.lock()
     }
 
     func record(library: RunLibrary) {
-        guard phase == .locked, let lock else { return }
-        let previous = UIApplication.shared.isIdleTimerDisabled
-        UIApplication.shared.isIdleTimerDisabled = true
-        // Enqueue the writer before a Stop or background event can reach the camera queue.
-        operation = Task.immediate {
-            defer {
-                endFinalization()
-                UIApplication.shared.isIdleTimerDisabled = previous
-                tones.stop()
-            }
+        guard phase == .framing else { return }
+        phase = .preparing
+        operation = Task {
             do {
+                let lock = try await prepareCamera()
+                try Task.checkCancellation()
+                let previous = UIApplication.shared.isIdleTimerDisabled
+                UIApplication.shared.isIdleTimerDisabled = true
+                defer {
+                    endFinalization()
+                    UIApplication.shared.isIdleTimerDisabled = previous
+                    tones.stop()
+                }
                 try FileManager.default.createDirectory(at: library.captureDirectory, withIntermediateDirectories: true)
                 while !Task.isCancelled {
+                    // Only post-lock samples contribute to Setup Check. A reset
+                    // keeps the same camera lock and any completed check.
+                    startFeed(locked: true, keeping: preview.setup)
                     beginTake()
                     if let result = try await captureTake(in: library.captureDirectory, lock: lock) {
                         saved = result
@@ -211,8 +200,6 @@ final class LiveSession {
                     // The discarded writer is gone. Start a new detector on the same locked session.
                     try Task.checkCancellation()
                     guard phase == .resetting else { return }
-                    phase = .locked
-                    refreshFeed(keeping: preview.setup)
                 }
             } catch { fail(error) }
         }
@@ -306,10 +293,8 @@ final class LiveSession {
 
     func suspend() {
         switch phase {
-        case .framing, .metering, .locked, .starting, .resetting:
-            if phase == .locked || phase == .metering || phase == .resetting { restoreLock = true }
+        case .framing, .preparing, .starting, .resetting:
             stop()
-            lock = nil
             preview = LivePreview()
             phase = .suspended
         case .recording:

@@ -13,9 +13,6 @@
         let previewOnly = UserDefaults.standard.bool(forKey: "LAGCAPTURE_UI_TEST_FORMATS")
         var formats: [CaptureFormat] { previewOnly ? CaptureFormat.supported { _ in true } : [format] }
 
-        let lock = CameraLock(
-            exposureSeconds: 0.001, iso: 100, lensPosition: 0.5,
-            redGain: 1.5, greenGain: 1, blueGain: 1.2)
         private var feed: LiveFeed?
         private var playback: Task<Void, Error>?
         private var stopped = false
@@ -25,6 +22,16 @@
                 return nil
             }
             url = movie
+        }
+
+        func lock() async throws -> CameraLock {
+            guard !previewOnly else { throw DiagnosticError.unavailable("Camera lock failed.") }
+            if UserDefaults.standard.bool(forKey: "LAGCAPTURE_UI_TEST_SLOW_LOCK") {
+                try await Task.sleep(for: .seconds(5))
+            }
+            return CameraLock(
+                exposureSeconds: 0.001, iso: 100, lensPosition: 0.5,
+                redGain: 1.5, greenGain: 1, blueGain: 1.2)
         }
 
         func monitor(_ next: LiveFeed) {

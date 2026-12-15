@@ -305,3 +305,21 @@ func previewPairsCompletedPressesOnce(effect: CaptureEffect) async throws {
         #expect(values.prefix(5).map(\.response) == [Double(firstResponse - 40), 0, 0, 160, 0])
     }
 }
+
+@Test @MainActor func lockedMetersWaitForSustainedDarkAndLightAfterExposureChanges() async {
+    let regions = FrameRegions(
+        input: FrameRegion(x: 0, y: 0, width: 1, height: 1, detectedContrast: 160, flashMidpoint: 120),
+        response: FrameRegion(x: 2, y: 0, width: 1, height: 1, detectedContrast: 160, flashMidpoint: 120))
+    let feed = LiveFeed(regions: regions)
+    // Input starts lit with a higher dark level. Response starts dark with
+    // a lower one. Neither the black nor the white glitch sets the reference.
+    let levels: [(UInt8, UInt8)] = [(210, 20), (210, 20), (0, 255), (210, 20), (70, 145), (70, 145), (210, 20)]
+    for (i, pair) in levels.enumerated() {
+        feed.send(.init(time: Double(i) / 25, input: [pair.0], response: [pair.1], recording: true))
+    }
+    feed.finish()
+    var values = [LivePreview]()
+    await feed.monitor(format: .diagnostic, settings: .init(), locked: true) { values.append($0) }
+    #expect(values.prefix(7).map(\.input) == [170, 170, 0, 170, 30, 0, 140])
+    #expect(values.prefix(7).map(\.response) == [0, 0, 215, 0, 105, 125, 0])
+}

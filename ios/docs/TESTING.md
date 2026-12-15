@@ -66,10 +66,17 @@ the preview. Compare counts and gaps with the undelayed run. Reanalyze the
 same movie with identical regions and settings. Event times and statistics
 should match the saved results.
 
+In **New Live Run**, tap **Record** once. Check that the timer and Guide
+wait for **Preparing camera…** to finish. Leave during preparation and
+return. The preview should allow framing again without starting a recording.
+Keep the button released for the first half second of recording. Check
+that Reset starts a fresh take with the same lock and Stop opens Review.
+
 Verify [Setup Check warnings](../LagCaptureKit/Sources/LagCaptureCore/LiveCapture.swift)
-under noisy or flickering light, low contrast and clipped highlights. Test
-vertical separation and response changes at threshold. Check high-ISO and
-finely textured recordings for bias before changing detection thresholds.
+during recording and in Review under noisy or flickering light, low contrast
+and clipped highlights. Test vertical separation and response changes at
+threshold. Check high-ISO and finely textured recordings for bias before
+changing detection thresholds.
 
 For the [calibration check](../../Fixtures/real/README.md#portrait-calibration-with-different-starting-phases),
 use 720p/240, one step, 50% actuation and ten frames of delay. Leave Guide

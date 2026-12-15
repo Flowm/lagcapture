@@ -25,12 +25,17 @@ interval between pulses. If the preview cannot resolve their order, place
 the boxes manually.
 
 The live meters for these bars show brightness above the estimated dark
-level, even when the preview starts during a flash. In the recording,
-analysis measures positive changes in mean brightness from Rest for Input
-and from just before travel for Response. At default sensitivity, the
-Response threshold is half the larger of the preview contrast and the
-strongest rise sustained across two adjacent samples in that press's
-search window. The chart and live meters show the preview threshold.
+level, even when the preview starts during a flash. After camera lock,
+each meter updates its dark reference once the brightest and darkest
+levels sustained over two consecutive readings differ by at least half
+the contrast measured during placement. This only changes the display.
+
+In the recording, analysis measures positive changes in mean brightness
+from Rest for Input and from just before travel for Response. At default
+sensitivity, the Response threshold is half the larger of the preview
+contrast and the strongest rise sustained across two adjacent samples in
+that press's search window. The chart and live meters show the preview
+threshold.
 Using the observed rise protects against spill when camera lock increases
 contrast. The preview floor prevents treating a small reflection alone as
 a response. The expected latency never enters the search.

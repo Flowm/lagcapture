@@ -1,13 +1,35 @@
 import Accelerate
 import Foundation
 
-extension FrameRegion {
-    // The preview restarts after placement and camera lock, often mid-flash.
-    // A paired bar already has a dark reference independent of that frame.
-    func meterLevel(_ pixels: [UInt8], baseline: [UInt8]) -> Double {
-        guard let flashMidpoint, let detectedContrast else { return Double(difference(baseline, pixels)) }
-        let dark = Float(flashMidpoint) - Float(detectedContrast) / 2
-        return Double(max(0, meanLuma(pixels) - dark))
+private struct LiveMeter {
+    let region: FrameRegion
+    let locked: Bool
+    private var previous: Float?
+    private var low = Float.infinity
+    private var high = -Float.infinity
+
+    init(_ region: FrameRegion, locked: Bool) {
+        self.region = region
+        self.locked = locked
+    }
+
+    mutating func level(_ pixels: [UInt8], baseline: [UInt8]) -> Double {
+        guard let midpoint = region.flashMidpoint, let contrast = region.detectedContrast else {
+            return Double(difference(baseline, pixels))
+        }
+        let mean = meanLuma(pixels)
+        let halfSwing = Float(contrast) / 2
+        // Lock can change exposure mid-flash. Keep the scan reference until
+        // both levels persist across two readings, ignoring isolated spikes.
+        if locked {
+            if let previous {
+                low = min(low, max(previous, mean))
+                high = max(high, min(previous, mean))
+            }
+            previous = mean
+        }
+        let dark = high - low >= halfSwing ? low : Float(midpoint) - halfSwing
+        return Double(max(0, mean - dark))
     }
 }
 
@@ -59,6 +81,8 @@ public struct LiveFeed: Sendable {
         guard var clock = try? FrameClock(nominalFPS: Double(format.fps)) else { return }
         var detector = ButtonDetector(settings: settings, regions: regions)
         var meters = FlickerCompensator()
+        var inputMeter = LiveMeter(regions.input, locked: locked)
+        var responseMeter = LiveMeter(regions.response, locked: locked)
         var first: Sample?
         var input = CheckAccumulator()
         var response = CheckAccumulator()
@@ -85,8 +109,8 @@ public struct LiveFeed: Sendable {
             if refresh {
                 let levels = meters.adjusted(
                     input: sample.input, response: sample.response, background: sample.background)
-                preview.input = regions.input.meterLevel(levels.0, baseline: baseline.input)
-                preview.response = regions.response.meterLevel(levels.1, baseline: baseline.response)
+                preview.input = inputMeter.level(levels.0, baseline: baseline.input)
+                preview.response = responseMeter.level(levels.1, baseline: baseline.response)
                 lastUpdate = sample.time
             }
             if locked && preview.setup == nil {
