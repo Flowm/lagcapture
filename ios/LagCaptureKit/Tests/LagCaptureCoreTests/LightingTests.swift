@@ -97,3 +97,64 @@ import Testing
     #expect(baseline.initialCheck == nil)
     #expect(report.presses == baseline.presses)
 }
+
+@Test func pairedBarsIgnoreSpillAndDimmingButKeepGenuineEarlyResponses() async throws {
+    let regions = FrameRegions(
+        input: FrameRegion(x: 0, y: 0, width: 1, height: 1, detectedContrast: 180, flashMidpoint: 120),
+        response: FrameRegion(x: 1, y: 0, width: 1, height: 1, detectedContrast: 160, flashMidpoint: 120))
+    var settings = DetectionSettings()
+    settings.actuationPoint = 0.5
+    for rise in [50, 59, 200] {
+        let frames = try SequenceFrames(regions: regions, end: 180) { t in
+            let input: UInt8 = t == 50 ? 90 : (51..<135).contains(t) ? 210 : 30
+            // Dark transient, then reflection, then an independent bright step.
+            let response: UInt8 = t >= rise && t < 135 ? 220 : t == 50 ? 10 : (51..<135).contains(t) ? 115 : 60
+            return (input, response)
+        }
+        let report = try await Analysis.run(frames, settings: settings)
+        let press = try #require(report.presses.first)
+        #expect(press.input?.frame == 51)
+        if rise == 200 {
+            #expect(press.outcome == .missedResponse)
+        } else {
+            #expect(press.response?.frame == rise)
+            #expect(report.summary.early == (rise == 50 ? 1 : 0))
+            #expect(report.summary.measurements == (rise == 59 ? 1 : 0))
+        }
+        let trace = try await ReviewTrace.read(frames, settings: settings)
+        #expect(trace.matches(report))
+        if rise == 59 {
+            #expect(trace.points[50].response == 0)
+            #expect(trace.points[51].response < Double(regions.responseThreshold(settings)))
+            #expect(trace.points[59].response >= Double(regions.responseThreshold(settings)))
+            let old = try await ReviewTrace.read(frames, settings: settings, revision: 7)
+            #expect(old.points[50].response == 50)
+        }
+    }
+}
+
+@Test func cameraLockCanPutTheOpeningHoldBelowThePreviewMidpoint() async throws {
+    let regions = FrameRegions(
+        input: FrameRegion(x: 0, y: 0, width: 1, height: 1, detectedContrast: 200, flashMidpoint: 120),
+        response: FrameRegion(x: 1, y: 0, width: 1, height: 1, detectedContrast: 160, flashMidpoint: 100))
+    for release in [0, 50] {
+        let frames = try SequenceFrames(regions: regions) { t in
+            let input: UInt8 = t < release || (100..<175).contains(t) ? 110 : 20
+            let response: UInt8 = t < release || (107..<175).contains(t) ? 180 : 20
+            return (input, response)
+        }
+        let report = try await Analysis.run(frames)
+        #expect(report.presses.map { $0.input?.frame } == [100])
+        #expect(report.presses.map { $0.response?.frame } == [107])
+        #expect(report.presses.first?.rest == Double(100 - release) / 100)
+        #expect(report.responseThreshold == 80)
+        #expect(regions.responseThreshold(report.settings, revision: 7) == 30)
+        let trace = try await ReviewTrace.read(frames, settings: report.settings)
+        #expect(trace.matches(report))
+        #expect(trace.points[100].input == 90)
+        if release > 0 {
+            let legacy = try await ReviewTrace.read(frames, settings: report.settings, revision: 8)
+            #expect(legacy.points[100].input == 0)
+        }
+    }
+}

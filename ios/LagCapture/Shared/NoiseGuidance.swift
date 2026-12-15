@@ -3,12 +3,11 @@ import SwiftUI
 
 struct NoiseGuidance: View {
     let check: SetupCheck
-    let settings: DetectionSettings
-    let regions: FrameRegions
+    let inputThreshold, responseThreshold: Float
 
     var body: some View {
-        advice("Input", noise: check.input.noise, threshold: regions.input.threshold(settings.inputThreshold))
-        advice("Response", noise: check.response.noise, threshold: regions.response.threshold(settings.responseThreshold))
+        advice("Input", noise: check.input.noise, threshold: inputThreshold)
+        advice("Response", noise: check.response.noise, threshold: responseThreshold)
     }
 
     @ViewBuilder private func advice(_ name: String, noise: Double, threshold: Float) -> some View {

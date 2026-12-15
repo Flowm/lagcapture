@@ -287,3 +287,21 @@ func previewPairsCompletedPressesOnce(effect: CaptureEffect) async throws {
     #expect(outcomes.count == 2)
     #expect(detector.nextPreviewPress() == nil)
 }
+
+@Test @MainActor func calibrationMetersKeepTheirPolarityAcrossFeedRestarts() async {
+    let regions = FrameRegions(
+        input: FrameRegion(x: 0, y: 0, width: 1, height: 1, detectedContrast: 180, flashMidpoint: 120),
+        response: FrameRegion(x: 2, y: 0, width: 1, height: 1, detectedContrast: 160, flashMidpoint: 120))
+    for (firstInput, firstResponse): (UInt8, UInt8) in [(210, 200), (30, 40), (210, 40)] {
+        let feed = LiveFeed(regions: regions)
+        let levels: [(UInt8, UInt8)] = [(firstInput, firstResponse), (30, 40), (210, 40), (210, 200), (30, 40)]
+        for (i, pair) in levels.enumerated() {
+            feed.send(.init(time: Double(i) / 25, input: [pair.0], response: [pair.1], recording: false))
+        }
+        feed.finish()
+        var values = [LivePreview]()
+        await feed.monitor(format: .diagnostic, settings: .init(), locked: false) { values.append($0) }
+        #expect(values.prefix(5).map(\.input) == [Double(firstInput - 30), 0, 180, 180, 0])
+        #expect(values.prefix(5).map(\.response) == [Double(firstResponse - 40), 0, 0, 160, 0])
+    }
+}

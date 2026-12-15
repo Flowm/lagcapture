@@ -185,7 +185,13 @@ extension TestRun {
             let next = presses.dropFirst(i + 1).first?.lastFrameBeforePress ?? .infinity
             let end = min(input.time + 0.5, next)
             let used = Set(responses.map(\.frame))
-            let threshold = Double(analysis.regions.response.threshold(analysis.settings.responseThreshold))
+            let rule = ResponseThreshold(settings: analysis.settings, regions: analysis.regions, revision: analysis.algorithmVersion)
+            let start = trace.frame(atMeasurementTime: old.travel.lowerBound) + 1
+            let limit = next.isFinite ? trace.frame(atMeasurementTime: next) + 1 : trace.points.count
+            let threshold = Double(
+                rule.forPress(in: start..<max(start, limit), after: old.travel.lowerBound, through: end) {
+                    (trace.points[$0].stamp, Float(trace.points[$0].response))
+                })
             var response: Event?
             for point in trace.points where point.stamp.measurementTime > old.travel.lowerBound {
                 let index = point.stamp.number

@@ -9,6 +9,10 @@ func difference(_ a: [UInt8], _ b: [UInt8]) -> Float {
     return vDSP.meanMagnitude(vDSP.subtract(first, second))
 }
 
+func meanLuma(_ pixels: [UInt8]) -> Float {
+    vDSP.mean(vDSP.integerToFloatingPoint(pixels, floatingPointType: Float.self))
+}
+
 private struct Sample {
     let stamp: FrameStamp
     let pixels: [UInt8]
@@ -185,10 +189,49 @@ private final class Candidate {
     }
 }
 
+struct ResponseThreshold {
+    let minimum: Float
+    private let fraction: Float
+    private let legacyDeadline: Bool
+
+    init(settings: DetectionSettings, regions: FrameRegions?, revision: Int) {
+        legacyDeadline = revision == 8
+        let floor = regions?.response.threshold(settings.responseThreshold) ?? settings.responseThreshold
+        guard revision >= 8, let regions, regions.pairedBars, let contrast = regions.response.detectedContrast else {
+            minimum = floor
+            fraction = 0
+            return
+        }
+        fraction = Float(0.5 + (0.75 - settings.responseSensitivity) / 4)
+        minimum = max(floor, Float(contrast) * fraction)
+    }
+
+    /// Camera lock can increase the swing after placement. For paired bars
+    /// use the larger of the preview contrast and the strongest sustained
+    /// rise in this press. A lone bright frame cannot raise the threshold.
+    func forPress(in range: Range<Int>, after start: Double, through end: Double, sample: (Int) -> (FrameStamp, Float)) -> Float {
+        guard fraction > 0, range.count >= 2 else { return minimum }
+        // The deadline applies to the event midpoint. Its confirming
+        // sample may follow the deadline, but never the next press.
+        var before = start
+        var (stamp, level) = sample(range.lowerBound)
+        var peak: Float = 0
+        for index in range.dropFirst() {
+            let (confirmation, nextLevel) = sample(index)
+            // Revision 8 required the confirmation itself by the deadline.
+            let time = legacyDeadline ? confirmation.measurementTime : (before + stamp.measurementTime) / 2
+            if time > end + timeTolerance { break }
+            if !confirmation.gapBefore { peak = max(peak, min(level, nextLevel)) }
+            before = stamp.measurementTime
+            (stamp, level) = (confirmation, nextLevel)
+        }
+        return max(minimum, peak * fraction)
+    }
+}
+
 private struct ResponseSample {
     let stamp: FrameStamp
-    let changed: Bool
-    var strong = false
+    let level: Float
 }
 
 /// Pair after segmentation so even a rejected next Press closes the previous search window.
@@ -200,13 +243,16 @@ private struct DetectedPress {
     let input: Event?
     let noisyResponse, recovered: Bool
 
-    func pair(in timeline: [ResponseSample], until limit: Int) -> Press {
+    func pair(in timeline: [ResponseSample], until limit: Int, threshold: ResponseThreshold) -> Press {
         func result(_ outcome: PressOutcome, response: Event? = nil) -> Press {
             Press(
                 travel: travel, hold: hold, rest: rest, input: input, response: response, outcome: outcome,
                 noisyResponse: noisyResponse ? true : nil, recoveredRest: recovered ? true : nil)
         }
         guard let input else { return result(.rejected(rejection ?? .unstable)) }
+        let required = threshold.forPress(in: start..<limit, after: travel.lowerBound, through: input.time + 0.5) {
+            (timeline[$0].stamp, timeline[$0].level)
+        }
         var flagged = false
         for index in start..<limit {
             let sample = timeline[index]
@@ -214,8 +260,8 @@ private struct DetectedPress {
             let time = (bracket.lowerBound + bracket.upperBound) / 2
             if time > input.time + 0.5 + timeTolerance { break }
             flagged = flagged || sample.stamp.gapBefore
-            guard sample.changed,
-                sample.strong || (index + 1 < limit && timeline[index + 1].changed && !timeline[index + 1].stamp.gapBefore)
+            guard sample.level >= required,
+                sample.level >= 2 * required || (index + 1 < limit && timeline[index + 1].level >= required && !timeline[index + 1].stamp.gapBefore)
             else { continue }
             let response = Event(
                 time: time, frame: sample.stamp.number,
@@ -231,7 +277,11 @@ private struct DetectedPress {
 struct ButtonDetector {
     let settings: DetectionSettings
     let revision: Int
-    let inputThreshold, responseThreshold: Float
+    let inputThreshold: Float
+    private let responseThreshold: ResponseThreshold
+    private let flashMidpoint: UInt8?
+    private let pairedBars: Bool
+    private var initialDark: Sample?
     private var rest: Sample?
     private var restStart = 0.0
     private var refreshRest = false
@@ -254,8 +304,10 @@ struct ButtonDetector {
     ) {
         self.revision = revision
         let regions = revision >= 4 ? regions : nil
+        flashMidpoint = revision >= 7 ? regions?.input.flashMidpoint : nil
         inputThreshold = regions?.input.threshold(settings.inputThreshold) ?? settings.inputThreshold
-        responseThreshold = regions?.response.threshold(settings.responseThreshold) ?? settings.responseThreshold
+        pairedBars = revision >= 8 && regions?.pairedBars == true
+        responseThreshold = ResponseThreshold(settings: settings, regions: regions, revision: revision)
         self.settings = settings
         self.trace = trace
     }
@@ -285,6 +337,12 @@ struct ButtonDetector {
         approach.append(Approach(sample: sample, change: change, priorResponse: previousResponse))
     }
 
+    // A calibration step can only brighten. Reflections, a simultaneous
+    // release and a moving physical button require different treatment.
+    private func change(from reference: [UInt8], to pixels: [UInt8]) -> Float {
+        pairedBars ? max(0, meanLuma(pixels) - meanLuma(reference)) : difference(reference, pixels)
+    }
+
     private mutating func beginTravel(_ sample: Sample, rest: Sample) {
         previousChange = 0
         let start = timeline.count - approach.count
@@ -300,10 +358,8 @@ struct ButtonDetector {
             press.travel.insert(contentsOf: approach.map(\.sample), at: 0)
             for i in approach.indices {
                 let pixels = i + 1 < approach.count ? approach[i + 1].priorResponse : previousResponse
-                let change = difference(responseReference, pixels)
-                timeline[start + i] = ResponseSample(
-                    stamp: approach[i].sample.stamp,
-                    changed: change >= responseThreshold, strong: change >= 2 * responseThreshold)
+                let change = change(from: responseReference, to: pixels)
+                timeline[start + i] = ResponseSample(stamp: approach[i].sample.stamp, level: change)
                 trace?.points[start + i].response = Double(change)
             }
             approach.removeAll(keepingCapacity: true)
@@ -311,6 +367,25 @@ struct ButtonDetector {
         press.noisyResponse = noisyRest
         candidate = press
         noisyRest = false
+    }
+
+    /// A looping pattern can already be lit when recording starts. Wait
+    /// through the release, including a partially exposed transition frame.
+    private mutating func establishRest(_ sample: Sample) {
+        if let flashMidpoint {
+            let mean = meanLuma(sample.pixels)
+            guard mean < Float(flashMidpoint) else {
+                initialDark = nil
+                return
+            }
+            guard let initialDark, difference(initialDark.pixels, sample.pixels) < inputThreshold else {
+                initialDark = sample
+                return
+            }
+        }
+        restStart = (initialDark ?? sample).stamp.measurementTime
+        rest = sample
+        initialDark = nil
     }
 
     mutating func consume(_ raw: RegionFrame) {
@@ -324,17 +399,26 @@ struct ButtonDetector {
         }
         let sample = Sample(stamp: frame.stamp, pixels: frame.input)
         let now = frame.stamp.measurementTime
-        guard let rest else {
-            trace?.points.append(SignalPoint(stamp: frame.stamp, input: 0, response: 0))
-            self.rest = sample
-            restStart = now
+        let delta =
+            rest.map {
+                pairedBars ? meanLuma(sample.pixels) - meanLuma($0.pixels) : difference($0.pixels, sample.pixels)
+            } ?? 0
+        // Camera lock can put even a lit bar below the preview midpoint.
+        // Recheck a sustained drop before the first press so the opening
+        // hold cannot become the resting reference for the whole recording.
+        let darker = revision >= 9 && pairedBars && candidate == nil && presses.isEmpty && delta <= -inputThreshold
+        guard let rest, !darker else {
+            establishRest(sample)
+            approach.removeAll(keepingCapacity: true)
+            previousChange = 0
             previousResponse = frame.response
             responseReference = frame.response
-            timeline.append(ResponseSample(stamp: frame.stamp, changed: false))
+            trace?.points.append(SignalPoint(stamp: frame.stamp, input: 0, response: 0))
+            timeline.append(ResponseSample(stamp: frame.stamp, level: 0))
             return
         }
-
-        let inputChange = difference(rest.pixels, sample.pixels)
+        initialDark = nil
+        let inputChange = max(0, delta)
         if inputChange >= inputThreshold {
             if let candidate {
                 candidate.update(sample, settings: settings, trace: trace)
@@ -362,7 +446,7 @@ struct ButtonDetector {
                 refreshRest = revision >= 4
                 self.rest = refreshRest ? Sample(stamp: frame.stamp, pixels: rest.pixels) : sample
             } else {
-                if now - restStart > 0.1 && difference(previousResponse, frame.response) >= responseThreshold {
+                if now - restStart > 0.1 && difference(previousResponse, frame.response) >= responseThreshold.minimum {
                     unstableResponse = true
                     noisyRest = true
                 }
@@ -378,7 +462,7 @@ struct ButtonDetector {
             }
         }
         previousResponse = frame.response
-        let responseChange = difference(responseReference, frame.response)
+        let responseChange = change(from: responseReference, to: frame.response)
         if let trace {
             let progress = candidate.flatMap { $0.crossing == nil ? nil : $0.progress(sample) }
             trace.points.append(
@@ -386,8 +470,7 @@ struct ButtonDetector {
                     stamp: frame.stamp, input: Double(inputChange),
                     response: Double(responseChange), progress: progress ?? 0))
         }
-        let changed = responseChange >= responseThreshold
-        timeline.append(ResponseSample(stamp: frame.stamp, changed: changed, strong: responseChange >= 2 * responseThreshold))
+        timeline.append(ResponseSample(stamp: frame.stamp, level: responseChange))
     }
 
     private var delivered = 0
@@ -406,7 +489,7 @@ struct ButtonDetector {
             else { return nil }
         }
         delivered += 1
-        return press.pair(in: timeline, until: next ?? timeline.count)
+        return press.pair(in: timeline, until: next ?? timeline.count, threshold: responseThreshold)
     }
 
     mutating func finish(regions: FrameRegions) throws -> Analysis {
@@ -416,7 +499,7 @@ struct ButtonDetector {
         }
         let results = presses.indices.map { index in
             let end = index + 1 < presses.count ? presses[index + 1].start : timeline.count
-            return presses[index].pair(in: timeline, until: end)
+            return presses[index].pair(in: timeline, until: end, threshold: responseThreshold)
         }
         return Analysis(
             algorithmVersion: revision, settings: settings, regions: regions,

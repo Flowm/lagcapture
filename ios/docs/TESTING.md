@@ -70,6 +70,15 @@ under noisy or flickering light, low contrast and clipped highlights. Test
 vertical separation and response changes at threshold. Check high-ISO and
 finely textured recordings for bias before changing detection thresholds.
 
+For the [calibration check](../../Fixtures/real/README.md#portrait-calibration-with-different-starting-phases),
+use 720p/240, one step, 50% actuation and ten frames of delay. Leave Guide
+off. Run Auto-detect with the bars already lit and with them dark. Check
+that Input covers the full bar and Response lies inside the other bar.
+Both meters should drop when the bars go dark, including after camera lock.
+Record from both phases and verify in frame review that Input and Response
+mark the rising edges. Repeat in Horizontal and Vertical with Swap targets
+on and off. Also check a physical button with unevenly spaced presses.
+
 ## Accuracy checks
 
 Run `node --test ../stimulus/calibration.test.mjs` to test just the offline Stimulus Page.

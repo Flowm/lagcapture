@@ -5,8 +5,16 @@ public struct FrameRegion: Codable, Equatable, Sendable {
     /// Typical change in luma measured during placement, absent for manual boxes.
     public let detectedContrast: UInt8?
 
-    public init(x: Int, y: Int, width: Int, height: Int, detectedContrast: UInt8? = nil) {
+    /// Midpoint between the dark and lit levels of an automatically paired bar.
+    public let flashMidpoint: UInt8?
+
+    /// Revision 7 estimated spill before the Response flash. Retain it for replay.
+    public let detectedSpill: UInt8?
+
+    public init(x: Int, y: Int, width: Int, height: Int, detectedContrast: UInt8? = nil, flashMidpoint: UInt8? = nil, detectedSpill: UInt8? = nil) {
         self.detectedContrast = detectedContrast
+        self.flashMidpoint = flashMidpoint
+        self.detectedSpill = detectedSpill
         self.x = x
         self.y = y
         self.width = width
@@ -16,7 +24,7 @@ public struct FrameRegion: Codable, Equatable, Sendable {
     /// Keep the user's Sensitivity floor. On a high-contrast target, reject
     /// small exposure transients relative to the observed Rest-to-Hold swing.
     public func threshold(_ floor: Float) -> Float {
-        max(floor, Float(detectedContrast ?? 0) * min(0.35, floor / 32))
+        max(floor + Float(detectedSpill ?? 0), Float(detectedContrast ?? 0) * min(0.35, floor / 32))
     }
 
     public func fits(width: Int, height: Int) -> Bool {
@@ -27,6 +35,13 @@ public struct FrameRegion: Codable, Equatable, Sendable {
 
 public struct FrameRegions: Codable, Equatable, Sendable {
     public let input, response: FrameRegion
+
+    var pairedBars: Bool { input.flashMidpoint != nil && response.flashMidpoint != nil }
+
+    /// Reference level for setup, live meters and the review chart.
+    public func responseThreshold(_ settings: DetectionSettings, revision: Int = Analysis.currentVersion) -> Float {
+        ResponseThreshold(settings: settings, regions: self, revision: revision).minimum
+    }
 
     public init(input: FrameRegion, response: FrameRegion) {
         self.input = input

@@ -197,7 +197,7 @@ func movingKeyPhaseSweep(fps: Int) async throws {
 func centeredCalibration(fps: Int, percent: Int) async throws {
     let scenario = Scenario(fps: fps, seed: 1, pattern: CalibrationPattern(crossingPercent: percent))
     let report = try await repeatedAnalysis(SyntheticFrames(scenario), point: scenario.actuationPoint)
-    #expect(report.algorithmVersion == 6)
+    #expect(report.algorithmVersion == 9)
     var metrics = Accuracy()
     metrics.record(report, latency: 0.05, count: 2)
     try metrics.check("calibration \(percent)% \(fps)", biasLimit: 0.1 / Double(fps), minimumCoverage: 1)
@@ -221,6 +221,7 @@ struct RecordedPattern: Decodable, FrameSource {
     let fps, timescale, actuationPoint, refreshHz, expectedLatency: Double
     let pressCount, gapCount, travelFrames, delayFrames: Int
     var samples: [[Int]]
+    var previewRegions: FrameRegions?
     var framePeriod: Double { 1 / fps }
 
     static func load(_ id: String) throws -> Self {
@@ -243,6 +244,7 @@ struct RecordedPattern: Decodable, FrameSource {
     }
 
     var regions: FrameRegions {
+        if let previewRegions { return previewRegions }
         func patch(_ column: Int) -> FrameRegion {
             let levels = samples.map { $0[column] }.sorted()
             let contrast = levels[3 * levels.count / 4] - levels[levels.count / 4]
@@ -278,6 +280,35 @@ struct RecordedPattern: Decodable, FrameSource {
             #expect(abs(input.frame - inputs[index]) <= 1)
             #expect(abs(response.frame - responses[index]) <= 1)
         }
+    }
+}
+
+@Test(arguments: ["16b146e9", "9508db1a"])
+func recordedResponseWithExposureAndSpill(id: String) async throws {
+    let original = try RecordedPattern.load(id)
+    func bar(_ column: Int) -> FrameRegion {
+        let levels = original.samples.map { $0[column] }.sorted()
+        let tail = levels.count / 20
+        let low = levels[tail]
+        let high = levels[levels.count - tail - 1]
+        return FrameRegion(
+            x: column - 1, y: 0, width: 1, height: 1, detectedContrast: UInt8(high - low),
+            flashMidpoint: UInt8((high + low) / 2))
+    }
+    let placement = FrameRegions(input: bar(1), response: bar(2))
+    var settings = DetectionSettings()
+    settings.actuationPoint = original.actuationPoint
+    // Keep the original timestamps and reference crossings. Alter only
+    // Response after placement, including the interval before its flash.
+    for (gain, spill) in [(0.6, 20), (1.0, -45), (1.25, 60), (1.5, 50)] {
+        var frames = original
+        frames.previewRegions = placement
+        for (i, sample) in original.samples.enumerated() {
+            let reflection = sample[1] >= 125 && sample[2] < 125 ? spill : 0
+            let value = 16 + Int((Double(sample[2] - 16) * gain).rounded()) + reflection
+            frames.samples[i][2] = min(235, max(16, value))
+        }
+        try original.checkEdges(await Analysis.run(frames, settings: settings))
     }
 }
 

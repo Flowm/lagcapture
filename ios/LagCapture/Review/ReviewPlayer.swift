@@ -139,7 +139,7 @@ struct ReviewPlayer: View {
                 let player = AVPlayer(url: url)
                 player.isMuted = true
                 self.player = player
-                self.overview = SignalOverview(movie.trace, settings: run.analysis.settings)
+                self.overview = SignalOverview(movie.trace, analysis: run.analysis)
                 if let initialPress, presses.indices.contains(initialPress) {
                     let press = presses[initialPress]
                     let target = movie.trace.start(of: press)

@@ -61,6 +61,8 @@ LAGCAPTURE_REFERENCE_DIR=/path/to/lagcapture-reference \
   swift test -c release --package-path ios/LagCaptureKit --filter recordedCalibrationEdges
 ```
 
+The following measurements and coverage counts were taken with revision 6.
+
 | Movie suffix | Requested delay | Camera gaps | Presses | Center patch median | Full movie median | Full movie mean error | Interval coverage of requested delay |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 16b146e9 | 5 refreshes, 34.76 ms | 2 | 26 | 29.09 ms | 28.93 ms | −6.68 ms | 7/26 |
@@ -77,6 +79,71 @@ These clips test detection of visible events. Keep them separate from
 the gap-free accuracy set. See the [optical timing checks](optical-timing.md)
 for raw rise and release timing, ideal steps on the recorded timestamps
 and a plan for the next recordings.
+
+### Portrait calibration with different starting phases
+
+Two more 720p/240 movies show the vertical one-step pattern at 50%
+actuation with a ten-refresh delay. Run both with the original exports.
+
+```sh
+LAGCAPTURE_REFERENCE_DIR=/path/to/lagcapture-reference \
+  swift test -c release --package-path ios/LagCaptureKit --filter recordedPortraitCalibration
+```
+
+The test checks Auto-detect and matches each accepted Input and Response
+within one frame of independent rising edges. Reproduce the crossings
+as above using luma 125 and encoded patch centers (548, 340) for Input
+and (408, 340) for Response. Both movies have gaps, so these checks
+cover visible events only.
+
+- `bd5ed754` starts with 312 ms of Rest. Reject that first Press and
+  measure the following 20.
+- `7ceb5464` starts with both bars lit. Ignore the opening Release,
+  measure nine Presses and reject the final truncated Hold.
+
+To stress placement separately from timing, take every fourth frame
+starting at frame zero for 480 samples. Feed the unrotated plane to
+`RegionDiscovery` at 60 Hz with luma scaled as
+`clamp(round((Y - 16) * gain) + 16, 0, 255)`. At gains from 1.0 to 2.4
+in increments of 0.2, both movies should place Input around (548, 340)
+and Response around (408, 340). Before revision 7 both scans failed
+from 1.4 onward. This simulates spill in a brighter preview. Always
+measure events on the unmodified recording.
+
+### Calibration stress checks
+
+The revision 8 placement comparison used the first 600 samples at 60 Hz
+from each of the four calibration movies above. Reduce the unrotated
+luma plane to 160 × 90 by area averaging. Check for early placement every
+half second from two seconds onward, then use the full eight-second scan.
+Both boxes must cover their own reference patch centers and Input must
+carry a calibrated midpoint. The 320 cases included changes in starting
+phase, gain, clipping, uneven lighting, motion, an unrelated brighter
+flash, noise and dropped samples. Revision 7 passed 176 cases. Pairing
+flashes by their transitions passed 313. Comparing the candidate boxes
+at all three contrast cutoffs passed 320. These are development cases
+derived from the same four movies.
+
+After tuning, repeat on later footage starting at 10.1 seconds. Take 552
+samples per movie and start at offsets 0, 12, 25, 37, 49 and 61. Combine
+one to two grid cells of camera shake, ±9 luma noise, an unrelated flash
+and dropped samples with gains 0.67, 1.4, 1.95 and a varying gain from
+0.78 to 1.92. Revision 7 passed 17 of these 96 placement checks and
+revision 8 passed 96. This tests other intervals of the same scenes.
+
+For response timing, keep each original timestamp and estimate preview
+levels from the 5th and 95th percentiles of the original patch traces.
+Apply gain around luma 16 to Response only. Add spill from the original
+Input rise until just before the Response rise, then clamp to 16–235.
+Use gains 0.75, 1 and 1.25 with offsets −45, 0, 20, 40 and 60. Check
+the 85 usable presses against the original crossings within one frame.
+The revision 7 absolute difference passed 635 of 1,275 cases, a fixed
+half-contrast threshold passed 1,246 and the adaptive threshold passed
+1,275. These variations test detection, not display timing accuracy.
+
+Run `make -C ios test-kit` for the public trace and synthetic regressions.
+They include shifted exposure, spill, meter restarts, irregularly spaced
+flashes, swapped positions, distractors and rejection of slow light changes.
 
 ## Local zone discovery check
 

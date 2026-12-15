@@ -71,7 +71,7 @@ struct TutorialView: View {
             Section("How to") {
                 DisclosureGroup("Record your setup") {
                     Text("Choose New Live Run. Steady the phone and keep your hand clear of the moving edge. Use a screen area that lights up on every press.")
-                    Text("Tap Auto-detect and follow the prompts, or place the boxes yourself. Check both boxes, tap Lock and hold still for Setup Check.")
+                    Text("Tap Auto-detect and press a few times at your own pace, or let the test pattern run. Check both boxes, tap Lock and hold still for Setup Check.")
                     Text("Start recording with the button released. Guide plays a high tone to press and a low tone to release. Stop recording to see the final results.")
                 }
                 DisclosureGroup("Import a video") {
