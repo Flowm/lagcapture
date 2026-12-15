@@ -78,7 +78,10 @@ struct RunsView: View {
                         Button("Start tutorial", systemImage: "play.circle") {
                             library.path.append(.tutorial)
                         }
+                        .labelStyle(.titleAndIcon)
                         .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.top, 20)
                     .listRowBackground(Color.clear)

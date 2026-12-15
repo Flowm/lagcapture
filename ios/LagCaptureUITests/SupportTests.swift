@@ -6,6 +6,8 @@ final class SupportTests: LagCaptureTestCase {
         let app = launch()
         let start = app.buttons["Start tutorial"]
         XCTAssertTrue(start.waitForExistence(timeout: 10))
+        XCTAssertGreaterThan(start.frame.width, start.frame.height)
+        XCTAssertGreaterThanOrEqual(start.frame.height, 44)
         start.tap()
         let input = app.descendants(matching: .any)["Move Input"]
         XCTAssertTrue(input.waitForExistence(timeout: 15), app.debugDescription)

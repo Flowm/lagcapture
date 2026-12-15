@@ -69,13 +69,17 @@ final class CaptureTests: LagCaptureTestCase {
         XCTAssertLessThan(response.frame.maxY, original.minY)
         XCTAssertLessThan(original.maxY, app.buttons["Run details"].frame.minY)
         let placement = input.value as? String
-        // The default Input box spans 27% of the portrait frame.
+        // The accessibility frame includes the label above the box. Its bottom
+        // edge still matches the Input region in the 512 × 288 camera fixture.
         XCTAssertEqual(original.width, app.frame.width * 0.27, accuracy: 1)
+        let frameHeight = app.frame.width * 16 / 9
+        XCTAssertEqual(original.maxY, app.frame.minY + frameHeight * (0.56 + 0.115 / 2), accuracy: 2)
         app.buttons["Fit between controls"].tap()
         XCTAssertLessThan(input.frame.height, original.height)
         XCTAssertEqual(input.value as? String, placement)
         app.buttons["Expand preview"].tap()
         XCTAssertEqual(input.frame.height, original.height, accuracy: 1)
+        XCTAssertEqual(input.frame.midY, original.midY, accuracy: 1)
         XCTAssertEqual(input.value as? String, placement)
         detectCalibration(app)
         chooseKey(app)
