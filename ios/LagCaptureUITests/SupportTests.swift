@@ -74,7 +74,9 @@ final class SupportTests: LagCaptureTestCase {
     func testPrivacyWithoutPermissions() {
         let app = launch()
         app.buttons["Support"].tap()
-        app.buttons["Privacy"].tap()
+        let privacy = app.buttons["Privacy"]
+        if !privacy.isHittable { app.swipeUp() }
+        privacy.tap()
         XCTAssertTrue(app.navigationBars["Privacy"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["Privacy policy"].exists)
     }

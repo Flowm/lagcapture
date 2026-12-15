@@ -14,16 +14,8 @@ struct SupportView: View {
                 NavigationLink(value: Route.tutorial) {
                     Label("Tutorial", systemImage: "play.circle")
                 }
-            } footer: {
-                Text("Practice with a demo or learn how to record, review and compare runs.")
-            }
-
-            Section {
                 NavigationLink(value: Route.diagnostics) {
                     Label("Diagnostics", systemImage: "gauge.with.dots.needle.67percent")
-                }
-                NavigationLink(value: Route.privacy) {
-                    Label("Privacy", systemImage: "hand.raised")
                 }
             }
 
@@ -77,6 +69,9 @@ struct SupportView: View {
                     guard copied else { return }
                     try? await Task.sleep(for: .seconds(2))
                     copied = false
+                }
+                NavigationLink(value: Route.privacy) {
+                    Label("Privacy", systemImage: "hand.raised")
                 }
             }
         }
