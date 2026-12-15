@@ -85,6 +85,7 @@ import Testing
     var result = LivePreview()
     await feed.monitor(format: .diagnostic, settings: .init(), locked: true) { result = $0 }
     let check = try #require(result.setup)
+    #expect(result.completedSetup == check)
     #expect(check.samples == 6)
     #expect(check.input.noise == 220)
     #expect(check.input.contrast == 110)
@@ -288,19 +289,26 @@ func previewPairsCompletedPressesOnce(effect: CaptureEffect) async throws {
     #expect(detector.nextPreviewPress() == nil)
 }
 
+@MainActor private func meterReadings(
+    _ levels: [(UInt8, UInt8)], regions: FrameRegions, recording: Bool
+) async -> [LivePreview] {
+    let feed = LiveFeed(regions: regions)
+    for (i, pair) in levels.enumerated() {
+        feed.send(.init(time: Double(i) / 25, input: [pair.0], response: [pair.1], recording: recording))
+    }
+    feed.finish()
+    var values = [LivePreview]()
+    await feed.monitor(format: .diagnostic, settings: .init(), locked: recording) { values.append($0) }
+    return values
+}
+
 @Test @MainActor func calibrationMetersKeepTheirPolarityAcrossFeedRestarts() async {
     let regions = FrameRegions(
         input: FrameRegion(x: 0, y: 0, width: 1, height: 1, detectedContrast: 180, flashMidpoint: 120),
         response: FrameRegion(x: 2, y: 0, width: 1, height: 1, detectedContrast: 160, flashMidpoint: 120))
     for (firstInput, firstResponse): (UInt8, UInt8) in [(210, 200), (30, 40), (210, 40)] {
-        let feed = LiveFeed(regions: regions)
         let levels: [(UInt8, UInt8)] = [(firstInput, firstResponse), (30, 40), (210, 40), (210, 200), (30, 40)]
-        for (i, pair) in levels.enumerated() {
-            feed.send(.init(time: Double(i) / 25, input: [pair.0], response: [pair.1], recording: false))
-        }
-        feed.finish()
-        var values = [LivePreview]()
-        await feed.monitor(format: .diagnostic, settings: .init(), locked: false) { values.append($0) }
+        let values = await meterReadings(levels, regions: regions, recording: false)
         #expect(values.prefix(5).map(\.input) == [Double(firstInput - 30), 0, 180, 180, 0])
         #expect(values.prefix(5).map(\.response) == [Double(firstResponse - 40), 0, 0, 160, 0])
     }
@@ -310,16 +318,29 @@ func previewPairsCompletedPressesOnce(effect: CaptureEffect) async throws {
     let regions = FrameRegions(
         input: FrameRegion(x: 0, y: 0, width: 1, height: 1, detectedContrast: 160, flashMidpoint: 120),
         response: FrameRegion(x: 2, y: 0, width: 1, height: 1, detectedContrast: 160, flashMidpoint: 120))
-    let feed = LiveFeed(regions: regions)
     // Input starts lit with a higher dark level. Response starts dark with
     // a lower one. Neither the black nor the white glitch sets the reference.
     let levels: [(UInt8, UInt8)] = [(210, 20), (210, 20), (0, 255), (210, 20), (70, 145), (70, 145), (210, 20)]
-    for (i, pair) in levels.enumerated() {
-        feed.send(.init(time: Double(i) / 25, input: [pair.0], response: [pair.1], recording: true))
-    }
-    feed.finish()
-    var values = [LivePreview]()
-    await feed.monitor(format: .diagnostic, settings: .init(), locked: true) { values.append($0) }
+    let values = await meterReadings(levels, regions: regions, recording: true)
     #expect(values.prefix(7).map(\.input) == [170, 170, 0, 170, 30, 0, 140])
     #expect(values.prefix(7).map(\.response) == [0, 0, 215, 0, 105, 125, 0])
+}
+
+@Test @MainActor func shortTakeKeepsPartialReadingsOnlyForReview() async throws {
+    let regions = FrameRegions(
+        input: FrameRegion(x: 0, y: 0, width: 1, height: 1),
+        response: FrameRegion(x: 2, y: 0, width: 1, height: 1))
+    let values = await meterReadings([(20, 30)], regions: regions, recording: true)
+    let short = try #require(values.last)
+    #expect(short.setup?.samples == 1)
+    #expect(short.completedSetup == nil)
+
+    let restart = LiveFeed(regions: regions)
+    for i in 0...5 {
+        restart.send(.init(time: Double(i) / 10, input: [60], response: [70], recording: true))
+    }
+    restart.finish()
+    var result = LivePreview()
+    await restart.monitor(format: .diagnostic, settings: .init(), locked: true, initialSetup: short.completedSetup) { result = $0 }
+    #expect(result.completedSetup?.samples == 6)
 }

@@ -7,6 +7,13 @@ final class CaptureTests: LagCaptureTestCase {
         app.staticTexts.matching(NSPredicate(format: "label MATCHES 'Press [1-9][0-9]* · .+'")).firstMatch
     }
 
+    private func openLiveRun(in app: XCUIApplication) -> XCUIElement {
+        app.buttons["New Live Run"].tap()
+        let start = app.buttons["Start recording"]
+        XCTAssertTrue(start.waitForExistence(timeout: 8))
+        return start
+    }
+
     func testDiagnosticsLaunchWithoutPermissions() {
         let app = launch()
         app.buttons["Support"].tap()
@@ -25,7 +32,7 @@ final class CaptureTests: LagCaptureTestCase {
     }
 
     func testLiveFormatChangesAndSingleTapBack() {
-        let app = launch(testFormats: true)
+        let app = launch(camera: .formats)
         app.buttons["New Live Run"].tap()
         let format = app.buttons["Format"]
         XCTAssertTrue(format.waitForExistence(timeout: 8))
@@ -56,10 +63,8 @@ final class CaptureTests: LagCaptureTestCase {
     }
 
     func testFailedCameraLockLeavesNoRecording() {
-        let app = launch(testFormats: true)
-        app.buttons["New Live Run"].tap()
-        let start = app.buttons["Start recording"]
-        XCTAssertTrue(start.waitForExistence(timeout: 8))
+        let app = launch(camera: .failedLock)
+        let start = openLiveRun(in: app)
         start.tap()
         XCTAssertTrue(app.staticTexts["Camera lock failed."].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Stop recording"].exists)
@@ -70,9 +75,7 @@ final class CaptureTests: LagCaptureTestCase {
 
     func testFullWidthCameraAndReset() {
         let app = launch()
-        app.buttons["New Live Run"].tap()
-        let start = app.buttons["Start recording"]
-        XCTAssertTrue(start.waitForExistence(timeout: 8))
+        let start = openLiveRun(in: app)
         let input = app.descendants(matching: .any)["Move Input"]
         let original = input.frame
         let response = app.descendants(matching: .any)["Resize Response"]
@@ -105,6 +108,8 @@ final class CaptureTests: LagCaptureTestCase {
         XCTAssertTrue(
             app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'low contrast'"))
                 .firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Next setup warning"].tap()
+        XCTAssertTrue(app.staticTexts["Response has low contrast."].waitForExistence(timeout: 3))
         let reset = app.buttons["Reset"]
         XCTAssertTrue(reset.waitForExistence(timeout: 4))
         XCTAssertFalse(app.buttons["Run details"].exists)
@@ -154,9 +159,7 @@ final class CaptureTests: LagCaptureTestCase {
         let app = launch()
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        app.buttons["New Live Run"].tap()
-        let start = app.buttons["Start recording"]
-        XCTAssertTrue(start.waitForExistence(timeout: 8))
+        let start = openLiveRun(in: app)
         let input = app.descendants(matching: .any)["Move Input"]
         let response = app.descendants(matching: .any)["Move Response"]
         XCTAssertLessThan(response.frame.maxY, input.frame.minY)
@@ -172,9 +175,7 @@ final class CaptureTests: LagCaptureTestCase {
 
     func testLiveCaptureReplaysAndRestoresSettings() {
         let app = launch()
-        app.buttons["New Live Run"].tap()
-        let start = app.buttons["Start recording"]
-        guard start.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        let start = openLiveRun(in: app)
         let input = app.descendants(matching: .any)["Move Input"]
         let initial = input.value as? String
         detectCalibration(app)
@@ -209,9 +210,7 @@ final class CaptureTests: LagCaptureTestCase {
 
     func testInterruptedRecordingCanBeRecoveredOnce() {
         let app = launch()
-        app.buttons["New Live Run"].tap()
-        XCTAssertTrue(app.buttons["Start recording"].waitForExistence(timeout: 8))
-        app.buttons["Start recording"].tap()
+        openLiveRun(in: app).tap()
         XCTAssertTrue(app.buttons["Stop recording"].waitForExistence(timeout: 5))
 
         // The fixture copies a complete movie at start, before Stop finalizes its metadata.
@@ -294,12 +293,8 @@ final class CaptureTests: LagCaptureTestCase {
     }
 
     func testLivePreviewResumesAfterBackground() {
-        let app = XCUIApplication.isolated()
-        app.launchArguments += ["-LAGCAPTURE_UI_TEST_SLOW_LOCK", "YES"]
-        app.launch()
-        app.buttons["New Live Run"].tap()
-        let start = app.buttons["Start recording"]
-        XCTAssertTrue(start.waitForExistence(timeout: 8))
+        let app = launch(camera: .slowLock)
+        let start = openLiveRun(in: app)
         chooseKey(app)
         app.buttons["Rhythm guide"].tap()
         let box = app.descendants(matching: .any)["Move Input"]

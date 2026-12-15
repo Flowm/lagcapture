@@ -117,7 +117,7 @@ public struct LiveFeed: Sendable {
                 input.add(sample.input, white: sample.white)
                 response.add(sample.response, white: sample.white)
                 if sample.time - baseline.time >= 0.5 {
-                    preview.setup = SetupCheck(input, response, regions: regions, settings: settings, frameHeight: format.height)
+                    preview.completedSetup = SetupCheck(input, response, regions: regions, settings: settings, frameHeight: format.height)
                 }
             }
             if sample.recording, let stamp = try? clock.next(presentationTime: sample.time) {
@@ -135,7 +135,7 @@ public struct LiveFeed: Sendable {
         }
         guard !Task.isCancelled else { return }
         if locked && preview.setup == nil && input.count > 0 {
-            preview.setup = SetupCheck(input, response, regions: regions, settings: settings, frameHeight: format.height)
+            preview.partialSetup = SetupCheck(input, response, regions: regions, settings: settings, frameHeight: format.height)
         }
         await update(preview)
     }
@@ -153,10 +153,14 @@ extension SetupCheck {
 public struct LivePreview: Sendable {
     public fileprivate(set) var input = 0.0
     public fileprivate(set) var response = 0.0
-    public fileprivate(set) var setup: SetupCheck?
+    // A short take still gets readings in Review. Only a full resting
+    // interval is suitable for reuse when the user discards that take.
+    public fileprivate(set) var completedSetup: SetupCheck?
+    fileprivate var partialSetup: SetupCheck?
+    public var setup: SetupCheck? { completedSetup ?? partialSetup }
     public fileprivate(set) var count = 0
     public fileprivate(set) var last: Press?
-    public init(setup: SetupCheck? = nil) { self.setup = setup }
+    public init(setup: SetupCheck? = nil) { completedSetup = setup }
 }
 
 struct CheckAccumulator {

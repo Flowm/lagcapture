@@ -189,7 +189,7 @@ final class LiveSession {
                 while !Task.isCancelled {
                     // Only post-lock samples contribute to Setup Check. A reset
                     // keeps the same camera lock and any completed check.
-                    startFeed(locked: true, keeping: preview.setup)
+                    startFeed(locked: true, keeping: preview.completedSetup)
                     beginTake()
                     if let result = try await captureTake(in: library.captureDirectory, lock: lock) {
                         saved = result

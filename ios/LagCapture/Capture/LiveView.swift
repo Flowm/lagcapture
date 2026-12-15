@@ -344,13 +344,39 @@ struct LiveView: View {
             } else {
                 Text("Waiting for the first Press").foregroundStyle(.secondary)
             }
-            if let warning = model.preview.setup?.warnings.first {
-                Text(warning).font(.caption).foregroundStyle(.orange)
-            } else if model.preview.setup == nil {
+            if let check = model.preview.setup {
+                LiveWarnings(warnings: check.warnings)
+            } else {
                 Text("Checking resting signals…").font(.caption)
             }
             if model.drops > 0 { Text("Camera drops: \(model.drops)").foregroundStyle(.orange) }
         }.frame(maxWidth: .infinity).lineLimit(2).minimumScaleFactor(0.75)
+    }
+}
+
+private struct LiveWarnings: View {
+    let warnings: [String]
+    @State private var index = 0
+
+    var body: some View {
+        if !warnings.isEmpty {
+            let current = index % warnings.count
+            HStack {
+                Text(warnings[current])
+                if warnings.count > 1 {
+                    Button {
+                        index = (current + 1) % warnings.count
+                    } label: {
+                        Label("\(current + 1)/\(warnings.count)", systemImage: "chevron.right")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Next setup warning")
+                    .accessibilityValue("\(current + 1) of \(warnings.count)")
+                }
+            }
+            .font(.caption).foregroundStyle(.orange)
+        }
     }
 }
 

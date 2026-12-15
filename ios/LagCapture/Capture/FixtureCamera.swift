@@ -25,7 +25,9 @@
         }
 
         func lock() async throws -> CameraLock {
-            guard !previewOnly else { throw DiagnosticError.unavailable("Camera lock failed.") }
+            if UserDefaults.standard.bool(forKey: "LAGCAPTURE_UI_TEST_FAIL_LOCK") {
+                throw DiagnosticError.unavailable("Camera lock failed.")
+            }
             if UserDefaults.standard.bool(forKey: "LAGCAPTURE_UI_TEST_SLOW_LOCK") {
                 try await Task.sleep(for: .seconds(5))
             }
