@@ -12,7 +12,7 @@ struct LiveView: View {
     @State private var showDetails = false
     @State private var showSettings = false
     @State private var confirmReset = false
-    @State private var fit = true
+    @State private var compactPreview = false
     @State private var panelHeight: CGFloat = 0
     @State private var cameraStopped = false
 
@@ -87,11 +87,14 @@ struct LiveView: View {
     private var live: some View {
         GeometryReader { proxy in
             let wide = proxy.size.width > proxy.size.height
+            // Let the panel's padding extend below the safe area, keeping the buttons inside it.
+            let bottomInset = wide ? 6 : -min(12, proxy.safeAreaInsets.bottom)
             ZStack {
                 preview(wide: wide)
-                    .ignoresSafeArea(edges: fit ? [] : .all)
-                    .padding(.top, fit ? 60 : 0)
-                    .padding(.bottom, fit ? panelHeight + 10 : 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: compactPreview ? .center : .top)
+                    .ignoresSafeArea(edges: compactPreview ? [] : .all)
+                    .padding(.top, compactPreview ? 60 : 0)
+                    .padding(.bottom, compactPreview ? panelHeight + bottomInset + 4 : 0)
                 VStack(spacing: 0) {
                     cameraBar
                     Spacer(minLength: 0)
@@ -102,7 +105,7 @@ struct LiveView: View {
                             panelHeight = $0
                         }
                 }
-                .padding(.horizontal, 12).padding(.vertical, 6)
+                .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, bottomInset)
                 .environment(\.colorScheme, .dark)
             }
         }
@@ -110,7 +113,7 @@ struct LiveView: View {
         .toolbar(.hidden, for: .navigationBar)
         .task(id: search.request) {
             @Bindable var model = model
-            if await search.run($model.regions, find: model.discoverRegions) { fit = true }
+            if await search.run($model.regions, find: model.discoverRegions) { compactPreview = true }
         }
         .sheet(isPresented: $showSettings) { settingsSheet }
         .alert("Restart recording?", isPresented: $confirmReset) {
@@ -151,10 +154,10 @@ struct LiveView: View {
             }
             Spacer(minLength: 0)
             cameraButton(
-                fit ? "Fill screen" : "Fit whole frame",
-                symbol: fit ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left"
+                compactPreview ? "Expand preview" : "Fit between controls",
+                symbol: compactPreview ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left"
             ) {
-                fit.toggle()
+                compactPreview.toggle()
             }
             Button {
                 model.toggleGuide(forPlacement: search.searching)
@@ -319,7 +322,8 @@ struct LiveView: View {
         let rotation: CameraRotation = model.fixtureImage == nil ? model.rotation : (wide ? .landscapeRight : .portrait)
         let size = CGSize(width: model.format.width, height: model.format.height)
         let transform = rotation.transform(for: model.format)
-        return RegionEditor(size: size, orientation: transform, regions: $model.regions, fullScreen: true, fill: !fit) {
+        let projected = CGRect(origin: .zero, size: size).applying(transform)
+        return RegionEditor(size: size, orientation: transform, regions: $model.regions, fullScreen: !compactPreview) {
             if let image = model.fixtureImage {
                 Image(decorative: image, scale: 1, orientation: wide ? .up : .right).resizable()
             } else {
@@ -327,6 +331,7 @@ struct LiveView: View {
                     .id(ObjectIdentifier(model.camera))
             }
         }
+        .aspectRatio(projected.width / projected.height, contentMode: .fit)
         .onChange(of: rotation, initial: true) { _, new in
             if model.fixtureImage != nil { model.rotation = new }
         }

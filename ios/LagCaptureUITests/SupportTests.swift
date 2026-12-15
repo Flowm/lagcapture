@@ -6,6 +6,8 @@ final class SupportTests: LagCaptureTestCase {
         let app = launch()
         let start = app.buttons["Start tutorial"]
         XCTAssertTrue(start.waitForExistence(timeout: 10))
+        XCTAssertGreaterThan(start.frame.width, start.frame.height)
+        XCTAssertGreaterThanOrEqual(start.frame.height, 44)
         start.tap()
         let input = app.descendants(matching: .any)["Move Input"]
         XCTAssertTrue(input.waitForExistence(timeout: 15), app.debugDescription)
@@ -19,18 +21,13 @@ final class SupportTests: LagCaptureTestCase {
         let flash = app.buttons["Show the flash"]
         XCTAssertTrue(flash.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         flash.tap()
-        let open = app.buttons["Open Game Mode demo"]
-        XCTAssertTrue(open.wait(for: \.isEnabled, toEqual: true, timeout: 10))
-        open.tap()
-        XCTAssertTrue(app.buttons["Analyze"].wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        app.openDemoFromTutorial()
         app.buttons["Cancel"].tap()
         XCTAssertTrue(start.waitForExistence(timeout: 8))
 
         start.tap()
         app.segmentedControls.buttons["Screen flash"].tap()
-        XCTAssertTrue(open.wait(for: \.isEnabled, toEqual: true, timeout: 10))
-        open.tap()
-        XCTAssertTrue(app.buttons["Analyze"].wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        app.openDemoFromTutorial()
         app.analyzeDemo()
         XCTAssertTrue(app.staticTexts["Demo · Game Mode"].exists)
         app.navigationBars.buttons.firstMatch.tap()
@@ -45,7 +42,10 @@ final class SupportTests: LagCaptureTestCase {
 
     func testSupportWithoutPermissions() {
         let app = launch()
-        app.buttons["Support"].tap()
+        let runs = app.navigationBars["Runs"]
+        XCTAssertFalse(runs.buttons["Diagnostics"].exists)
+        XCTAssertFalse(runs.buttons["Privacy"].exists)
+        runs.buttons["Support"].tap()
         XCTAssertTrue(app.navigationBars["Support"].waitForExistence(timeout: 5))
         let permissions = app.buttons["Camera or Photos access is blocked"]
         permissions.tap()
@@ -57,16 +57,21 @@ final class SupportTests: LagCaptureTestCase {
             app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Recover recording'"))
                 .firstMatch.waitForExistence(timeout: 5))
         recovery.tap()
-        XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'LagCapture ' AND label CONTAINS 'iOS '"))
-                .firstMatch.waitForExistence(timeout: 5))
-        app.buttons["Share support details"].tap()
-        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 5) || app.buttons["Copy"].exists)
+        let copy = app.buttons["Copy diagnostics"]
+        if !copy.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.descendants(matching: .any)["Report an issue"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["View project on GitHub"].exists)
+        copy.tap()
+        XCTAssertTrue(app.buttons["Diagnostics copied"].waitForExistence(timeout: 2))
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
     }
 
     func testPrivacyWithoutPermissions() {
         let app = launch()
-        app.buttons["Privacy"].tap()
+        app.buttons["Support"].tap()
+        let privacy = app.buttons["Privacy"]
+        if !privacy.isHittable { app.swipeUp() }
+        privacy.tap()
         XCTAssertTrue(app.navigationBars["Privacy"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["Privacy policy"].exists)
     }

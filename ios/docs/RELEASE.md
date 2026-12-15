@@ -20,10 +20,10 @@ Use `asc auth login` or select a profile with `ASC_PROFILE`. Keep credentials ou
 
 ### What to test
 
-> Try the tutorial, analyze Game Mode, then import and analyze Standard.
-> Compare their medians (about 30 and 60 ms respectively). Inspect one press
-> in Frame review. Film a button and screen together, try Auto-detect and
-> export a CSV. Report the iPhone model, frame rate, lighting and press number.
+> Try the tutorial and analyze the demo. Check that the median is about
+> 30 ms and inspect one press in Frame review. Film a button and screen
+> together, try Auto-detect and export a CSV. Report the iPhone model,
+> frame rate, lighting and press number.
 > Check for private details before sharing a video.
 
 ## Listing text
@@ -61,6 +61,9 @@ make screenshots-upload DRY_RUN=1 ASC_READ_ONLY=1
 ```
 
 - Limit capture or captioning with `SHOTS="1Frame 4Regions"`.
+- The comparison screenshot pairs the Game Mode demo with the slower
+  Standard recording. Only UI tests can import Standard. Release builds
+  exclude that movie.
 - Edit [headlines and crops](../scripts/caption.swift), then run
   `make screenshots-caption` to reuse `screenshots/raw/`. Recover captures
   with `make screenshots RESULT=build/capture.xcresult`.
@@ -83,12 +86,15 @@ Check both [display sizes](https://developer.apple.com/help/app-store-connect/re
 ## Before submitting 1.0
 
 - Confirm the support and marketing links open on GitHub while signed out.
-  Test [Support](../LagCapture/Support/SupportView.swift) from **Runs → ?**.
+  Tap the life preserver in the upper left of **Runs** to open
+  [Support](../LagCapture/Support/SupportView.swift). Check that **Report an
+  issue** opens the issue list and **View project on GitHub** opens the
+  repository without requiring private access.
 - Replace the [temporary privacy page](https://satvis.space/data/privacy) or add
   LagCapture coverage matching [in-app privacy](../LagCapture/Support/PrivacyView.swift).
   Keep `PrivacyPolicyURL` in [Info.plist](../Config/Info.plist) in sync with
   app info. Rebuild and retest after a URL change. Check both URLs signed out
-  and open **Runs → Privacy**.
+  and open **Runs → Support → Privacy**.
 - Verify the [privacy manifest](../LagCapture/PrivacyInfo.xcprivacy) and
   [encryption declaration](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption)
   if dependencies change. Publish App Privacy answers. Complete category,
@@ -107,10 +113,10 @@ release check, then submit manually in App Store Connect.
 
 ### App Review notes
 
-> No account, external hardware or permissions are needed for the demos.
-> Choose Import Video → Standard → Analyze. Return to Runs and repeat with
-> Game Mode. Return to Runs, tap Select, choose Standard first and Game Mode
-> second, then tap Compare. To inspect individual presses, go back to Runs,
-> open either run and tap Frame review.
+> No account, external hardware or permissions are needed for the demo.
+> Tap the life preserver in Runs and choose Tutorial → Screen flash →
+> Open demo → Analyze. Tap Frame review to inspect individual presses.
+> To try Compare, analyze the demo again, return to
+> Runs, tap Select, choose both runs and tap Compare.
 > Live capture uses the camera. Photos imports require access to the selected
 > video. All analysis runs on the iPhone.

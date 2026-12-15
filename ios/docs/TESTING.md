@@ -31,8 +31,9 @@ Each event points to the later frame in its [timing bracket](../../docs/DESIGN.m
 
 ## iPhone checks
 
-Use a signed Release build on a physical iPhone. Open **Runs → Diagnostics**
-with the gauge button. Diagnostic recordings and Photos copies stay in
+Use a signed Release build on a physical iPhone. In **Runs**, tap the life
+preserver in the upper left to open **Support**, then tap **Diagnostics**.
+Diagnostic recordings and Photos copies stay in
 **Files → On My iPhone → LagCapture**. Remove them when finished.
 
 1. **Throughput.** Record several minutes of motion at 1080p/240. Repeat in
@@ -46,7 +47,7 @@ with the gauge button. Diagnostic recordings and Photos copies stay in
    elapsed time, median and longest frame intervals with the original.
    Check the slowed section against known capture timing.
 3. **Permissions and recovery.** Deny Camera and Photos access. Try the
-   tutorial, demos and Files import. Check that demo settings stay separate
+   tutorial, demo and Files import. Check that demo settings stay separate
    from live capture. Test backgrounding, interruptions and low storage.
    Recover after relaunch and verify the original start time and settings.
 4. **Review and accessibility.** Check the tutorial, editor and review on

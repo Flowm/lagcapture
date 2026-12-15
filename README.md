@@ -4,9 +4,12 @@ Measure input latency with an iPhone. Film a button and the screen in one
 shot or import a high-speed video. LagCapture estimates the time from each
 press to the screen’s response in milliseconds. Check it frame by frame.
 
-Choose **Start tutorial** in an empty library to try the Game Mode demo
-without camera or Photos access. Tap **?** in **Runs** for support,
-troubleshooting or another look at the tutorial.
+Choose **Start tutorial** in an empty library or **Support → Tutorial**
+at any time. At the end, tap **Open demo** to analyze 12 simulated key
+presses without camera or Photos access.
+
+Tap the life preserver in the upper left of **Runs** to open **Support**.
+There you can also troubleshoot a problem or open **Diagnostics** or **Privacy**.
 For a real measurement, open the [offline Stimulus Page](stimulus/index.html)
 on the display and choose **Input test → Start test**.
 

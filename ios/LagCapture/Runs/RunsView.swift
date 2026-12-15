@@ -78,7 +78,10 @@ struct RunsView: View {
                         Button("Start tutorial", systemImage: "play.circle") {
                             library.path.append(.tutorial)
                         }
+                        .labelStyle(.titleAndIcon)
                         .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.top, 20)
                     .listRowBackground(Color.clear)
@@ -241,17 +244,9 @@ struct RunsView: View {
                 .disabled(chosen.isEmpty)
             }
         } else {
-            ToolbarItemGroup(placement: .topBarLeading) {
-                NavigationLink(value: Route.diagnostics) {
-                    Label("Diagnostics", systemImage: "gauge.with.dots.needle.67percent")
-                }
-                NavigationLink(value: Route.privacy) {
-                    Label("Privacy", systemImage: "hand.raised")
-                }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarLeading) {
                 NavigationLink(value: Route.support) {
-                    Label("Support", systemImage: "questionmark.circle")
+                    Label("Support", systemImage: "lifepreserver")
                 }
             }
             if !library.entries.isEmpty {
@@ -273,16 +268,12 @@ struct RunsView: View {
             Menu {
                 Button("Photos", systemImage: "photo.on.rectangle") { photoPicker = true }
                 Button("Files", systemImage: "folder") { filePicker = true }
-                Section("Try a demo") {
-                    ForEach(DemoRecording.allCases, id: \.self) { demo in
-                        Button(demo.rawValue, systemImage: "play.rectangle") { library.start(.demo(demo)) }
-                    }
-                }
                 #if DEBUG
-                    if RunLibrary.testID != nil,
-                        let url = Bundle.main.url(forResource: "UITestCalibration", withExtension: "mov")
-                    {
-                        Button("Calibration fixture") { library.start(.file(url)) }
+                    if RunLibrary.testID != nil {
+                        Button("Comparison fixture") { library.start(.demo(.standard)) }
+                        if let url = Bundle.main.url(forResource: "UITestCalibration", withExtension: "mov") {
+                            Button("Calibration fixture") { library.start(.file(url)) }
+                        }
                     }
                 #endif
             } label: {

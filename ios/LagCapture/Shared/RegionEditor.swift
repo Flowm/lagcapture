@@ -8,7 +8,6 @@ struct RegionEditor<Content: View>: View {
     let orientation: CGAffineTransform
     @Binding var regions: FrameRegions
     var fullScreen = false
-    var fill = false
     @ViewBuilder let content: () -> Content
 
     @State private var zoom: CGFloat = 1
@@ -22,8 +21,7 @@ struct RegionEditor<Content: View>: View {
             let map = VideoGeometry(
                 size: size, orientation: orientation, viewport: proxy.size,
                 zoom: min(6, max(1, zoom * magnification)),
-                pan: CGSize(width: pan.width + translation.width, height: pan.height + translation.height),
-                fill: fill)
+                pan: CGSize(width: pan.width + translation.width, height: pan.height + translation.height))
             ZStack(alignment: .topLeading) {
                 Color.black
                 content()
@@ -37,7 +35,7 @@ struct RegionEditor<Content: View>: View {
                             pan = CGSize(
                                 width: map.image.midX - proxy.size.width / 2,
                                 height: map.image.midY - proxy.size.height / 2)
-                        }, including: zoom > 1 || fill ? .all : .none)
+                        }, including: zoom > 1 ? .all : .none)
                 forRole(.input, map: map)
                 forRole(.response, map: map)
             }
@@ -66,7 +64,7 @@ struct RegionEditor<Content: View>: View {
                 pan = .zero
             }
         }
-        .onChange(of: fill) { _, _ in
+        .onChange(of: fullScreen) { _, _ in
             zoom = 1
             pan = .zero
         }

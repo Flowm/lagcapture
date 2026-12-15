@@ -73,7 +73,7 @@ final class RunLibraryTests: LagCaptureTestCase {
 
     func testCompareAndShareInSelectionOrder() {
         let app = launch()
-        app.openDemo("Standard")
+        app.openDemo()
         app.analyzeDemo()
         app.buttons["Edit"].tap()
         let title = app.textFields["Title"]
