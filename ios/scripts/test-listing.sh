@@ -6,7 +6,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/ios/"{Config,scripts,metadata/ios/1.0}
 cp Config/App.xcconfig "$work/ios/Config/"
-cp scripts/{listing,screenshots,shots}.sh "$work/ios/scripts/"
+cp scripts/{listing,screenshots,shots,simulator-udid}.sh "$work/ios/scripts/"
 cd "$work/ios"
 export PATH="$PWD:$PATH" ASC_APP_ID=test
 unset VERSION DOWNLOAD
@@ -119,14 +119,14 @@ test "$(paste -sd ' ' uploads)" = "$types"
 echo 'hasAlpha: yes' >> "screenshots/$type/$name.png"
 if scripts/listing.sh screenshots-validate 2>/dev/null; then exit 1; fi
 
-# Failed captures must remove only the simulator created by this invocation.
 cat > xcrun <<'STUB'
 #!/bin/bash
 echo "$*" >> calls
-case "$1 $2" in
-    "simctl list") echo '{"runtimes":[{"name":"iOS 27.2","isAvailable":true,"identifier":"test"}]}' ;;
-    "simctl create") echo disposable ;;
-    "simctl delete") test "$3" = disposable ;;
+case "$1 $2 $3" in
+    "simctl list devices") cat devices ;;
+    "simctl list runtimes") echo '{"runtimes":[{"name":"iOS 27.2","isAvailable":true,"identifier":"test"}]}' ;;
+    "simctl create LagCapture-"*) echo disposable ;;
+    "simctl delete disposable") exit 0 ;;
     *) exit 1 ;;
 esac
 STUB
@@ -136,6 +136,23 @@ echo "$*" > build-args
 exit 65
 STUB
 chmod +x xcrun xcodebuild
+
+# A concurrent capture may appear last, with the regular phone's name as a prefix.
+cat > devices <<'DEVICES'
+-- iOS 27.1 --
+    iPhone 18 Pro (11111111-1111-1111-1111-111111111111) (Shutdown)
+-- iOS 27.2 --
+    iPhone 18 Pro (22222222-2222-2222-2222-222222222222) (Shutdown)
+    iPhone 18 Pro (capture.123456) (33333333-3333-3333-3333-333333333333) (Booted)
+    iPad Pro 13-inch (M5) (44444444-4444-4444-4444-444444444444) (Booted)
+DEVICES
+test "$(scripts/simulator-udid.sh 'iPhone 18 Pro' 'iOS 27.1')" = 11111111-1111-1111-1111-111111111111
+test "$(scripts/simulator-udid.sh 'iPhone 18 Pro')" = 22222222-2222-2222-2222-222222222222
+test "$(scripts/simulator-udid.sh 'iPad Pro 13-inch (M5)' 'iOS 27.2')" = 44444444-4444-4444-4444-444444444444
+if scripts/simulator-udid.sh 'iPad Pro 13-inch' 'iOS 27.2' 2>/dev/null; then exit 1; fi
+
+# Failed captures must remove only the simulator created by this invocation.
+: > calls
 unset RESULT SHOTS
 if scripts/screenshots.sh "iOS 27.2" 2>/dev/null; then exit 1; fi
 grep -q -- '-destination id=disposable -parallel-testing-enabled NO' build-args
