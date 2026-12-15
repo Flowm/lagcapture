@@ -6,7 +6,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/ios/"{Config,scripts,metadata/ios/1.0}
 cp Config/App.xcconfig "$work/ios/Config/"
-cp scripts/{listing,shots}.sh "$work/ios/scripts/"
+cp scripts/{listing,screenshots,shots}.sh "$work/ios/scripts/"
 cd "$work/ios"
 export PATH="$PWD:$PATH" ASC_APP_ID=test
 unset VERSION
@@ -85,4 +85,27 @@ VERSION=2.0 DRY_RUN=1 scripts/listing.sh screenshots-upload
 test "$(paste -sd ' ' uploads)" = "$types"
 echo 'hasAlpha: yes' >> "screenshots/$type/$name.png"
 if scripts/listing.sh screenshots-validate 2>/dev/null; then exit 1; fi
+
+# Failed captures must remove only the simulator created by this invocation.
+cat > xcrun <<'STUB'
+#!/bin/bash
+echo "$*" >> calls
+case "$1 $2" in
+    "simctl list") echo '{"runtimes":[{"name":"iOS 27.2","isAvailable":true,"identifier":"test"}]}' ;;
+    "simctl create") echo disposable ;;
+    "simctl delete") test "$3" = disposable ;;
+    *) exit 1 ;;
+esac
+STUB
+cat > xcodebuild <<'STUB'
+#!/bin/bash
+echo "$*" > build-args
+exit 65
+STUB
+chmod +x xcrun xcodebuild
+unset RESULT SHOTS
+if scripts/screenshots.sh "iOS 27.2" 2>/dev/null; then exit 1; fi
+grep -q -- '-destination id=disposable -parallel-testing-enabled NO' build-args
+test "$(tail -1 calls)" = "simctl delete disposable"
+test "$(wc -l < calls)" -eq 3
 echo "Listing tests passed."

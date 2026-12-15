@@ -46,8 +46,9 @@ a specific release. The offline script tests run with `make check`.
 
 ## Screenshots
 
-The [capture test](../LagCaptureUITests/StoreScreenshots.swift) uses an isolated library.
-Use the iPhone 18 Pro simulator on iOS 27.2 in portrait, with English and default text size.
+The [capture test](../LagCaptureUITests/StoreScreenshots.swift) uses a temporary
+iPhone 18 Pro on iOS 27.2. The script deletes that simulator after the run,
+including on failure. Captioning and recovery need no simulator.
 
 ```sh
 make screenshots

@@ -3,7 +3,7 @@
 ## DEVICE       Simulator name (default iPhone 18 Pro)
 ## RUNTIME      Start of the runtime name (default iOS 27.2)
 ## UDID         Select a simulator directly instead of DEVICE and RUNTIME
-## DESTINATION  Full xcodebuild destination for builds, tests or captures
+## DESTINATION  Full xcodebuild destination for builds or UI tests
 ## SHOTS        Screenshots to capture or caption, e.g. "1Frame 4Regions"
 ## RESULT       Reuse an existing .xcresult instead of running the capture test
 ## DRY_RUN      Set to 1 to preview uploads without writing
@@ -74,8 +74,8 @@ test-kit: ## Run the package tests on macOS
 	swift test --package-path LagCaptureKit
 
 #@ App Store
-screenshots: ## Capture and caption App Store screenshots | SHOTS RESULT DEVICE RUNTIME UDID
-	scripts/screenshots.sh "$(if $(RESULT),,$(DESTINATION))"
+screenshots: ## Capture and caption App Store screenshots | SHOTS RESULT RUNTIME
+	scripts/screenshots.sh "$(RUNTIME)"
 
 screenshots-caption: ## Rebuild captions from saved raw captures | SHOTS
 	scripts/screenshots.sh --caption-only
