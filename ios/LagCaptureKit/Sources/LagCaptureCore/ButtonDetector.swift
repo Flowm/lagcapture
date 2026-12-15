@@ -192,8 +192,10 @@ private final class Candidate {
 struct ResponseThreshold {
     let minimum: Float
     private let fraction: Float
+    private let legacyDeadline: Bool
 
     init(settings: DetectionSettings, regions: FrameRegions?, revision: Int) {
+        legacyDeadline = revision == 8
         let floor = regions?.response.threshold(settings.responseThreshold) ?? settings.responseThreshold
         guard revision >= 8, let regions, regions.pairedBars, let contrast = regions.response.detectedContrast else {
             minimum = floor
@@ -207,15 +209,21 @@ struct ResponseThreshold {
     /// Camera lock can increase the swing after placement. For paired bars
     /// use the larger of the preview contrast and the strongest sustained
     /// rise in this press. A lone bright frame cannot raise the threshold.
-    func forPress(in range: Range<Int>, through end: Double, sample: (Int) -> (FrameStamp, Float)) -> Float {
-        guard fraction > 0 else { return minimum }
-        var previous: Float = 0
+    func forPress(in range: Range<Int>, after start: Double, through end: Double, sample: (Int) -> (FrameStamp, Float)) -> Float {
+        guard fraction > 0, range.count >= 2 else { return minimum }
+        // The deadline applies to the event midpoint. Its confirming
+        // sample may follow the deadline, but never the next press.
+        var before = start
+        var (stamp, level) = sample(range.lowerBound)
         var peak: Float = 0
-        for index in range {
-            let (stamp, level) = sample(index)
-            if stamp.measurementTime > end + timeTolerance { break }
-            if !stamp.gapBefore { peak = max(peak, min(previous, level)) }
-            previous = level
+        for index in range.dropFirst() {
+            let (confirmation, nextLevel) = sample(index)
+            // Revision 8 required the confirmation itself by the deadline.
+            let time = legacyDeadline ? confirmation.measurementTime : (before + stamp.measurementTime) / 2
+            if time > end + timeTolerance { break }
+            if !confirmation.gapBefore { peak = max(peak, min(level, nextLevel)) }
+            before = stamp.measurementTime
+            (stamp, level) = (confirmation, nextLevel)
         }
         return max(minimum, peak * fraction)
     }
@@ -242,7 +250,7 @@ private struct DetectedPress {
                 noisyResponse: noisyResponse ? true : nil, recoveredRest: recovered ? true : nil)
         }
         guard let input else { return result(.rejected(rejection ?? .unstable)) }
-        let required = threshold.forPress(in: start..<limit, through: input.time + 0.5) {
+        let required = threshold.forPress(in: start..<limit, after: travel.lowerBound, through: input.time + 0.5) {
             (timeline[$0].stamp, timeline[$0].level)
         }
         var flagged = false
@@ -391,16 +399,26 @@ struct ButtonDetector {
         }
         let sample = Sample(stamp: frame.stamp, pixels: frame.input)
         let now = frame.stamp.measurementTime
-        guard let rest else {
-            trace?.points.append(SignalPoint(stamp: frame.stamp, input: 0, response: 0))
+        let delta =
+            rest.map {
+                pairedBars ? meanLuma(sample.pixels) - meanLuma($0.pixels) : difference($0.pixels, sample.pixels)
+            } ?? 0
+        // Camera lock can put even a lit bar below the preview midpoint.
+        // Recheck a sustained drop before the first press so the opening
+        // hold cannot become the resting reference for the whole recording.
+        let darker = revision >= 9 && pairedBars && candidate == nil && presses.isEmpty && delta <= -inputThreshold
+        guard let rest, !darker else {
             establishRest(sample)
+            approach.removeAll(keepingCapacity: true)
+            previousChange = 0
             previousResponse = frame.response
             responseReference = frame.response
+            trace?.points.append(SignalPoint(stamp: frame.stamp, input: 0, response: 0))
             timeline.append(ResponseSample(stamp: frame.stamp, level: 0))
             return
         }
-
-        let inputChange = change(from: rest.pixels, to: sample.pixels)
+        initialDark = nil
+        let inputChange = max(0, delta)
         if inputChange >= inputThreshold {
             if let candidate {
                 candidate.update(sample, settings: settings, trace: trace)

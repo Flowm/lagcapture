@@ -204,12 +204,16 @@ public struct RegionDiscovery: Sendable {
         }
     }
 
+    private struct Pulse {
+        let rise, release: Int
+        let abrupt: Bool
+    }
+
     private struct Bar {
         let box: Patch
         let midpoint: UInt8
         let contrast: UInt8
-        let pulses: [Range<Int>]
-        let abrupt: Bool
+        let pulses: [Pulse]
 
         // Prefer coverage of the whole bar. Squaring the mean contrast
         // penalizes expanding into a stationary border or a dim halo.
@@ -218,17 +222,16 @@ public struct RegionDiscovery: Sendable {
         // Only compare rises within the same lit interval. Releases are
         // close together even when the time between presses varies.
         func leads(_ other: Bar, times: [Double]) -> Bool {
-            guard other.abrupt else { return false }
             var matches = 0
             var next = 0
             for input in pulses {
-                while next < other.pulses.count && other.pulses[next].upperBound <= input.lowerBound { next += 1 }
+                while next < other.pulses.count && other.pulses[next].release <= input.rise { next += 1 }
                 guard next < other.pulses.count else { break }
                 let response = other.pulses[next]
-                guard input.overlaps(response) else { continue }
-                if response.lowerBound < input.lowerBound { return false }
-                let delay = times[response.lowerBound] - times[input.lowerBound]
-                if delay > 0, delay <= 0.5, abs(input.upperBound - response.upperBound) <= 2 {
+                guard response.rise < input.release else { continue }
+                if response.rise < input.rise { return false }
+                let delay = times[response.rise] - times[input.rise]
+                if response.abrupt, delay > 0, delay <= 0.5, abs(input.release - response.release) <= 2 {
                     matches += 1
                 }
                 next += 1
@@ -247,63 +250,58 @@ public struct RegionDiscovery: Sendable {
         let span = high - low
         guard span >= 32 else { return nil }
         let mid = low + span / 2
-        var pulses = [Range<Int>]()
+        var pulses = [Pulse]()
         var start: Int?
         var dark = false
-        for t in 0..<(values.count - 2) {
+        for t in 0..<(values.count - 1) {
             if values[t] < mid, values[t + 1] < mid {
                 if let onset = start {
-                    pulses.append(onset..<t)
+                    // Only a completed pulse has an observed release. A
+                    // slow exposure sweep must not borrow a sharp rise
+                    // from a different flash in the same patch.
+                    let abrupt = (values[onset + 1] - values[onset - 1]) * 3 >= span
+                    pulses.append(Pulse(rise: onset, release: t, abrupt: abrupt))
                     start = nil
                 }
                 if values[t] <= low + span / 3 { dark = true }
-            } else if dark, values[t] >= mid, values[t + 1] >= mid, values[t + 2] >= mid {
+            } else if dark, t + 2 < values.count, values[t] >= mid, values[t + 1] >= mid, values[t + 2] >= mid {
                 start = t
                 dark = false
             }
         }
-        if let start { pulses.append(start..<values.count) }
         guard pulses.count >= 2 else { return nil }
-        // The screen changes in a step even when Input fills gradually.
-        // A slow exposure sweep can move unrelated patches through their
-        // midpoints in sequence without either one actually flashing.
-        let abrupt = pulses.count { pulse in
-            let t = pulse.lowerBound
-            return (values[t + 1] - values[t - 1]) * 3 >= span
-        }
-        return Bar(box: box, midpoint: UInt8(mid), contrast: UInt8(span), pulses: pulses, abrupt: abrupt >= 2)
+        return Bar(box: box, midpoint: UInt8(mid), contrast: UInt8(span), pulses: pulses)
     }
 
     private func calibration(_ patches: [Patch], early: Bool) throws -> (regions: FrameRegions, score: Int)? {
         let bars = patches.prefix(20).compactMap(bar)
-        var selected: (input: Bar, response: Bar)?
-        for input in bars {
+        var best: (regions: FrameRegions, score: Int)?
+        for response in bars {
             try Task.checkCancellation()
-            for response in bars {
-                let a = input.box
-                let b = response.box
-                guard !a.intersects(b), min(a.w, b.w) * 2 >= max(a.w, b.w),
-                    min(a.h, b.h) * 2 >= max(a.h, b.h),
-                    input.leads(response, times: times)
+            let b = response.box
+            if early {
+                guard b.area >= Flash.fullWeightArea, let last = response.pulses.last,
+                    times.last! - times[last.rise] >= 0.15
                 else { continue }
-                if selected != nil {
-                    if early { return nil }
-                    continue
-                }
-                selected = (input, response)
+            }
+            guard let center = bar(b.center) else { continue }
+            for input in bars {
+                let a = input.box
+                guard !early || a.area >= Flash.fullWeightArea,
+                    !a.intersects(b), min(a.w, b.w) * 2 >= max(a.w, b.w),
+                    min(a.h, b.h) * 2 >= max(a.h, b.h),
+                    input.leads(response, times: times), input.leads(center, times: times)
+                else { continue }
+                if early && best != nil { return nil }
+                let score = min(input.score, response.score)
+                guard score > (best?.score ?? 0) else { continue }
+                let regions = FrameRegions(
+                    input: encoded(a, contrast: input.contrast, midpoint: input.midpoint),
+                    response: encoded(center.box, contrast: center.contrast, midpoint: center.midpoint))
+                best = (regions, score)
             }
         }
-        guard let (input, response) = selected else { return nil }
-        if early {
-            guard min(input.box.area, response.box.area) >= Flash.fullWeightArea,
-                let edge = response.pulses.last?.lowerBound, times.last! - times[edge] >= 0.15
-            else { return nil }
-        }
-        guard let center = bar(response.box.center), input.leads(center, times: times) else { return nil }
-        let regions = FrameRegions(
-            input: encoded(input.box, contrast: input.contrast, midpoint: input.midpoint),
-            response: encoded(center.box, contrast: center.contrast, midpoint: center.midpoint))
-        return (regions, min(input.score, response.score))
+        return best
     }
 
     /// Score local motion that repeats before a screen transition and

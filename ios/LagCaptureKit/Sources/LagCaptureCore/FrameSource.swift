@@ -39,8 +39,8 @@ public struct FrameRegions: Codable, Equatable, Sendable {
     var pairedBars: Bool { input.flashMidpoint != nil && response.flashMidpoint != nil }
 
     /// Reference level for setup, live meters and the review chart.
-    public func responseThreshold(_ settings: DetectionSettings) -> Float {
-        ResponseThreshold(settings: settings, regions: self, revision: Analysis.currentVersion).minimum
+    public func responseThreshold(_ settings: DetectionSettings, revision: Int = Analysis.currentVersion) -> Float {
+        ResponseThreshold(settings: settings, regions: self, revision: revision).minimum
     }
 
     public init(input: FrameRegion, response: FrameRegion) {

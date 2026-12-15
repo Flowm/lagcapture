@@ -19,6 +19,20 @@ package struct SequenceFrames: FrameSource {
         }
     }
 
+    /// Uniform luma in each calibration bar, using the actual box sizes.
+    package init(regions: FrameRegions, end: Int = 200, levels: (Int) -> (UInt8, UInt8)) throws {
+        self.regions = regions
+        var clock = try FrameClock(nominalFPS: 100)
+        for i in 0...end {
+            let (input, response) = levels(i)
+            samples.append(
+                RegionFrame(
+                    stamp: try clock.next(presentationTime: Double(i) / 100),
+                    input: Array(repeating: input, count: regions.input.width * regions.input.height),
+                    response: Array(repeating: response, count: regions.response.width * regions.response.height)))
+        }
+    }
+
     package func makeAsyncIterator() -> AsyncStream<RegionFrame>.Iterator {
         AsyncStream { stream in
             for sample in samples { stream.yield(sample) }

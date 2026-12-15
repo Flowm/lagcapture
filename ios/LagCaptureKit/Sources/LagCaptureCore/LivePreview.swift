@@ -93,7 +93,7 @@ public struct LiveFeed: Sendable {
                 input.add(sample.input, white: sample.white)
                 response.add(sample.response, white: sample.white)
                 if sample.time - baseline.time >= 0.5 {
-                    preview.setup = check(input, response, settings, format)
+                    preview.setup = SetupCheck(input, response, regions: regions, settings: settings, frameHeight: format.height)
                 }
             }
             if sample.recording, let stamp = try? clock.next(presentationTime: sample.time) {
@@ -111,19 +111,18 @@ public struct LiveFeed: Sendable {
         }
         guard !Task.isCancelled else { return }
         if locked && preview.setup == nil && input.count > 0 {
-            preview.setup = check(input, response, settings, format)
+            preview.setup = SetupCheck(input, response, regions: regions, settings: settings, frameHeight: format.height)
         }
         await update(preview)
     }
+}
 
-    private func check(
-        _ input: CheckAccumulator, _ response: CheckAccumulator,
-        _ settings: DetectionSettings, _ format: CaptureFormat
-    ) -> SetupCheck {
-        SetupCheck(
+extension SetupCheck {
+    init(_ input: CheckAccumulator, _ response: CheckAccumulator, regions: FrameRegions, settings: DetectionSettings, frameHeight: Int) {
+        self.init(
             input: input.result, response: response.result, samples: input.count,
             unstableResponse: response.maxChange >= regions.responseThreshold(settings),
-            heightWarning: regions.heightWarning(frameHeight: format.height))
+            heightWarning: regions.heightWarning(frameHeight: frameHeight))
     }
 }
 

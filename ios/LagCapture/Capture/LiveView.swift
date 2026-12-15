@@ -290,7 +290,9 @@ struct LiveView: View {
                 Form {
                     CaptureReadings(lock: lock, check: model.preview.setup)
                     if let check = model.preview.setup {
-                        NoiseGuidance(check: check, settings: model.settings, regions: model.regions)
+                        NoiseGuidance(
+                            check: check, inputThreshold: model.regions.input.threshold(model.settings.inputThreshold),
+                            responseThreshold: model.regions.responseThreshold(model.settings))
                         if max(check.input.flicker, check.response.flicker) > 8 {
                             Text(
                                 model.settings.flickerCompensation

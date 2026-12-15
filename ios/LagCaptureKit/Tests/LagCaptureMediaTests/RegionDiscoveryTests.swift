@@ -238,16 +238,10 @@ func portraitCalibrationWithSpill(spill: Int) async throws {
     // Recording can start independently of the preview, including on a
     // partially exposed release. Preserve every original frame in review.
     for release in [-1, 0, 60] {
-        var frames = try SequenceFrames(end: 350)
-        frames.regions = regions
-        frames.samples = frames.samples.map { frame in
-            let t = frame.stamp.number
+        let frames = try SequenceFrames(regions: regions, end: 350) { t in
             let input: UInt8 = t < release || (120..<220).contains(t) ? 220 : t == release ? 100 : 35
             let response: UInt8 = t < release || (127..<220).contains(t) ? 215 : UInt8(40 + ((120..<127).contains(t) ? spill : 0))
-            return RegionFrame(
-                stamp: frame.stamp,
-                input: Array(repeating: input, count: regions.input.width * regions.input.height),
-                response: Array(repeating: response, count: regions.response.width * regions.response.height))
+            return (input, response)
         }
         let report = try await Analysis.run(frames)
         #expect(report.summary.measurements == 1)
@@ -266,35 +260,45 @@ func portraitCalibrationWithSpill(spill: Int) async throws {
 
 /// Independent dark-to-light crossings of 32 × 32 patches at (548, 340)
 /// and (408, 340) in the original encoded luma plane, threshold 125.
+private struct PortraitRecording: Sendable {
+    let id: String
+    let inputs, responses: [Int]
+    let rejection: RejectionReason
+    let rejectionIndex: Int
+
+    static let cases = [
+        // The rise at frame 75 has less than 400 ms of Rest.
+        Self(
+            id: "bd5ed754",
+            inputs: [557, 1038, 1519, 1999, 2482, 2962, 3444, 3926, 4394, 4876, 5359, 5824, 6306, 6787, 7270, 7750, 8231, 8714, 9193, 9675],
+            responses: [573, 1054, 1536, 2017, 2498, 2980, 3461, 3942, 4413, 4894, 5377, 5844, 6324, 6805, 7286, 7769, 8249, 8730, 9212, 9693],
+            rejection: .shortRest, rejectionIndex: 0),
+        // Starts during Hold and ends 7 frames into the last press.
+        Self(
+            id: "7ceb5464",
+            inputs: [373, 856, 1336, 1819, 2299, 2780, 3259, 3742, 4225],
+            responses: [391, 873, 1354, 1835, 2317, 2798, 3281, 3761, 4242],
+            rejection: .shortHold, rejectionIndex: 9),
+    ]
+}
+
 @Test(
     .enabled(if: recordings != nil, "Set LAGCAPTURE_REFERENCE_DIR to the portrait calibration movies"),
-    arguments: ["bd5ed754", "7ceb5464"])
-func recordedPortraitCalibration(id: String) async throws {
+    arguments: PortraitRecording.cases)
+private func recordedPortraitCalibration(expected: PortraitRecording) async throws {
     let directory = URL(filePath: try #require(recordings))
-    let movie = try referenceMovie(in: directory, id: id)
+    let movie = try referenceMovie(in: directory, id: expected.id)
     let regions = try #require(try await Replay.discoverRegions(movie))
-    let inputs: [Int]
-    let responses: [Int]
-    if id == "bd5ed754" {
-        // The rise at frame 75 has less than 400 ms of Rest.
-        inputs = [557, 1038, 1519, 1999, 2482, 2962, 3444, 3926, 4394, 4876, 5359, 5824, 6306, 6787, 7270, 7750, 8231, 8714, 9193, 9675]
-        responses = [573, 1054, 1536, 2017, 2498, 2980, 3461, 3942, 4413, 4894, 5377, 5844, 6324, 6805, 7286, 7769, 8249, 8730, 9212, 9693]
-    } else {
-        // Starts during Hold and ends 7 frames into the last press.
-        inputs = [373, 856, 1336, 1819, 2299, 2780, 3259, 3742, 4225]
-        responses = [391, 873, 1354, 1835, 2317, 2798, 3281, 3761, 4242]
-    }
+    let inputs = expected.inputs
+    let responses = expected.responses
     var settings = DetectionSettings()
     settings.actuationPoint = 0.5
     let report = try await Replay.analyze(movie, nominalFPS: 240, regions: regions, settings: settings)
     #expect(report.summary.measurements == inputs.count)
     #expect(report.summary.early == 0 && report.summary.missed == 0)
     #expect(report.summary.rejected == 1)
-    if id == "bd5ed754" {
-        #expect(report.presses.first?.outcome == .rejected(.shortRest))
-    } else {
-        #expect(report.presses.last?.outcome == .rejected(.shortHold))
-    }
+    try #require(report.presses.indices.contains(expected.rejectionIndex))
+    #expect(report.presses[expected.rejectionIndex].outcome == .rejected(expected.rejection))
     let presses = report.presses.filter { $0.input != nil }
     try #require(presses.count == inputs.count)
     for (i, press) in presses.enumerated() {
@@ -332,6 +336,57 @@ func irregularCalibrationWithBrighterDistractor(swapped: Bool, stacked: Bool) th
     #expect(pair.input.x == input.x && pair.input.y == input.y)
     #expect(pair.response.x == response.x + 5 && pair.response.y == response.y + 1)
     #expect(pair.input.flashMidpoint == 130 && pair.response.flashMidpoint == 81)
+}
+
+@Test(arguments: [false, true])
+func unmatchedFlashesCannotConfirmAPair(truncated: Bool) throws {
+    var scan = RegionDiscovery(width: 80, height: 48)
+    for t in 0..<(truncated ? 200 : 240) {
+        var plane = [UInt8](repeating: 25, count: 80 * 48)
+        let tick = t % 120
+        let input: UInt8 = (40..<95).contains(tick) ? 225 : 25
+        // Either cut off the second release or follow Input with a slow
+        // ramp and put the only sharp flashes outside the matched pulses.
+        var response: UInt8 = 25
+        if (50..<95).contains(tick) {
+            response = truncated ? 185 : UInt8(25 + min(160, (tick - 50) * 10))
+        } else if !truncated && (5..<16).contains(tick) {
+            response = 185
+        }
+        for y in 12..<20 {
+            for x in 8..<18 {
+                plane[y * 80 + x] = input
+                plane[y * 80 + x + 40] = response
+            }
+        }
+        plane.withUnsafeBytes {
+            scan.sample($0.baseAddress!, stride: 80, time: Double(t) / 60, width: 80, height: 48)
+        }
+    }
+    #expect(try scan.discover(early: true) == nil)
+    #expect(try scan.discover() == nil)
+}
+
+@Test func fullScanScoresAllPairsAtTheSameContrastCutoff() throws {
+    var scan = RegionDiscovery(width: 80, height: 48)
+    for t in 0..<240 {
+        var plane = [UInt8](repeating: 25, count: 80 * 48)
+        // The larger reflection appears first in component order and
+        // changes at the same time as Input, but has less contrast.
+        for (x, width, onset, value) in [(5, 11, 35, 185), (28, 10, 35, 225), (52, 10, 40, 225)]
+        where (onset..<95).contains(t % 120) {
+            for y in 12..<20 {
+                for col in x..<(x + width) { plane[y * 80 + col] = UInt8(value) }
+            }
+        }
+        plane.withUnsafeBytes {
+            scan.sample($0.baseAddress!, stride: 80, time: Double(t) / 60, width: 80, height: 48)
+        }
+    }
+    #expect(try scan.discover(early: true) == nil)
+    let regions = try #require(try scan.discover())
+    #expect(regions.input.x == 28)
+    #expect(regions.response.x == 54)
 }
 
 @Test func unevenLightingKeepsTheWholeInputBar() throws {

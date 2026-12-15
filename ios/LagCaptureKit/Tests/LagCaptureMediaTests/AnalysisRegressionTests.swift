@@ -197,7 +197,7 @@ func movingKeyPhaseSweep(fps: Int) async throws {
 func centeredCalibration(fps: Int, percent: Int) async throws {
     let scenario = Scenario(fps: fps, seed: 1, pattern: CalibrationPattern(crossingPercent: percent))
     let report = try await repeatedAnalysis(SyntheticFrames(scenario), point: scenario.actuationPoint)
-    #expect(report.algorithmVersion == 8)
+    #expect(report.algorithmVersion == 9)
     var metrics = Accuracy()
     metrics.record(report, latency: 0.05, count: 2)
     try metrics.check("calibration \(percent)% \(fps)", biasLimit: 0.1 / Double(fps), minimumCoverage: 1)
