@@ -32,4 +32,4 @@ jobs:
           swift format --version
           jq --version
       - name: Lint, test and build the simulator app and UI tests
-        run: make check
+        run: make -C ios check

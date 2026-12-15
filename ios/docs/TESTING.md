@@ -1,30 +1,33 @@
 # Development and testing
 
-Run `make check` from the repository root with Xcode 27.2, Node.js 24 and
-`jq`. It checks Swift formatting, tests the listing scripts offline, runs
-the stimulus and Swift package tests, then builds the unsigned simulator app
-and UI tests. Use `make format` to apply the Swift formatting rules.
+Run these commands in `ios/` with Xcode 27.2, Node.js 24 and `jq`.
+`make check` runs the same checks as CI. It verifies Swift formatting, runs
+the offline listing, stimulus and package tests, then builds the unsigned
+simulator app and UI tests. Use `make format` to apply the formatting rules.
 
-Run `make test-ios` to execute the UI tests on the iPhone 18 Pro simulator.
-Override the simulator with `make test-ios DESTINATION='platform=iOS Simulator,id=<UDID>'`.
+Use `make test-kit` for package tests, `make test-ios` for UI tests or
+`make test` for both. `make run` launches LagCapture on an iPhone 18 Pro
+simulator by default. Select another with `DEVICE` and `RUNTIME` or `UDID`.
+Use `make logs` to stream the app’s log.
+
 UI tests use an isolated library. The Debug camera always sends the whole
 calibration movie to analysis, so use an iPhone to test capture throughput.
 
 ## Analyze a recording on the Mac
 
-From the repository root, generate the fixtures and check the 50 ms example.
+Generate the fixtures and check the 50 ms example.
 
 ```sh
 make fixtures
-swift run -c release --package-path ios/LagCaptureKit lagcapture analyze \
-  Fixtures/synthetic/calibration-240.mov --regions Fixtures/synthetic/calibration-240.json
-ios/LagCaptureKit/.build/release/lagcapture --help
+swift run -c release --package-path LagCaptureKit lagcapture analyze \
+  ../Fixtures/synthetic/calibration-240.mov --regions ../Fixtures/synthetic/calibration-240.json
+LagCaptureKit/.build/release/lagcapture --help
 ```
 
 For Auto-detect, replace the path after `--regions` with `auto --actuation mechanical`.
 For manual placement, measure from the top left of the unrotated video.
 Text output uses milliseconds. JSON uses seconds and zero-based frame numbers.
-Each event points to the later frame in its [timing bracket](DESIGN.md#statistics).
+Each event points to the later frame in its [timing bracket](../../docs/DESIGN.md#statistics).
 
 ## iPhone checks
 
@@ -62,25 +65,25 @@ the preview. Compare counts and gaps with the undelayed run. Reanalyze the
 same movie with identical regions and settings. Event times and statistics
 should match the saved results.
 
-Verify [Setup Check warnings](../ios/LagCaptureKit/Sources/LagCaptureCore/LiveCapture.swift)
+Verify [Setup Check warnings](../LagCaptureKit/Sources/LagCaptureCore/LiveCapture.swift)
 under noisy or flickering light, low contrast and clipped highlights. Test
 vertical separation and response changes at threshold. Check high-ISO and
 finely textured recordings for bias before changing detection thresholds.
 
 ## Accuracy checks
 
-Run `make test-stimulus` for the offline Stimulus Page.
-The [regression tests](../ios/LagCaptureKit/Tests/LagCaptureMediaTests/AnalysisRegressionTests.swift)
+Run `node --test ../stimulus/calibration.test.mjs` to test just the offline Stimulus Page.
+The [regression tests](../LagCaptureKit/Tests/LagCaptureMediaTests/AnalysisRegressionTests.swift)
 compare results at two processing speeds and set limits for bias, interval
 coverage, false detections and rejections. Synthetic tests alone cannot
 establish device accuracy.
 
-Follow the [filming procedure](../Fixtures/real/optical-timing.md#next-filming-checks)
+Follow the [filming procedure](../../Fixtures/real/optical-timing.md#next-filming-checks)
 with both actuation presets and multiple refresh rates. Keep targets on the
 same display and camera rows. Browser callbacks cannot establish when pixels
 changed or a switch registered.
 
-Add [gap-free recordings and reference JSON](../Fixtures/real/README.md)
+Add [gap-free recordings and reference JSON](../../Fixtures/real/README.md)
 and run `make test-calibration`. Require zero extra or rejected presses,
 absolute bias within one camera frame and at least 90% interval coverage.
-Without iPhone movies, `make test` skips this check and `make test-calibration` fails.
+Without iPhone movies, `make test-kit` skips this check and `make test-calibration` fails.

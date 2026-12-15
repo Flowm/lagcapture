@@ -1,7 +1,7 @@
 # LagCapture glossary
 
 See [Design](docs/DESIGN.md) for the measurement rules and
-[Testing](docs/TESTING.md) for calibration.
+[Testing](ios/docs/TESTING.md) for calibration.
 
 ## Runs
 

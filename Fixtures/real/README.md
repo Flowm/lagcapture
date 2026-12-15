@@ -23,12 +23,12 @@ measured refresh rate when calculating Expected Latency in seconds.
 }
 ```
 
-`make test` runs each movie at two processing speeds. Record the device,
+`make -C ios test-kit` runs each movie at two processing speeds. Record the device,
 display, refresh rate and pattern settings with the fixture. The limits in
-the [testing guide](../../docs/TESTING.md#accuracy-checks) apply before any
+the [testing guide](../../ios/docs/TESTING.md#accuracy-checks) apply before any
 tuning on these movies.
 
-For a hardware accuracy check, run `make test-calibration`. It fails if no
+For a hardware accuracy check, run `make -C ios test-calibration`. It fails if no
 recordings are present, if a movie has timestamp gaps, or if any accuracy
 limit fails. Keep the development movies below separate from this set.
 
@@ -45,7 +45,7 @@ conversion. For each center (x, y), average columns x−16 through x+15 and
 rows y−16 through y+15, rounding half up. Keep every frame and its original
 timestamp, including the gaps. The traces contain no images.
 
-`make test` replays the traces at two processing speeds. A separate count
+`make -C ios test-kit` replays the traces at two processing speeds. A separate count
 of dark-to-light transitions across luma 125 supplies the optical reference
 frames. The test checks each Input and Response within one camera frame
 and also runs the matching synthetic pattern at 144 Hz. To include full
@@ -158,7 +158,7 @@ All four trials stayed at nominal thermal state and reported zero
 preview drops. The two trials that allowed late frames still had gaps
 of 16.6 and 20.8 ms respectively. The test preceded changes to writer
 priority and HEVC frame reordering. Repeat the multi-minute
-[throughput check](../../docs/TESTING.md#iphone-checks) to assess
+[throughput check](../../ios/docs/TESTING.md#iphone-checks) to assess
 sustained performance with those changes.
 
 As a separate check, scaling the six reference movies to 1280 × 720

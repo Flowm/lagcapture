@@ -8,8 +8,8 @@ for name in $selected; do
     [[ " $shots " == *" $name "* ]] || { echo "Choose from $shots" >&2; exit 1; }
 done
 
-mkdir -p ../build
-work=$(mktemp -d "$PWD/../build/screenshots.XXXXXX")
+mkdir -p build
+work=$(mktemp -d "$PWD/build/screenshots.XXXXXX")
 trap 'if [[ $? == 0 ]]; then rm -rf "$work"; else echo "Diagnostics in $work" >&2; fi' EXIT
 capture() {
     if [[ -n "${RESULT:-}" ]]; then
@@ -20,7 +20,7 @@ capture() {
         # Xcode clones the simulator only when parallel testing has more than one
         # worker. The single test keeps all four captures on the same clone.
         TEST_RUNNER_LAGCAPTURE_SHOTS="$selected" \
-            xcodebuild -quiet -project LagCapture.xcodeproj -scheme LagCapture -derivedDataPath ../build/DerivedData \
+            xcodebuild -quiet -project LagCapture.xcodeproj -scheme LagCapture -derivedDataPath build/DerivedData \
             -destination "$1" -parallel-testing-enabled YES -parallel-testing-worker-count 2 \
             -only-testing:LagCaptureUITests/StoreScreenshots \
             -resultBundlePath "$result" CODE_SIGNING_ALLOWED=NO test

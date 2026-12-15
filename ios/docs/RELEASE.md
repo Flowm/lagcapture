@@ -2,13 +2,13 @@
 
 [LagCapture](https://appstoreconnect.apple.com/apps/6846917104) · `org.frcy.app.lagcapture` · iPhone · en-US
 
-Run from the repository root with Xcode 27.2, [jq](https://jqlang.org/) and
+Run these commands in `ios/` with Xcode 27.2, [jq](https://jqlang.org/) and
 [asc](https://github.com/rudrankriyam/App-Store-Connect-CLI) (tested with 5.14.3).
 Use `asc auth login` or select a profile with `ASC_PROFILE`. Keep credentials outside Git.
 
 ## First internal TestFlight build
 
-1. Match `MARKETING_VERSION` in [App.xcconfig](../ios/Config/App.xcconfig) to
+1. Match `MARKETING_VERSION` in [App.xcconfig](../Config/App.xcconfig) to
    the App Store draft. For manual uploads, choose an unused build number.
 2. Run `make fixtures`, `make check` and `make test-ios`. Complete the
    [iPhone checks](TESTING.md#iphone-checks) and [calibration](TESTING.md#accuracy-checks).
@@ -28,39 +28,43 @@ Use `asc auth login` or select a profile with `ASC_PROFILE`. Keep credentials ou
 
 ## Listing text
 
-Edit [app info](../ios/metadata/app-info/en-US.json) and
-[version text](../ios/metadata/ios/1.0/en-US.json). For a new release, copy
+Edit [app info](../metadata/app-info/en-US.json) and
+[version text](../metadata/ios/1.0/en-US.json). For a new release, copy
 the version folder and update `MARKETING_VERSION`. Omitted fields stay unchanged.
 
 ```sh
-make metadata-validate
 make metadata-upload DRY_RUN=1 ASC_READ_ONLY=1
 ```
 
-Validate offline, then preview remote changes. `make metadata-download`
+The upload validates the text before previewing remote changes. `make metadata-download`
 backs up local files under `build/` and refreshes app info and the selected
 version. Other versions stay intact. A draft without version text leaves
 all local files unchanged. Both downloads prefer the newest active draft,
-including one in review, then the live version. Override with `VERSION=1.0`.
-Run `make test-listing` to test downloads offline.
+including one in review, then the live version. Validation, uploads and
+release checks default to `MARKETING_VERSION`. Use `VERSION=1.0` to select
+a specific release. The offline script tests run with `make check`.
 
 ## Screenshots
 
-The [capture test](../ios/LagCaptureUITests/StoreScreenshots.swift) uses an isolated library.
+The [capture test](../LagCaptureUITests/StoreScreenshots.swift) uses an isolated library.
 Use the iPhone 18 Pro simulator on iOS 27.2 in portrait, with English and default text size.
 
 ```sh
 make screenshots
+make listing-check
 make screenshots-upload DRY_RUN=1 ASC_READ_ONLY=1
 ```
 
 - Limit capture or captioning with `SHOTS="1Frame 4Regions"`.
-- Edit [headlines and crops](../ios/scripts/caption.swift), then run
-  `make screenshots-caption` to reuse `ios/screenshots/raw/`. Recover captures
+- Edit [headlines and crops](../scripts/caption.swift), then run
+  `make screenshots-caption` to reuse `screenshots/raw/`. Recover captures
   with `make screenshots RESULT=build/capture.xcresult`.
-- After changing [demo timing or artwork](../ios/LagCaptureKit/Sources/GenerateFixtures/DemoMovies.swift),
-  run `make demos`, `make test` and `make screenshots` in order.
-- Use `make screenshots-download` to refresh `ios/screenshots/app-store/`.
+- After changing [demo timing or artwork](../LagCaptureKit/Sources/GenerateFixtures/DemoMovies.swift),
+  run `make demos`, `make test-kit` and `make screenshots` in order.
+- Use `make screenshots-download` to refresh `screenshots/app-store/`.
+
+`make listing-check` validates the local listing text and both screenshot sets
+offline. Each upload also validates its own files before contacting the Store.
 
 Check both [display sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
 (1206 × 2622 and 1320 × 2868). Keep generated images out of Git.
@@ -75,13 +79,13 @@ Check both [display sizes](https://developer.apple.com/help/app-store-connect/re
 ## Before submitting 1.0
 
 - Confirm the support and marketing links open on GitHub while signed out.
-  Test [Support](../ios/LagCapture/Support/SupportView.swift) from **Runs → ?**.
+  Test [Support](../LagCapture/Support/SupportView.swift) from **Runs → ?**.
 - Replace the [temporary privacy page](https://satvis.space/data/privacy) or add
-  LagCapture coverage matching [in-app privacy](../ios/LagCapture/Support/PrivacyView.swift).
-  Keep `PrivacyPolicyURL` in [Info.plist](../ios/Config/Info.plist) in sync with
+  LagCapture coverage matching [in-app privacy](../LagCapture/Support/PrivacyView.swift).
+  Keep `PrivacyPolicyURL` in [Info.plist](../Config/Info.plist) in sync with
   app info. Rebuild and retest after a URL change. Check both URLs signed out
   and open **Runs → Privacy**.
-- Verify the [privacy manifest](../ios/LagCapture/PrivacyInfo.xcprivacy) and
+- Verify the [privacy manifest](../LagCapture/PrivacyInfo.xcprivacy) and
   [encryption declaration](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption)
   if dependencies change. Publish App Privacy answers. Complete category,
   rights, age rating, pricing, territories, copyright and review contact.

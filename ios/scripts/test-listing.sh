@@ -1,12 +1,12 @@
 #!/bin/bash
-# Exercise the real download commands in a disposable checkout with a local asc stub.
+# Exercise listing commands in a disposable checkout with a local asc stub.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/ios/"{Config,scripts,metadata/ios/1.0}
 cp Config/App.xcconfig "$work/ios/Config/"
-cp scripts/listing.sh "$work/ios/scripts/"
+cp scripts/{listing,shots}.sh "$work/ios/scripts/"
 cd "$work/ios"
 export PATH="$PWD:$PATH" ASC_APP_ID=test
 unset VERSION
@@ -27,6 +27,10 @@ case "$1 $2" in
         ;;
     "localizations list") jq -n --arg id "$6" '{data:[{id:$id}]}' ;;
     "screenshots download") echo "$4" > "$6/version" ;;
+    "screenshots upload")
+        [[ "$4" == "draft" && "$*" == *" --replace --dry-run "* ]]
+        echo "${10}" >> uploads
+        ;;
     *) exit 1 ;;
 esac
 STUB
@@ -37,7 +41,7 @@ cp metadata/ios/1.0/en-US.json original.json
 echo '{"data":[{"attributes":{"versionString":"1.0","appVersionState":"IN_REVIEW"}}]}' > versions.json
 scripts/listing.sh metadata-download
 jq -e '.description == "Updated"' metadata/ios/1.0/en-US.json >/dev/null
-cmp original.json ../build/previous-metadata.*/metadata/ios/1.0/en-US.json
+cmp original.json build/previous-metadata.*/metadata/ios/1.0/en-US.json
 
 cat > versions.json <<'JSON'
 {"data":[
@@ -58,4 +62,27 @@ cmp original.json metadata/ios/2.0/en-US.json
 touch empty-draft
 scripts/listing.sh metadata-download
 cmp original.json metadata/ios/2.0/en-US.json
-echo "Listing download tests passed."
+
+# Check staging and version selection without requiring generated screenshots.
+cat > sips <<'STUB'
+#!/bin/bash
+cat "${!#}"
+STUB
+chmod +x sips
+. scripts/shots.sh
+for type in $types; do
+    mkdir -p "screenshots/$type"
+    read -r width height <<< "$(size "$type")"
+    for name in $shots; do
+        printf 'pixelWidth: %s\npixelHeight: %s\nhasAlpha: no\nformat: png\n' "$width" "$height" > "screenshots/$type/$name.png"
+    done
+done
+scripts/listing.sh screenshots-validate
+echo '{"data":[{"id":"draft","attributes":{"platform":"IOS","versionString":"2.0","appVersionState":"PREPARE_FOR_SUBMISSION"}}]}' > versions.json
+if VERSION=1.0 DRY_RUN=1 scripts/listing.sh screenshots-upload 2>/dev/null; then exit 1; fi
+test ! -e uploads
+VERSION=2.0 DRY_RUN=1 scripts/listing.sh screenshots-upload
+test "$(paste -sd ' ' uploads)" = "$types"
+echo 'hasAlpha: yes' >> "screenshots/$type/$name.png"
+if scripts/listing.sh screenshots-validate 2>/dev/null; then exit 1; fi
+echo "Listing tests passed."
