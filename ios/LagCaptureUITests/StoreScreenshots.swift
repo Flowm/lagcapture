@@ -28,7 +28,7 @@ final class StoreScreenshots: XCTestCase {
         if names.contains("3Compare") {
             tap(app.buttons["Import Video"])
             tap(app.buttons["Comparison fixture"])
-            XCTAssertTrue(app.buttons["Analyze"].wait(for: \.isEnabled, toEqual: true, timeout: 15))
+            app.waitForDemoEditor()
             app.analyzeDemo()
             tap(app.navigationBars.buttons.firstMatch)
         }

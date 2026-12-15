@@ -21,18 +21,13 @@ final class SupportTests: LagCaptureTestCase {
         let flash = app.buttons["Show the flash"]
         XCTAssertTrue(flash.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         flash.tap()
-        let open = app.buttons["Open demo"]
-        XCTAssertTrue(open.wait(for: \.isEnabled, toEqual: true, timeout: 10))
-        open.tap()
-        XCTAssertTrue(app.buttons["Analyze"].wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        app.openDemoFromTutorial()
         app.buttons["Cancel"].tap()
         XCTAssertTrue(start.waitForExistence(timeout: 8))
 
         start.tap()
         app.segmentedControls.buttons["Screen flash"].tap()
-        XCTAssertTrue(open.wait(for: \.isEnabled, toEqual: true, timeout: 10))
-        open.tap()
-        XCTAssertTrue(app.buttons["Analyze"].wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        app.openDemoFromTutorial()
         app.analyzeDemo()
         XCTAssertTrue(app.staticTexts["Demo · Game Mode"].exists)
         app.navigationBars.buttons.firstMatch.tap()
