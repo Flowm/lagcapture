@@ -268,7 +268,6 @@ struct RunsView: View {
             Menu {
                 Button("Photos", systemImage: "photo.on.rectangle") { photoPicker = true }
                 Button("Files", systemImage: "folder") { filePicker = true }
-                Button("Demo", systemImage: "play.rectangle") { library.start(.demo(.gameMode)) }
                 #if DEBUG
                     if RunLibrary.testID != nil {
                         Button("Comparison fixture") { library.start(.demo(.standard)) }

@@ -114,8 +114,9 @@ release check, then submit manually in App Store Connect.
 ### App Review notes
 
 > No account, external hardware or permissions are needed for the demo.
-> Choose Import Video → Demo → Analyze. Tap Frame review to inspect
-> individual presses. To try Compare, analyze the demo again, return to
+> Tap the life preserver in Runs and choose Tutorial → Screen flash →
+> Open demo → Analyze. Tap Frame review to inspect individual presses.
+> To try Compare, analyze the demo again, return to
 > Runs, tap Select, choose both runs and tap Compare.
 > Live capture uses the camera. Photos imports require access to the selected
 > video. All analysis runs on the iPhone.

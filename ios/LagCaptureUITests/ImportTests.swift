@@ -2,6 +2,14 @@ import XCTest
 
 @MainActor
 final class ImportTests: LagCaptureTestCase {
+    func testImportMenuOffersPhotosAndFilesWithoutDemo() {
+        let app = launch()
+        app.buttons["Import Video"].tap()
+        XCTAssertTrue(app.buttons["Photos"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Files"].exists)
+        XCTAssertFalse(app.buttons["Demo"].exists)
+    }
+
     func testAutoDetectImportAndUndo() {
         let app = launch()
         importMovie(app)
