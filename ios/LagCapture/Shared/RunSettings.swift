@@ -40,10 +40,7 @@ struct RunSettingsSheet: View {
         NavigationStack {
             Form {
                 DetectionControls(settings: $settings)
-                if source == .liveCamera {
-                    Text("Drag the boxes into place. Pinch to zoom. Keep the camera still during Lock.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                } else {
+                if source != .liveCamera {
                     Section {
                         LabeledContent("Timing Source", value: source.label)
                         LabeledContent("Time Scale", value: scaleText(settings.timeScale))
@@ -65,6 +62,13 @@ struct DetectionControls: View {
         customSelected || (settings.actuationPoint != 0.5 && settings.actuationPoint != 0.9)
     }
 
+    // Round here so SwiftUI doesn't draw a tick for every percentage point.
+    private var actuationPercent: Binding<Double> {
+        Binding(
+            get: { settings.actuationPoint * 100 },
+            set: { settings.actuationPoint = $0.rounded() / 100 })
+    }
+
     var body: some View {
         Section("Actuation Point") {
             Picker(
@@ -82,12 +86,19 @@ struct DetectionControls: View {
                 Text("Custom").tag(2)
             }.pickerStyle(.segmented)
             if custom {
-                Slider(value: $settings.actuationPoint, in: 0.01...1, step: 0.01) {
-                    Text("Actuation Point")
-                } minimumValueLabel: {
-                    Text("1%")
-                } maximumValueLabel: {
-                    Text(settings.actuationPoint.formatted(.percent)).monospacedDigit()
+                HStack {
+                    Slider(value: actuationPercent, in: 1...100)
+                        .accessibilityLabel("Actuation Point")
+                        .accessibilityValue(settings.actuationPoint.formatted(.percent))
+                        .accessibilityAdjustableAction { direction in
+                            let step = direction == .increment ? 1.0 : -1.0
+                            actuationPercent.wrappedValue = min(100, max(1, actuationPercent.wrappedValue + step))
+                        }
+                    // Keep the track still as the value changes from one to three digits.
+                    Text(1.0, format: .percent).hidden()
+                        .overlay(alignment: .trailing) { Text(settings.actuationPoint, format: .percent) }
+                        .monospacedDigit()
+                        .accessibilityHidden(true)
                 }
             }
         }

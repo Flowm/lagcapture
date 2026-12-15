@@ -55,7 +55,7 @@ final class CaptureTests: LagCaptureTestCase {
         XCTAssertEqual(input.value as? String, original)
     }
 
-    func testFullScreenCameraAndReset() {
+    func testFullWidthCameraAndReset() {
         let app = launch()
         app.buttons["New Live Run"].tap()
         let lock = app.buttons["Lock"]
@@ -69,11 +69,12 @@ final class CaptureTests: LagCaptureTestCase {
         XCTAssertLessThan(response.frame.maxY, original.minY)
         XCTAssertLessThan(original.maxY, app.buttons["Run details"].frame.minY)
         let placement = input.value as? String
-        XCTAssertTrue(app.buttons["Fill screen"].exists)
-        app.buttons["Fill screen"].tap()
-        XCTAssertGreaterThan(input.frame.height, original.height)
+        // The default Input box spans 27% of the portrait frame.
+        XCTAssertEqual(original.width, app.frame.width * 0.27, accuracy: 1)
+        app.buttons["Fit between controls"].tap()
+        XCTAssertLessThan(input.frame.height, original.height)
         XCTAssertEqual(input.value as? String, placement)
-        app.buttons["Fit whole frame"].tap()
+        app.buttons["Expand preview"].tap()
         XCTAssertEqual(input.frame.height, original.height, accuracy: 1)
         XCTAssertEqual(input.value as? String, placement)
         detectCalibration(app)
@@ -113,6 +114,27 @@ final class CaptureTests: LagCaptureTestCase {
         XCTAssertTrue(app.navigationBars["Runs"].waitForExistence(timeout: 6))
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS '50.00 ms'")).count, 1)
         XCTAssertFalse(app.buttons["Recover recording"].exists)
+    }
+
+    func testCustomActuationRange() {
+        let app = launch()
+        app.buttons["New Live Run"].tap()
+        let settings = app.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 8))
+        settings.tap()
+        app.buttons["Key · 50%"].tap()
+        app.buttons["Custom"].tap()
+        let slider = app.sliders["Actuation Point"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        let middle = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let left = slider.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        let right = slider.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+        middle.press(forDuration: 0.1, thenDragTo: left)
+        XCTAssertEqual(slider.value as? String, "1%")
+        left.press(forDuration: 0.1, thenDragTo: right)
+        XCTAssertEqual(slider.value as? String, "100%")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(settings.label.contains("100%"))
     }
 
     func testLiveCameraLandscape() {
@@ -308,7 +330,7 @@ final class CaptureTests: LagCaptureTestCase {
         detectCalibration(app)
         let input = app.descendants(matching: .any)["Move Input"]
         XCTAssertEqual(input.value as? String, "32,120,192,48")
-        XCTAssertTrue(app.buttons["Fill screen"].exists)
+        XCTAssertTrue(app.buttons["Expand preview"].exists)
         app.buttons["Undo"].tap()
         XCTAssertNotEqual(input.value as? String, "32,120,192,48")
         XCTAssertTrue(app.buttons["Lock"].isEnabled)
