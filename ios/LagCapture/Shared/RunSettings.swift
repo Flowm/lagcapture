@@ -3,7 +3,6 @@ import SwiftUI
 
 struct RunSetupActions: View {
     let actuationPoint: Double
-    var locked = false
     let editDetails: () -> Void
     let openSettings: () -> Void
 
@@ -15,16 +14,10 @@ struct RunSetupActions: View {
             }
             Divider().frame(height: 20)
             Button(action: openSettings) {
-                Group {
-                    if locked {
-                        Label("Setup Check", systemImage: "checklist")
-                    } else {
-                        Label("Settings · \(actuationPoint.formatted(.percent))", systemImage: "slider.horizontal.3")
-                    }
-                }
-                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                Label("Settings · \(actuationPoint.formatted(.percent))", systemImage: "slider.horizontal.3")
+                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
             }
-            .accessibilityIdentifier(locked ? "Setup Check" : "Settings")
+            .accessibilityIdentifier("Settings")
         }
         .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.72)
         .buttonStyle(.plain)

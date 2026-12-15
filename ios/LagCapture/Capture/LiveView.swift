@@ -39,12 +39,13 @@ struct LiveView: View {
         }
         .navigationTitle("New Live Run")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(capturing)
+        .navigationBarBackButtonHidden(capturing || model.phase == .preparing)
         .task(id: model.phase == .recording && model.rhythm ? model.recordingStart : nil) { await model.guide() }
         .onDisappear {
             if !showSettings && !showDetails { model.stop() }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .inactive && model.phase == .preparing { model.suspend() }
             if phase == .background {
                 search.clear()
                 confirmReset = false
@@ -75,7 +76,7 @@ struct LiveView: View {
     }
 
     private func editDetails() {
-        guard model.phase == .framing || model.phase == .locked else { return }
+        guard model.phase == .framing else { return }
         model.suspend()
         showDetails = true
     }
@@ -127,7 +128,10 @@ struct LiveView: View {
     private var cameraBar: some View {
         HStack(spacing: 8) {
             if !capturing {
-                cameraButton("Back", symbol: "chevron.left") { dismiss() }
+                cameraButton("Back", symbol: "chevron.left") {
+                    if model.phase == .preparing { model.suspend() }
+                    dismiss()
+                }
             }
             if showDetails {
                 Label("Camera paused", systemImage: "pause.fill")
@@ -172,7 +176,7 @@ struct LiveView: View {
             .accessibilityIdentifier("Rhythm guide")
             .accessibilityLabel(model.rhythm ? "Rhythm guide on" : "Rhythm guide off")
             .accessibilityHint("Turns on visual press and release prompts, timing tones and result sounds.")
-            .disabled(model.phase == .saving || model.phase == .resetting)
+            .disabled(model.phase == .preparing || model.phase == .saving || model.phase == .resetting)
         }
         .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
         .buttonStyle(.plain).lineLimit(1).minimumScaleFactor(0.7)
@@ -210,7 +214,7 @@ struct LiveView: View {
                     ) { Text("Repeat a few presses or let the test pattern run.") }
                     .font(.caption).tint(.lagoon)
                 }
-            } else if model.phase == .framing || model.phase == .locked {
+            } else if model.phase == .framing {
                 setupControls
             }
             actions(wide: wide)
@@ -225,9 +229,9 @@ struct LiveView: View {
     private var setupControls: some View {
         VStack(spacing: 2) {
             RunSetupActions(
-                actuationPoint: model.settings.actuationPoint, locked: model.phase == .locked,
+                actuationPoint: model.settings.actuationPoint,
                 editDetails: editDetails, openSettings: { showSettings = true })
-            if model.phase == .framing, let message = search.message {
+            if let message = search.message {
                 HStack {
                     Text(message).multilineTextAlignment(.leading)
                     if search.previous != nil {
@@ -236,17 +240,6 @@ struct LiveView: View {
                             search.undo($model.regions)
                         }.foregroundStyle(Color.lagoon)
                     }
-                }
-            }
-            if model.phase == .locked {
-                if let check = model.preview.setup {
-                    if let first = check.warnings.first {
-                        Text(first).foregroundStyle(.orange).lineLimit(2)
-                    } else {
-                        Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(Color.lagoon)
-                    }
-                } else {
-                    Text("Checking resting signals…")
                 }
             }
         }.font(.caption)
@@ -261,17 +254,13 @@ struct LiveView: View {
                 } else {
                     Button("Auto-detect", systemImage: "viewfinder", action: search.start)
                         .labelStyle(.titleAndIcon).buttonStyle(.bordered)
-                    action("Lock", symbol: "lock.fill", tint: .lagoon) { model.meter() }
-                        .foregroundStyle(.black)
+                    action("Record", symbol: "record.circle", tint: .red) {
+                        model.record(library: library)
+                    }
+                    .accessibilityLabel("Start recording")
                 }
-            case .metering:
-                ProgressView("Metering…")
-            case .locked:
-                Button("Unlock") { model.reconfigure(model.format) }.buttonStyle(.bordered)
-                action(wide ? "Start" : "Start recording", symbol: "record.circle", tint: .red) {
-                    model.record(library: library)
-                }
-                .accessibilityLabel("Start recording")
+            case .preparing:
+                ProgressView("Preparing camera…")
             case .recording:
                 Button("Reset", systemImage: "arrow.counterclockwise") { confirmReset = true }
                     .buttonStyle(.bordered)
@@ -288,29 +277,7 @@ struct LiveView: View {
     }
 
     @ViewBuilder private var settingsSheet: some View {
-        if let lock = model.lock {
-            NavigationStack {
-                Form {
-                    CaptureReadings(lock: lock, check: model.preview.setup)
-                    if let check = model.preview.setup {
-                        NoiseGuidance(
-                            check: check, inputThreshold: model.regions.input.threshold(model.settings.inputThreshold),
-                            responseThreshold: model.regions.responseThreshold(model.settings))
-                        if max(check.input.flicker, check.response.flicker) > 8 {
-                            Text(
-                                model.settings.flickerCompensation
-                                    ? "Flicker reduction is on. Setup Check shows the original light levels."
-                                    : "Unlock and try Reduce lighting flicker under Settings."
-                            )
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .navigationTitle("Setup Check").navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Done") { showSettings = false } }
-            }
-            .presentationDetents([.medium, .large])
-        } else if model.phase == .framing {
+        if model.phase == .framing {
             @Bindable var model = model
             RunSettingsSheet(settings: $model.settings, source: .liveCamera)
                 .onChange(of: model.settings.flickerCompensation) { _, _ in model.refreshFeed() }
@@ -377,52 +344,39 @@ struct LiveView: View {
             } else {
                 Text("Waiting for the first Press").foregroundStyle(.secondary)
             }
+            if let check = model.preview.setup {
+                LiveWarnings(warnings: check.warnings)
+            } else {
+                Text("Checking resting signals…").font(.caption)
+            }
             if model.drops > 0 { Text("Camera drops: \(model.drops)").foregroundStyle(.orange) }
         }.frame(maxWidth: .infinity).lineLimit(2).minimumScaleFactor(0.75)
     }
 }
 
-struct CaptureReadings: View {
-    var checking = true
-    let lock: CameraLock
-    let check: SetupCheck?
+private struct LiveWarnings: View {
+    let warnings: [String]
+    @State private var index = 0
 
     var body: some View {
-        if let check {
-            ForEach(check.warnings, id: \.self) { warning in
-                Label {
-                    Text(warning).font(.subheadline)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        if !warnings.isEmpty {
+            let current = index % warnings.count
+            HStack {
+                Text(warnings[current])
+                if warnings.count > 1 {
+                    Button {
+                        index = (current + 1) % warnings.count
+                    } label: {
+                        Label("\(current + 1)/\(warnings.count)", systemImage: "chevron.right")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Next setup warning")
+                    .accessibilityValue("\(current + 1) of \(warnings.count)")
                 }
             }
-            if checking && check.warnings.isEmpty { Label("Ready", systemImage: "checkmark.circle").foregroundStyle(Color.lagoon) }
-        } else {
-            Text(checking ? "Checking resting signals…" : "No resting samples available.")
+            .font(.caption).foregroundStyle(.orange)
         }
-        DisclosureGroup("Camera lock · \(milliseconds(lock.exposureSeconds))") {
-            LabeledContent("ISO", value: lock.iso.formatted())
-            if let aperture = lock.lensAperture { LabeledContent("Aperture", value: "ƒ/\(aperture.formatted())") }
-            LabeledContent("Lens position", value: lock.lensPosition.formatted())
-            LabeledContent(
-                "White balance (RGB)",
-                value: [lock.redGain, lock.greenGain, lock.blueGain]
-                    .map { $0.formatted(.number.precision(.fractionLength(2))) }.joined(separator: " / "))
-            if let check {
-                readings("Input", check.input)
-                readings("Response", check.response)
-            }
-        }
-    }
-
-    private func readings(_ name: String, _ check: RegionCheck) -> some View {
-        VStack(alignment: .leading) {
-            Text(name).font(.headline)
-            LabeledContent("Noise", value: check.noise.formatted(.number.precision(.fractionLength(2))))
-            LabeledContent("Flicker", value: check.flicker.formatted(.number.precision(.fractionLength(2))))
-            LabeledContent("Contrast", value: check.contrast.formatted(.number.precision(.fractionLength(2))))
-            LabeledContent("Clipped", value: check.clippedFraction.formatted(.percent.precision(.fractionLength(1))))
-        }.font(.subheadline)
     }
 }
 

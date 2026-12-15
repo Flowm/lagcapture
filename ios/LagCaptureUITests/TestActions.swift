@@ -16,9 +16,15 @@ class LagCaptureTestCase: XCTestCase {
     // Reading the whole HEVC fixture can take longer on a shared simulator host.
     let movieTimeout: TimeInterval = 45
 
-    func launch(testFormats: Bool = false) -> XCUIApplication {
+    enum CameraOption: String {
+        case formats = "LAGCAPTURE_UI_TEST_FORMATS"
+        case slowLock = "LAGCAPTURE_UI_TEST_SLOW_LOCK"
+        case failedLock = "LAGCAPTURE_UI_TEST_FAIL_LOCK"
+    }
+
+    func launch(camera: CameraOption? = nil) -> XCUIApplication {
         let app = XCUIApplication.isolated()
-        if testFormats { app.launchArguments += ["-LAGCAPTURE_UI_TEST_FORMATS", "YES"] }
+        if let camera { app.launchArguments += ["-\(camera.rawValue)", "YES"] }
         app.launch()
         XCTAssertTrue(app.navigationBars["Runs"].waitForExistence(timeout: 10))
         return app

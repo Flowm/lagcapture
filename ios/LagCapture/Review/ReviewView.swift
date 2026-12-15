@@ -152,7 +152,7 @@ struct ReviewView: View {
                         Text("Recovered interrupted capture. Final camera counters are unavailable.")
                             .foregroundStyle(.orange)
                     }
-                    CaptureReadings(checking: false, lock: capture.lock, check: capture.setup)
+                    CaptureReadings(lock: capture.lock, check: capture.setup)
                     LabeledContent("Device", value: run.recording.device ?? "iPhone")
                     if capture.incomplete != true {
                         LabeledContent("Camera drops", value: capture.cameraDrops.formatted())
@@ -237,5 +237,47 @@ extension Press {
         case .missedResponse: "Missed Response"
         case .rejected(let reason): reason.rawValue
         }
+    }
+}
+
+private struct CaptureReadings: View {
+    let lock: CameraLock
+    let check: SetupCheck?
+
+    var body: some View {
+        if let check {
+            ForEach(check.warnings, id: \.self) { warning in
+                Label {
+                    Text(warning).font(.subheadline)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
+            }
+        } else {
+            Text("No resting samples available.")
+        }
+        DisclosureGroup("Camera lock · \(milliseconds(lock.exposureSeconds))") {
+            LabeledContent("ISO", value: lock.iso.formatted())
+            if let aperture = lock.lensAperture { LabeledContent("Aperture", value: "ƒ/\(aperture.formatted())") }
+            LabeledContent("Lens position", value: lock.lensPosition.formatted())
+            LabeledContent(
+                "White balance (RGB)",
+                value: [lock.redGain, lock.greenGain, lock.blueGain]
+                    .map { $0.formatted(.number.precision(.fractionLength(2))) }.joined(separator: " / "))
+            if let check {
+                readings("Input", check.input)
+                readings("Response", check.response)
+            }
+        }
+    }
+
+    private func readings(_ name: String, _ check: RegionCheck) -> some View {
+        VStack(alignment: .leading) {
+            Text(name).font(.headline)
+            LabeledContent("Noise", value: check.noise.formatted(.number.precision(.fractionLength(2))))
+            LabeledContent("Flicker", value: check.flicker.formatted(.number.precision(.fractionLength(2))))
+            LabeledContent("Contrast", value: check.contrast.formatted(.number.precision(.fractionLength(2))))
+            LabeledContent("Clipped", value: check.clippedFraction.formatted(.percent.precision(.fractionLength(1))))
+        }.font(.subheadline)
     }
 }
