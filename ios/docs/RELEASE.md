@@ -83,12 +83,13 @@ Check both [display sizes](https://developer.apple.com/help/app-store-connect/re
 ## Before submitting 1.0
 
 - Confirm the support and marketing links open on GitHub while signed out.
-  Test [Support](../LagCapture/Support/SupportView.swift) from **Runs → ?**.
+  Tap the life preserver in the upper left of **Runs** to test
+  [Support](../LagCapture/Support/SupportView.swift).
 - Replace the [temporary privacy page](https://satvis.space/data/privacy) or add
   LagCapture coverage matching [in-app privacy](../LagCapture/Support/PrivacyView.swift).
   Keep `PrivacyPolicyURL` in [Info.plist](../Config/Info.plist) in sync with
   app info. Rebuild and retest after a URL change. Check both URLs signed out
-  and open **Runs → Privacy**.
+  and open **Runs → Support → Privacy**.
 - Verify the [privacy manifest](../LagCapture/PrivacyInfo.xcprivacy) and
   [encryption declaration](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption)
   if dependencies change. Publish App Privacy answers. Complete category,

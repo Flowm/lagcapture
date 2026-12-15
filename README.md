@@ -5,8 +5,9 @@ shot or import a high-speed video. LagCapture estimates the time from each
 press to the screen’s response in milliseconds. Check it frame by frame.
 
 Choose **Start tutorial** in an empty library to try the Game Mode demo
-without camera or Photos access. Tap **?** in **Runs** for support,
-troubleshooting or another look at the tutorial.
+without camera or Photos access. Tap the life preserver in the upper left
+of **Runs** to open **Support**. From there you can revisit the tutorial,
+troubleshoot a problem, or open **Diagnostics** or **Privacy**.
 For a real measurement, open the [offline Stimulus Page](stimulus/index.html)
 on the display and choose **Input test → Start test**.
 

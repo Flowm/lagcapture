@@ -45,7 +45,10 @@ final class SupportTests: LagCaptureTestCase {
 
     func testSupportWithoutPermissions() {
         let app = launch()
-        app.buttons["Support"].tap()
+        let runs = app.navigationBars["Runs"]
+        XCTAssertFalse(runs.buttons["Diagnostics"].exists)
+        XCTAssertFalse(runs.buttons["Privacy"].exists)
+        runs.buttons["Support"].tap()
         XCTAssertTrue(app.navigationBars["Support"].waitForExistence(timeout: 5))
         let permissions = app.buttons["Camera or Photos access is blocked"]
         permissions.tap()
@@ -66,6 +69,7 @@ final class SupportTests: LagCaptureTestCase {
 
     func testPrivacyWithoutPermissions() {
         let app = launch()
+        app.buttons["Support"].tap()
         app.buttons["Privacy"].tap()
         XCTAssertTrue(app.navigationBars["Privacy"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["Privacy policy"].exists)

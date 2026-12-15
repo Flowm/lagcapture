@@ -241,17 +241,9 @@ struct RunsView: View {
                 .disabled(chosen.isEmpty)
             }
         } else {
-            ToolbarItemGroup(placement: .topBarLeading) {
-                NavigationLink(value: Route.diagnostics) {
-                    Label("Diagnostics", systemImage: "gauge.with.dots.needle.67percent")
-                }
-                NavigationLink(value: Route.privacy) {
-                    Label("Privacy", systemImage: "hand.raised")
-                }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarLeading) {
                 NavigationLink(value: Route.support) {
-                    Label("Support", systemImage: "questionmark.circle")
+                    Label("Support", systemImage: "lifepreserver")
                 }
             }
             if !library.entries.isEmpty {

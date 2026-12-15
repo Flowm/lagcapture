@@ -9,6 +9,7 @@ final class CaptureTests: LagCaptureTestCase {
 
     func testDiagnosticsLaunchWithoutPermissions() {
         let app = launch()
+        app.buttons["Support"].tap()
         app.buttons["Diagnostics"].tap()
         XCTAssertTrue(app.navigationBars["Diagnostics"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Start recording"].exists)

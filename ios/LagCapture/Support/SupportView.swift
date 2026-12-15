@@ -16,6 +16,15 @@ struct SupportView: View {
                 Text("Practice with a demo or learn how to record, review and compare runs.")
             }
 
+            Section {
+                NavigationLink(value: Route.diagnostics) {
+                    Label("Diagnostics", systemImage: "gauge.with.dots.needle.67percent")
+                }
+                NavigationLink(value: Route.privacy) {
+                    Label("Privacy", systemImage: "hand.raised")
+                }
+            }
+
             Section("Troubleshooting") {
                 DisclosureGroup("Camera or Photos access is blocked") {
                     Text(
