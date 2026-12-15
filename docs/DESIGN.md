@@ -14,6 +14,33 @@ Analysis keeps both regions fixed in unrotated, encoded pixels. Each has
 its own sensitivity. Optional flicker reduction compensates for brightness
 changes shared with the background without modifying the recording.
 
+For the calibration pattern, revision 8 finds patches whose brightness
+varies over time. It tries several contrast cutoffs and scores each pair
+by the area and contrast of its weaker bar. It estimates each patch's
+dark and lit levels from the 5th and 95th percentiles. Input must light
+first on at least two overlapping pulses. Response must step up sharply
+and the bars must go dark together within two preview samples. The guide
+is optional. There is no prescribed interval between pulses. If the preview
+cannot resolve their order, place the boxes manually.
+
+The live meters for these bars show brightness above the estimated dark
+level, even when the preview starts during a flash. In the recording,
+analysis measures positive changes in mean brightness from Rest for Input
+and from just before travel for Response. At default sensitivity, the
+Response threshold is half the larger of the preview contrast and the
+strongest rise sustained across two adjacent samples in that press's
+search window. The chart and live meters show the preview threshold.
+Using the observed rise protects against spill when camera lock increases
+contrast. The preview floor prevents treating a small reflection alone as
+a response. The expected latency never enters the search.
+
+Since revision 7 a paired Input carries its dark-to-lit midpoint. Analysis
+waits for two consistent dark samples to establish Rest, counting from
+the first. This keeps an opening release from becoming a press. Frame
+indices stay unchanged. Revision 7 used absolute differences and an
+estimate of spill for Response. Manual boxes, physical buttons and older
+runs without a midpoint use the first frame as Rest.
+
 Imports use the file’s timestamps. A Photos original can still have uncertain
 capture timing. Apply a time scale only for a known slowdown. The nominal
 frame rate determines the threshold for flagging gaps.

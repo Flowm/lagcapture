@@ -97,3 +97,41 @@ import Testing
     #expect(baseline.initialCheck == nil)
     #expect(report.presses == baseline.presses)
 }
+
+@Test func pairedBarsIgnoreSpillAndDimmingButKeepGenuineEarlyResponses() async throws {
+    let regions = FrameRegions(
+        input: FrameRegion(x: 0, y: 0, width: 1, height: 1, detectedContrast: 180, flashMidpoint: 120),
+        response: FrameRegion(x: 1, y: 0, width: 1, height: 1, detectedContrast: 160, flashMidpoint: 120))
+    var settings = DetectionSettings()
+    settings.actuationPoint = 0.5
+    for rise in [50, 59, 200] {
+        var frames = try SequenceFrames(end: 180)
+        frames.regions = regions
+        frames.samples = frames.samples.map { frame in
+            let t = frame.stamp.number
+            let input: UInt8 = t == 50 ? 90 : (51..<135).contains(t) ? 210 : 30
+            // Dark transient, then reflection, then an independent bright step.
+            let response: UInt8 = t >= rise && t < 135 ? 220 : t == 50 ? 10 : (51..<135).contains(t) ? 115 : 60
+            return RegionFrame(stamp: frame.stamp, input: [input], response: [response])
+        }
+        let report = try await Analysis.run(frames, settings: settings)
+        let press = try #require(report.presses.first)
+        #expect(press.input?.frame == 51)
+        if rise == 200 {
+            #expect(press.outcome == .missedResponse)
+        } else {
+            #expect(press.response?.frame == rise)
+            #expect(report.summary.early == (rise == 50 ? 1 : 0))
+            #expect(report.summary.measurements == (rise == 59 ? 1 : 0))
+        }
+        let trace = try await ReviewTrace.read(frames, settings: settings)
+        #expect(trace.matches(report))
+        if rise == 59 {
+            #expect(trace.points[50].response == 0)
+            #expect(trace.points[51].response < Double(regions.responseThreshold(settings)))
+            #expect(trace.points[59].response >= Double(regions.responseThreshold(settings)))
+            let old = try await ReviewTrace.read(frames, settings: settings, revision: 7)
+            #expect(old.points[50].response == 50)
+        }
+    }
+}

@@ -75,7 +75,7 @@ public struct Press: Codable, Equatable, Sendable {
 }
 
 public struct Analysis: Codable, Equatable, Sendable {
-    public static let currentVersion = 6
+    public static let currentVersion = 8
     public let algorithmVersion: Int
     public let settings: DetectionSettings
     public let regions: FrameRegions
@@ -115,7 +115,7 @@ public struct Analysis: Codable, Equatable, Sendable {
         if let frameHeight, input.count >= 2 {
             result.initialCheck = SetupCheck(
                 input: input.result, response: response.result, samples: input.count,
-                unstableResponse: response.maxChange >= regions.response.threshold(settings.responseThreshold),
+                unstableResponse: response.maxChange >= regions.responseThreshold(settings),
                 heightWarning: regions.heightWarning(frameHeight: frameHeight))
         }
         return result

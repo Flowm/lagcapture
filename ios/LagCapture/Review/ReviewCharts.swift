@@ -38,7 +38,7 @@ nonisolated struct SignalOverview: Sendable {
             Double(
                 max(
                     trace.regions.input.threshold(settings.inputThreshold),
-                    trace.regions.response.threshold(settings.responseThreshold))) * 2
+                    trace.regions.responseThreshold(settings))) * 2
         peak = trace.points.reduce(minimum) { max($0, $1.input, $1.response) }
         input = Series(trace, \.input, peak: peak)
         response = Series(trace, \.response, peak: peak)
@@ -144,7 +144,7 @@ struct SignalChart: View {
                 line(CGPoint(x: left, y: dy), CGPoint(x: right, y: dy), color.opacity(0.8), dashed: true)
             }
             let inputThreshold = run.analysis.regions.input.threshold(settings.inputThreshold)
-            let responseThreshold = run.analysis.regions.response.threshold(settings.responseThreshold)
+            let responseThreshold = run.analysis.regions.responseThreshold(settings)
             if inputThreshold == responseThreshold {
                 threshold(Double(inputThreshold) / overview.peak, .secondary)
             } else {

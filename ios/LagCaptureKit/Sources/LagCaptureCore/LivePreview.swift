@@ -1,6 +1,16 @@
 import Accelerate
 import Foundation
 
+extension FrameRegion {
+    // The preview restarts after placement and camera lock, often mid-flash.
+    // A paired bar already has a dark reference independent of that frame.
+    func meterLevel(_ pixels: [UInt8], baseline: [UInt8]) -> Double {
+        guard let flashMidpoint, let detectedContrast else { return Double(difference(baseline, pixels)) }
+        let dark = Float(flashMidpoint) - Float(detectedContrast) / 2
+        return Double(max(0, meanLuma(pixels) - dark))
+    }
+}
+
 /// Only owned luma samples cross the camera queue boundary. A lagging consumer
 /// loses the oldest preview samples. The writer never awaits this stream.
 public struct LiveFeed: Sendable {
@@ -53,6 +63,8 @@ public struct LiveFeed: Sendable {
         var input = CheckAccumulator()
         var response = CheckAccumulator()
         var preview = LivePreview(setup: initialSetup)
+        // The entire interval between two flashes can fit inside 80 ms.
+        let refreshInterval = regions.pairedBars ? 1.0 / 30 : 0.08
         var lastUpdate = -Double.infinity
         #if DEBUG
             // Intentionally slow only the consumer for the on-device throughput check.
@@ -69,12 +81,12 @@ public struct LiveFeed: Sendable {
             guard let baseline = first, !sample.input.isEmpty, !sample.response.isEmpty,
                 baseline.input.count == sample.input.count, baseline.response.count == sample.response.count
             else { continue }
-            let refresh = sample.time - lastUpdate >= 0.08
+            let refresh = sample.time - lastUpdate >= refreshInterval
             if refresh {
                 let levels = meters.adjusted(
                     input: sample.input, response: sample.response, background: sample.background)
-                preview.input = Double(difference(baseline.input, levels.0))
-                preview.response = Double(difference(baseline.response, levels.1))
+                preview.input = regions.input.meterLevel(levels.0, baseline: baseline.input)
+                preview.response = regions.response.meterLevel(levels.1, baseline: baseline.response)
                 lastUpdate = sample.time
             }
             if locked && preview.setup == nil {
@@ -110,7 +122,7 @@ public struct LiveFeed: Sendable {
     ) -> SetupCheck {
         SetupCheck(
             input: input.result, response: response.result, samples: input.count,
-            unstableResponse: response.maxChange >= regions.response.threshold(settings.responseThreshold),
+            unstableResponse: response.maxChange >= regions.responseThreshold(settings),
             heightWarning: regions.heightWarning(frameHeight: format.height))
     }
 }

@@ -77,6 +77,31 @@ private func snapshot(_ frames: SequenceFrames) async throws -> (TestRun, Review
     #expect(automatic.analysis.summary.measurements == 1)
 }
 
+@Test func strongerFlashAfterCameraLockRejectsSpillOnReplayAndAcceptance() async throws {
+    for onset in [20, 50] {
+        var frames = try SequenceFrames()
+        frames.regions = FrameRegions(
+            input: FrameRegion(x: 0, y: 0, width: 1, height: 1, detectedContrast: 160, flashMidpoint: 100),
+            response: FrameRegion(x: 2, y: 0, width: 1, height: 1, detectedContrast: 120, flashMidpoint: 80))
+        frames.samples = frames.samples.map { frame in
+            let t = frame.stamp.number
+            let input: UInt8 = (onset..<(onset + 80)).contains(t) ? 180 : 20
+            // Reflection exceeds half the preview swing. The actual flash
+            // reaches 200 above Rest, placing the crossing at onset + 9.
+            let response: UInt8 = t < onset ? 20 : t < onset + 9 ? 95 : 220
+            return RegionFrame(stamp: frame.stamp, input: [input], response: [response])
+        }
+        let (run, trace) = try await snapshot(frames)
+        if onset == 20 {
+            #expect(run.analysis.presses.first?.outcome == .rejected(.shortRest))
+            let accepted = try run.applying(.accept(press: 1, inputFrame: nil), trace: trace)
+            #expect(accepted.analysis.presses.first?.response?.frame == onset + 9)
+        } else {
+            #expect(run.analysis.presses.first?.response?.frame == onset + 9)
+        }
+    }
+}
+
 @Test func minimumHoldAtReleaseRetainsProgress() async throws {
     let (run, trace) = try await snapshot(SequenceFrames(input: { (20..<30).contains($0) ? 100 : 0 }))
     let press = try #require(run.analysis.presses.first)

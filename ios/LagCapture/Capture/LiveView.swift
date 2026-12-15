@@ -190,21 +190,23 @@ struct LiveView: View {
         return layout {
             VStack(spacing: 6) {
                 meter("Input", level: model.preview.input, threshold: model.regions.input.threshold(model.settings.inputThreshold), tint: .mint)
-                meter("Response", level: model.preview.response, threshold: model.regions.response.threshold(model.settings.responseThreshold), tint: .orange)
+                meter("Response", level: model.preview.response, threshold: model.regions.responseThreshold(model.settings), tint: .orange)
             }
             if capturing {
                 feedback
             } else if search.searching {
                 VStack(spacing: 6) {
-                    Text(model.guidePress ? "Press" : "Release")
-                        .font(.headline).foregroundStyle(model.guidePress ? Color.lagoon : .white)
+                    if model.rhythm {
+                        Text(model.guidePress ? "Press" : "Release")
+                            .font(.headline).foregroundStyle(model.guidePress ? Color.lagoon : .white)
+                            .task(id: search.request) { await model.guide(forPlacement: true) }
+                    }
                     ProgressView(
                         timerInterval: search.started...search.started.addingTimeInterval(RegionDiscovery.duration),
                         countsDown: false
-                    ) { Text("Keep repeating until both boxes are found.") }
+                    ) { Text("Repeat a few presses or let the test pattern run.") }
                     .font(.caption).tint(.lagoon)
                 }
-                .task(id: search.request) { await model.guide(forPlacement: true) }
             } else if model.phase == .framing || model.phase == .locked {
                 setupControls
             }
