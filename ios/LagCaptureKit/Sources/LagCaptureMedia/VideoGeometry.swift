@@ -78,8 +78,10 @@ public enum CameraRotation: Int, Sendable {
         let width = viewport.width * (wide ? 0.20 : 0.27)
         let height = viewport.height * (wide ? 0.10 : 0.115)
         func box(_ center: CGFloat) -> FrameRegion {
-            map.encoded(CGRect(x: (viewport.width - width) / 2, y: viewport.height * center - height / 2,
-                width: width, height: height))
+            map.encoded(
+                CGRect(
+                    x: (viewport.width - width) / 2, y: viewport.height * center - height / 2,
+                    width: width, height: height))
         }
         return FrameRegions(input: box(wide ? 0.54 : 0.56), response: box(wide ? 0.34 : 0.30))
     }

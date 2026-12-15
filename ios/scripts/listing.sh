@@ -3,19 +3,41 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${ASC_APP_ID:?Run the listing targets through make}"
-version=$(awk '$1 == "MARKETING_VERSION" {print $3}' Config/App.xcconfig)
-: "${version:?Missing MARKETING_VERSION}"
-mkdir -p ../build
-stage=$(mktemp -d ../build/listing.XXXXXX)
+fail() { echo "$*" >&2; exit 1; }
+check_version() {
+    [[ "$1" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || fail "Invalid iOS version '$1'"
+}
+version=${VERSION:-$(awk '$1 == "MARKETING_VERSION" {print $3}' Config/App.xcconfig)}
+check_version "$version"
+mkdir -p build
+stage=$(mktemp -d build/listing.XXXXXX)
 trap 'rm -rf "$stage"' EXIT
 
-fail() { echo "$*" >&2; exit 1; }
 editable=PREPARE_FOR_SUBMISSION,DEVELOPER_REJECTED,REJECTED,METADATA_REJECTED,INVALID_BINARY
+
+# Keep local edits recoverable, even if installing the staged download fails.
+install_download() {
+    local source=$1 destination=$2 backup=
+    if [[ -d "$destination" ]]; then
+        backup=$(mktemp -d "build/previous-$3.XXXXXX")
+        mv "$destination" "$backup/"
+        echo "Previous $destination saved in $backup/"
+    fi
+    if ! mv "$source" "$destination"; then
+        if [[ -n "$backup" ]]; then mv "$backup/${destination##*/}" "$destination"; fi
+        fail "Could not install $destination"
+    fi
+}
 
 editable_version() {
     asc versions list --platform IOS --version "$version" \
         --state "$editable" --output json |
-        jq -er '.data | select(length == 1) | .[0].id' || fail "No editable iOS version $version"
+        jq -er --arg version "$version" --arg editable "$editable" '
+            .data | select(length == 1) | .[0] |
+            select(.attributes.versionString == $version and .attributes.platform == "IOS") |
+            (.attributes.appVersionState // .attributes.appStoreState) as $state |
+            select(($editable | split(",") | index($state)) != null) |
+            .id | strings | select(length > 0)' || fail "No editable iOS version $version"
 }
 
 # asc's default lookup can select a removed version ahead of the live one.
@@ -56,61 +78,67 @@ case "$1" in
         ;;
     metadata-download)
         target=$(download_version)
+        check_version "$target"
         asc metadata pull --platform IOS --version "$target" --dir "$stage/pull"
-        mkdir "$stage/metadata"
-        mv "$stage/pull/app-info" "$stage/metadata/app-info"
         # asc omits version/ entirely on a new app with no description yet.
-        if [[ -d "$stage/pull/version" ]]; then
-            mv "$stage/pull/version" "$stage/metadata/ios"
-        fi
         shopt -s nullglob
-        for file in "$stage"/metadata/{app-info,ios/*}/*.json; do
-            jq . "$file" > "$stage/formatted"
-            mv "$stage/formatted" "$file"
-        done
-        localizations=("$stage/metadata/ios/$target/"*.json)
+        localizations=("$stage/pull/version/$target/"*.json)
         if (( ${#localizations[@]} == 0 )); then
-            empty=$(mktemp -d ../build/empty-listing.XXXXXX)
-            mv "$stage/metadata" "$empty/"
-            echo "No remote version text yet. Saved app info in ios/$empty/metadata and kept the local draft."
+            empty=$(mktemp -d build/empty-listing.XXXXXX)
+            mv "$stage/pull" "$empty/"
+            echo "No remote version text yet. Saved the pull in $empty/ and kept the local draft."
             exit 0
         fi
+        [[ -s "$stage/pull/app-info/en-US.json" && -s "$stage/pull/version/$target/en-US.json" ]] ||
+            fail "Incomplete en-US metadata for iOS $target"
+        for file in "$stage/pull/app-info/"*.json "${localizations[@]}"; do
+            jq -e 'select(type == "object" and length > 0)' "$file" > "$stage/formatted"
+            mv "$stage/formatted" "$file"
+        done
+        mkdir -p "$stage/metadata/ios"
+        mv "$stage/pull/app-info" "$stage/metadata/"
+        mv "$stage/pull/version/$target" "$stage/metadata/ios/"
         # asc pulls one version. Preserve the others without reformatting them.
         for previous in metadata/ios/*; do
             [[ "${previous##*/}" == "$target" ]] || cp -Rp "$previous" "$stage/metadata/ios/"
         done
-        # Keep the previous app info and draft recoverable.
-        if [[ -d metadata ]]; then
-            backup=$(mktemp -d ../build/previous-metadata.XXXXXX)
-            mv metadata "$backup/"
-            echo "Previous listing saved in ios/$backup/metadata"
-        fi
-        mv "$stage/metadata" metadata
+        install_download "$stage/metadata" metadata metadata
         ;;
     screenshots-download)
         target=$(download_version)
+        check_version "$target"
         localizations=$(asc localizations list --platform IOS --version "$target" --locale en-US --output json)
-        id=$(jq -er '.data[0].id' <<< "$localizations")
+        id=$(jq -er '.data | select(length == 1) | .[0].id | strings | select(length > 0)' <<< "$localizations") ||
+            fail "Expected one en-US localization for iOS $target"
         mkdir "$stage/download"
         asc screenshots download --version-localization "$id" --output-dir "$stage/download"
-        mkdir -p screenshots
-        rm -rf screenshots/app-store
-        mv "$stage/download" screenshots/app-store
+        shopt -s nullglob
+        files=("$stage/download/"*/*)
+        if (( ${#files[@]} == 0 )); then
+            echo "No screenshots for iOS $target. Kept previous downloads."
+            exit 0
+        fi
+        for file in "${files[@]}"; do
+            [[ -f "$file" && -s "$file" ]] || fail "Invalid screenshot $file"
+        done
+        mkdir -p screenshots/app-store/ios
+        install_download "$stage/download" "screenshots/app-store/ios/$target" app-store
         ;;
-    screenshots-upload)
+    screenshots-validate|screenshots-upload)
         # Stage only the complete captioned sets, never raw shots or past downloads.
         . scripts/shots.sh
         for type in $types; do
             mkdir "$stage/$type"
             for name in $shots; do
                 file="screenshots/$type/$name.png"
-                test -f "$file" || fail "Missing $file. Run make screenshots."
-                info=$(sips -g pixelWidth -g pixelHeight -g hasAlpha -g format "$file" |
+                test -s "$file" || fail "Missing $file. Run make screenshots."
+                cp "$file" "$stage/$type/"
+                info=$(sips -g pixelWidth -g pixelHeight -g hasAlpha -g format "$stage/$type/$name.png" |
                     awk '/pixelWidth:|pixelHeight:|hasAlpha:|format:/ {print $2}' | paste -sd ' ' -)
                 [[ "$info" == "$(size "$type") no png" ]] || fail "Unexpected image format for $file ($info)"
-                cp "$file" "$stage/$type/"
             done
         done
+        [[ "$1" == screenshots-upload ]] || exit 0
         id=$(editable_version)
         action=--confirm
         if [[ -n "${DRY_RUN:-}" ]]; then action=--dry-run; fi

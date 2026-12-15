@@ -55,7 +55,8 @@ private final class Candidate {
         // invert the remaining presses by adopting it as the new Rest.
         // A return to the anchor itself can indicate a shifted baseline.
         if !legacyHold, sample.stamp.measurementTime - anchor.stamp.measurementTime <= settings.maximumHold,
-            holdContrast >= 2 * inputThreshold, fromHold < fromRest, fromHold > inputThreshold / 2 {
+            holdContrast >= 2 * inputThreshold, fromHold < fromRest, fromHold > inputThreshold / 2
+        {
             return nil
         }
         // If a lighting shift started this candidate, avoid using the first real Hold as Rest.
@@ -201,7 +202,8 @@ private struct DetectedPress {
 
     func pair(in timeline: [ResponseSample], until limit: Int) -> Press {
         func result(_ outcome: PressOutcome, response: Event? = nil) -> Press {
-            Press(travel: travel, hold: hold, rest: rest, input: input, response: response, outcome: outcome,
+            Press(
+                travel: travel, hold: hold, rest: rest, input: input, response: response, outcome: outcome,
                 noisyResponse: noisyResponse ? true : nil, recoveredRest: recovered ? true : nil)
         }
         guard let input else { return result(.rejected(rejection ?? .unstable)) }
@@ -246,8 +248,10 @@ struct ButtonDetector {
     private var flicker = FlickerCompensator()
     private let trace: SignalRecorder?
 
-    init(settings: DetectionSettings, regions: FrameRegions? = nil, trace: SignalRecorder? = nil,
-        revision: Int = Analysis.currentVersion) {
+    init(
+        settings: DetectionSettings, regions: FrameRegions? = nil, trace: SignalRecorder? = nil,
+        revision: Int = Analysis.currentVersion
+    ) {
         self.revision = revision
         let regions = revision >= 4 ? regions : nil
         inputThreshold = regions?.input.threshold(settings.inputThreshold) ?? settings.inputThreshold
@@ -286,7 +290,8 @@ struct ButtonDetector {
         let start = timeline.count - approach.count
         let baseline = Sample(stamp: timeline[start - 1].stamp, pixels: rest.pixels)
         responseReference = approach.first?.priorResponse ?? previousResponse
-        let press = Candidate(start: start,
+        let press = Candidate(
+            start: start,
             restDuration: (approach.first?.sample.stamp.measurementTime ?? sample.stamp.measurementTime) - restStart,
             rest: baseline, first: sample, inputThreshold: inputThreshold, legacyHold: revision < 4)
         if !approach.isEmpty {
@@ -296,7 +301,8 @@ struct ButtonDetector {
             for i in approach.indices {
                 let pixels = i + 1 < approach.count ? approach[i + 1].priorResponse : previousResponse
                 let change = difference(responseReference, pixels)
-                timeline[start + i] = ResponseSample(stamp: approach[i].sample.stamp,
+                timeline[start + i] = ResponseSample(
+                    stamp: approach[i].sample.stamp,
                     changed: change >= responseThreshold, strong: change >= 2 * responseThreshold)
                 trace?.points[start + i].response = Double(change)
             }
@@ -394,8 +400,10 @@ struct ButtonDetector {
         let next = delivered + 1 < presses.count ? presses[delivered + 1].start : candidate?.start
         if let input = press.input, next == nil {
             // Wait for confirmation of a weak change at the end of the window.
-            guard timeline.count > 1, (timeline[timeline.count - 2].stamp.measurementTime + now) / 2
-                > input.time + 0.5 + timeTolerance else { return nil }
+            guard timeline.count > 1,
+                (timeline[timeline.count - 2].stamp.measurementTime + now) / 2
+                    > input.time + 0.5 + timeTolerance
+            else { return nil }
         }
         delivered += 1
         return press.pair(in: timeline, until: next ?? timeline.count)

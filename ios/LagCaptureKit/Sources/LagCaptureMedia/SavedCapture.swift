@@ -39,7 +39,8 @@ public struct SavedCapture: Sendable, Codable {
             previewDrops: metrics?.previewDrops ?? capture.previewDrops,
             maxCallbackMS: metrics?.maxCallbackMS ?? capture.maxCallbackMS)
         if incomplete { updated.incomplete = true }
-        let next = Self(url: url, date: date, device: device, capture: updated,
+        let next = Self(
+            url: url, date: date, device: device, capture: updated,
             regions: regions, settings: settings, details: details)
         try next.checkpoint()
         return next
@@ -87,8 +88,10 @@ public struct SavedCapture: Sendable, Codable {
                 (try? manifest.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
                 let bytes = try? Data(contentsOf: manifest),
                 let saved = try? JSONDecoder().decode(Self.self, from: bytes),
-                saved.url.lastPathComponent == movie.lastPathComponent else { continue }
-            let local = Self(url: movie, date: saved.date, device: saved.device, capture: saved.capture,
+                saved.url.lastPathComponent == movie.lastPathComponent
+            else { continue }
+            let local = Self(
+                url: movie, date: saved.date, device: saved.device, capture: saved.capture,
                 regions: saved.regions, settings: saved.settings, details: saved.details)
             // An inaccessible take must not hide other recoverable recordings.
             let cleanUp = atLaunch && saved.capture.incomplete == true

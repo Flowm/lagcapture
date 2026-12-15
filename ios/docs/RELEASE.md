@@ -1,0 +1,116 @@
+# Releasing LagCapture
+
+[LagCapture](https://appstoreconnect.apple.com/apps/6846917104) · `org.frcy.app.lagcapture` · iPhone · en-US
+
+Run these commands in `ios/` with Xcode 27.2, [jq](https://jqlang.org/) and
+[asc](https://github.com/rudrankriyam/App-Store-Connect-CLI) (tested with 5.14.3).
+Use `asc auth login` or select a profile with `ASC_PROFILE`. Keep credentials outside Git.
+
+## First internal TestFlight build
+
+1. Match `MARKETING_VERSION` in [App.xcconfig](../Config/App.xcconfig) to
+   the App Store draft. For manual uploads, choose an unused build number.
+2. Run `make fixtures`, `make check` and `make test-ios`. Complete the
+   [iPhone checks](TESTING.md#iphone-checks) and [calibration](TESTING.md#accuracy-checks).
+3. Confirm membership of the **All** internal group before merging to `main`.
+   The **Default** Xcode Cloud workflow archives changes to `main` for
+   distribution. **All** has access to every build.
+4. Check TestFlight processing and export compliance. Repeat the device checks
+   on the signed build and verify saved runs reopen after a beta update.
+
+### What to test
+
+> Try the tutorial, analyze Game Mode, then import and analyze Standard.
+> Compare their medians (about 30 and 60 ms respectively). Inspect one press
+> in Frame review. Film a button and screen together, try Auto-detect and
+> export a CSV. Report the iPhone model, frame rate, lighting and press number.
+> Check for private details before sharing a video.
+
+## Listing text
+
+Edit [app info](../metadata/app-info/en-US.json) and
+[version text](../metadata/ios/1.0/en-US.json). For a new release, copy
+the version folder and update `MARKETING_VERSION`. Omitted fields stay unchanged.
+
+```sh
+make metadata-upload DRY_RUN=1 ASC_READ_ONLY=1
+```
+
+Both downloads prefer the newest active draft, including one in review,
+then the live version. Validation, uploads and release checks default to
+`MARKETING_VERSION`. Set `VERSION=1.0` to select a specific release.
+
+- `make metadata-download` refreshes app info and the selected version.
+- `make screenshots-download` saves Apple’s copies by display size under
+  `screenshots/app-store/ios/<version>/`.
+
+Empty downloads leave local files intact. Replacements keep a backup in
+`build/previous-metadata.*/` or `build/previous-app-store.*/`. Both survive
+`make clean`. The offline script tests run with `make check`.
+
+## Screenshots
+
+The [capture test](../LagCaptureUITests/StoreScreenshots.swift) uses a temporary
+iPhone 18 Pro on iOS 27.2. The script deletes that simulator after the run,
+including on failure. Captioning and recovery need no simulator.
+
+```sh
+make screenshots
+make listing-check
+make screenshots-upload DRY_RUN=1 ASC_READ_ONLY=1
+```
+
+- Limit capture or captioning with `SHOTS="1Frame 4Regions"`.
+- Edit [headlines and crops](../scripts/caption.swift), then run
+  `make screenshots-caption` to reuse `screenshots/raw/`. Recover captures
+  with `make screenshots RESULT=build/capture.xcresult`.
+- After changing [demo timing or artwork](../LagCaptureKit/Sources/GenerateFixtures/DemoMovies.swift),
+  run `make demos`, `make test-kit` and `make screenshots` in order.
+
+`make listing-check` validates the local listing text and both screenshot sets
+offline. Each upload also validates its own files before contacting the Store.
+
+Check both [display sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
+(1206 × 2622 and 1320 × 2868). Keep generated images out of Git.
+
+| File | Check before uploading |
+| --- | --- |
+| 1Frame | Moving key and both signal edges visible |
+| 2Results | Median, P95 and jitter visible |
+| 3Compare | Standard first and both distributions visible |
+| 4Regions | Boxes on the moving key and monitor target |
+
+## Before submitting 1.0
+
+- Confirm the support and marketing links open on GitHub while signed out.
+  Test [Support](../LagCapture/Support/SupportView.swift) from **Runs → ?**.
+- Replace the [temporary privacy page](https://satvis.space/data/privacy) or add
+  LagCapture coverage matching [in-app privacy](../LagCapture/Support/PrivacyView.swift).
+  Keep `PrivacyPolicyURL` in [Info.plist](../Config/Info.plist) in sync with
+  app info. Rebuild and retest after a URL change. Check both URLs signed out
+  and open **Runs → Privacy**.
+- Verify the [privacy manifest](../LagCapture/PrivacyInfo.xcprivacy) and
+  [encryption declaration](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption)
+  if dependencies change. Publish App Privacy answers. Complete category,
+  rights, age rating, pricing, territories, copyright and review contact.
+- Select the tested build and release timing. Review both dry runs before
+  applying changes. **Screenshot upload replaces both en-US sets.**
+
+```sh
+make metadata-upload
+make screenshots-upload
+make release-check
+```
+
+Inspect both sets after processing. Resolve blockers from the read-only
+release check, then submit manually in App Store Connect.
+
+### App Review notes
+
+> No account, external hardware or permissions are needed for the demos.
+> Choose Import Video → Standard → Analyze. Return to Runs and repeat with
+> Game Mode. Return to Runs, tap Select, choose Standard first and Game Mode
+> second, then tap Compare. To inspect individual presses, go back to Runs,
+> open either run and tap Frame review.
+> Live capture uses the camera. Photos imports require access to the selected
+> video. All analysis runs on the iPhone.

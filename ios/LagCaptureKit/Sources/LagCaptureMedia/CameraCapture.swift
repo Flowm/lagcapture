@@ -233,8 +233,9 @@ public struct CaptureMetrics: Sendable {
                 throw DiagnosticError.unavailable("Video output is unavailable.")
             }
             session.addOutput(output)
-            guard let pixelFormat = CaptureFormat.outputPixelFormat(
-                native: native, available: output.availableVideoPixelFormatTypes)
+            guard
+                let pixelFormat = CaptureFormat.outputPixelFormat(
+                    native: native, available: output.availableVideoPixelFormatTypes)
             else {
                 throw DiagnosticError.unavailable("The camera cannot deliver 8-bit 420 YUV video.")
             }

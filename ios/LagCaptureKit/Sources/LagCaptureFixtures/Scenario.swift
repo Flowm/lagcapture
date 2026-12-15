@@ -36,8 +36,12 @@ public struct CalibrationPattern: Codable, Sendable {
         guard step > 0 else { return 0 }
         guard step < travelFrames else { return 1 }
         let target = Double(crossingPercent) / 100
-        let gap = crossingStep == 1 ? target : crossingStep == travelFrames ? 1 - target
-            : min(0.5 / Double(travelFrames), target, 1 - target)
+        let gap =
+            crossingStep == 1
+            ? target
+            : crossingStep == travelFrames
+                ? 1 - target
+                : min(0.5 / Double(travelFrames), target, 1 - target)
         if step < crossingStep {
             return (target - gap) * Double(step) / Double(crossingStep - 1)
         }

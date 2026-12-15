@@ -79,4 +79,4 @@ browser presentation or panel response.
 4. Repeat on another fixed rate or browser, changing one variable at a
    time. If the discrepancy persists, measure both optical transitions
    independently with synchronized light sensors. Use fresh independent
-   takes for `make test-calibration` with the original requested delays.
+   takes for `make -C ios test-calibration` with the original requested delays.

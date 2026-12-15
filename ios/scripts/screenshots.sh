@@ -8,20 +8,48 @@ for name in $selected; do
     [[ " $shots " == *" $name "* ]] || { echo "Choose from $shots" >&2; exit 1; }
 done
 
-mkdir -p ../build
-work=$(mktemp -d "$PWD/../build/screenshots.XXXXXX")
-trap 'if [[ $? == 0 ]]; then rm -rf "$work"; else echo "Diagnostics in $work" >&2; fi' EXIT
+mkdir -p build
+work=$(mktemp -d "$PWD/build/screenshots.XXXXXX")
+simulator=
+cleanup() {
+    local status=$?
+    if [[ -n "$simulator" ]]; then
+        xcrun simctl delete "$simulator" || status=1
+    fi
+    if (( status == 0 )); then rm -rf "$work"; else echo "Diagnostics in $work" >&2; fi
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+create_simulator() {
+    # The caption crops target this phone's exact resolution. The Duo runtime
+    # can share the iOS version, so try each matching runtime until one works.
+    local runtimes runtime id
+    runtimes=$(xcrun simctl list runtimes --json |
+        jq -r --arg prefix "$1" '.runtimes[] | select(.isAvailable and (.name | startswith($prefix))) | .identifier')
+    for runtime in $runtimes; do
+        if id=$(xcrun simctl create "LagCapture-${work##*/}" "iPhone 18 Pro" "$runtime" 2>>"$work/create.log"); then
+            simulator=$id
+            return
+        fi
+    done
+    if [[ -s "$work/create.log" ]]; then cat "$work/create.log" >&2; fi
+    echo "Could not create an iPhone 18 Pro on $1" >&2
+    exit 1
+}
+
 capture() {
     if [[ -n "${RESULT:-}" ]]; then
         result=$RESULT
         [[ "$result" = /* ]] || result="$root/$result"
     else
         result="$work/shots.xcresult"
-        # Xcode clones the simulator only when parallel testing has more than one
-        # worker. The single test keeps all four captures on the same clone.
+        create_simulator "$1"
         TEST_RUNNER_LAGCAPTURE_SHOTS="$selected" \
-            xcodebuild -quiet -project LagCapture.xcodeproj -scheme LagCapture -derivedDataPath ../build/DerivedData \
-            -destination "$1" -parallel-testing-enabled YES -parallel-testing-worker-count 2 \
+            xcodebuild -quiet -project LagCapture.xcodeproj -scheme LagCapture -derivedDataPath build/DerivedData \
+            -destination "id=$simulator" -parallel-testing-enabled NO \
             -only-testing:LagCaptureUITests/StoreScreenshots \
             -resultBundlePath "$result" CODE_SIGNING_ALLOWED=NO test
     fi

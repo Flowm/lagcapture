@@ -87,7 +87,8 @@ final class DecodedMovie {
         }
         let reader = try AVAssetReader(asset: asset)
         if start > 0 {
-            reader.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 60_000),
+            reader.timeRange = CMTimeRange(
+                start: CMTime(seconds: start, preferredTimescale: 60_000),
                 duration: .positiveInfinity)
         }
         let output = AVAssetReaderTrackOutput(

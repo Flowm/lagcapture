@@ -7,9 +7,13 @@ public enum TimingSource: String, Codable, Sendable {
         let container = try decoder.singleValueContainer()
         let raw = try container.decode(String.self)
         // Older versions recorded PhotoKit provenance without checking the clock.
-        if raw == "photosOriginal" { self = .photosResource }
-        else if let value = Self(rawValue: raw) { self = value }
-        else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown timing source") }
+        if raw == "photosOriginal" {
+            self = .photosResource
+        } else if let value = Self(rawValue: raw) {
+            self = value
+        } else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown timing source")
+        }
     }
 }
 
@@ -162,7 +166,9 @@ public struct ReviewMetrics: Sendable {
 
 /// The same four-second Hold can come from either guide cadence.
 public enum SlowMotionHint: Int, Sendable, CaseIterable {
-    case twoSeconds = 2, fourSeconds = 4, eightSeconds = 8
+    case twoSeconds = 2
+    case fourSeconds = 4
+    case eightSeconds = 8
 
     public var slowdownFactors: [Int] {
         switch self {

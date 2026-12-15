@@ -1,7 +1,7 @@
 # How LagCapture measures latency
 
 Live runs, imports and demos use the same analysis of the [saved recording](adr/0001-recording-is-the-source-of-truth.md).
-See the [glossary](../GLOSSARY.md) and [accuracy checks](TESTING.md#accuracy-checks).
+See the [glossary](../GLOSSARY.md) and [accuracy checks](../ios/docs/TESTING.md#accuracy-checks).
 
 ## Frames and regions
 

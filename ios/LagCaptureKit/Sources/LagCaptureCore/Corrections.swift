@@ -35,9 +35,10 @@ extension TestRun {
         let presses = added.analysis.presses
         let time = try trace.event(frame, algorithmVersion: analysis.algorithmVersion).time
         // An Early Response is compatible from the start of Travel, before actuation.
-        guard let index = presses.lastIndex(where: {
-            min($0.travel.lowerBound, $0.input?.time ?? .infinity) <= time
-        }),
+        guard
+            let index = presses.lastIndex(where: {
+                min($0.travel.lowerBound, $0.input?.time ?? .infinity) <= time
+            }),
             let input = presses[index].input, presses[index].response == nil
         else { return added }
         let next = presses.dropFirst(index + 1).first?.lastFrameBeforePress ?? .infinity
@@ -194,7 +195,8 @@ extension TestRun {
                 if analysis.algorithmVersion >= 3, point.response < 2 * threshold {
                     guard index + 1 < trace.points.count, !trace.points[index + 1].stamp.gapBefore,
                         trace.points[index + 1].response >= threshold,
-                        trace.points[index + 1].stamp.measurementTime <= next else { continue }
+                        trace.points[index + 1].stamp.measurementTime <= next
+                    else { continue }
                 }
                 response = event
                 break
@@ -242,7 +244,8 @@ extension TestRun {
 
     public func recordingEdit(_ updated: Self) throws -> Self {
         guard id == updated.id, updated.corrections.starts(with: corrections),
-            updated.corrections.count > corrections.count else { throw CorrectionError.missingEvent }
+            updated.corrections.count > corrections.count
+        else { throw CorrectionError.missingEvent }
         var copy = updated
         var edits = history ?? CorrectionHistory(presses: analysis.presses, loose: unpairedResponses, previous: corrections)
         guard (0...edits.groups.count).contains(edits.position) else { throw CorrectionError.missingEvent }
@@ -265,7 +268,8 @@ extension TestRun {
 
     public func changingHistory(redo: Bool, trace: ReviewTrace) throws -> Self {
         guard var edits = history, (0...edits.groups.count).contains(edits.position),
-            redo ? canRedo : canUndo else { throw CorrectionError.missingEvent }
+            redo ? canRedo : canUndo
+        else { throw CorrectionError.missingEvent }
         edits.position += redo ? 1 : -1
         var copy = restoringBaseline()
         for i in 0..<edits.position {
