@@ -2,7 +2,7 @@ import XCTest
 
 @MainActor
 extension XCUIApplication {
-    func openDemo(_ name: String) {
+    func openDemo(_ name: String = "Demo") {
         let menu = buttons["Import Video"]
         XCTAssertTrue(menu.wait(for: \.isHittable, toEqual: true, timeout: 15), debugDescription)
         menu.tap()

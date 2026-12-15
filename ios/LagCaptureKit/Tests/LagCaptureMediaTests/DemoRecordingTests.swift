@@ -3,7 +3,7 @@ import LagCaptureCore
 import LagCaptureMedia
 import Testing
 
-// Exercise the exact movies that ship, including HEVC compression. A bright
+// Exercise the demo and comparison fixture, including HEVC compression. A bright
 // key returning to rest used to be mistaken for the monitor flashing.
 @Test(arguments: DemoRecording.allCases)
 func bundledDemoTiming(demo: DemoRecording) async throws {

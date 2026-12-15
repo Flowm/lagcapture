@@ -202,7 +202,7 @@ final class ReviewTests: LagCaptureTestCase {
 
     func testReprocessRequiresValidHoldLimits() {
         let app = launch()
-        app.openDemo("Standard")
+        app.openDemo()
         app.analyzeDemo()
         app.buttons["Detection Settings"].tap()
         let maximum = app.textFields["Maximum Hold"]
@@ -225,7 +225,7 @@ final class ReviewTests: LagCaptureTestCase {
 
     func testDemoAndDirectReview() {
         let app = launch()
-        app.openDemo("Game Mode")
+        app.openDemo()
         XCTAssertTrue(app.buttons["Run details"].isHittable)
         chooseKey(app, verifyOnly: true)
         app.analyzeDemo()

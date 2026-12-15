@@ -47,7 +47,7 @@ Diagnostic recordings and Photos copies stay in
    elapsed time, median and longest frame intervals with the original.
    Check the slowed section against known capture timing.
 3. **Permissions and recovery.** Deny Camera and Photos access. Try the
-   tutorial, demos and Files import. Check that demo settings stay separate
+   tutorial, demo and Files import. Check that demo settings stay separate
    from live capture. Test backgrounding, interruptions and low storage.
    Recover after relaunch and verify the original start time and settings.
 4. **Review and accessibility.** Check the tutorial, editor and review on

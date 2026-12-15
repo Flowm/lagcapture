@@ -14,7 +14,7 @@ struct EditorView: View {
         let info = session.info
         Form {
             if session.details.isDemo == true {
-                Text("Tap Analyze to measure 12 simulated key presses. Try both demos to compare Standard and Game Mode.")
+                Text("Tap Analyze to measure 12 simulated key presses.")
                     .font(.subheadline)
             }
             RecordingPlacement(info: info, url: session.draft.movie, regions: $session.regions, image: $image, search: search)

@@ -28,7 +28,7 @@ struct SupportView: View {
             Section("Troubleshooting") {
                 DisclosureGroup("Camera or Photos access is blocked") {
                     Text(
-                        "Check LagCapture’s permissions in Settings. For limited Photos access, include the video you want to import. Files and the demos work without either permission."
+                        "Check LagCapture’s permissions in Settings. For limited Photos access, include the video you want to import. Files and the demo work without either permission."
                     )
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         Link("Open Settings", destination: url)

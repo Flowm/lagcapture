@@ -265,16 +265,13 @@ struct RunsView: View {
             Menu {
                 Button("Photos", systemImage: "photo.on.rectangle") { photoPicker = true }
                 Button("Files", systemImage: "folder") { filePicker = true }
-                Section("Try a demo") {
-                    ForEach(DemoRecording.allCases, id: \.self) { demo in
-                        Button(demo.rawValue, systemImage: "play.rectangle") { library.start(.demo(demo)) }
-                    }
-                }
+                Button("Demo", systemImage: "play.rectangle") { library.start(.demo(.gameMode)) }
                 #if DEBUG
-                    if RunLibrary.testID != nil,
-                        let url = Bundle.main.url(forResource: "UITestCalibration", withExtension: "mov")
-                    {
-                        Button("Calibration fixture") { library.start(.file(url)) }
+                    if RunLibrary.testID != nil {
+                        Button("Comparison fixture") { library.start(.demo(.standard)) }
+                        if let url = Bundle.main.url(forResource: "UITestCalibration", withExtension: "mov") {
+                            Button("Calibration fixture") { library.start(.file(url)) }
+                        }
                     }
                 #endif
             } label: {

@@ -26,11 +26,11 @@ final class StoreScreenshots: XCTestCase {
         if XCUIDevice.shared.orientation != .portrait { XCUIDevice.shared.orientation = .portrait }
         XCTAssertTrue(app.staticTexts["No runs yet"].waitForExistence(timeout: 15), app.debugDescription)
         if names.contains("3Compare") {
-            app.openDemo("Standard")
+            app.openDemo("Comparison fixture")
             app.analyzeDemo()
             tap(app.navigationBars.buttons.firstMatch)
         }
-        app.openDemo("Game Mode")
+        app.openDemo()
         if names.contains("4Regions") {
             capture("4Regions")
             if names.count == 1 { return }

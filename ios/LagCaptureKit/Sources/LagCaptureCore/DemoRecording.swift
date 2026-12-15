@@ -1,4 +1,4 @@
-/// The two bundled recordings share a camera angle and a mechanical switch.
+/// The tutorial demo and the slower comparison fixture share the same scene.
 public enum DemoRecording: String, CaseIterable, Sendable {
     case standard = "Standard"
     case gameMode = "Game Mode"

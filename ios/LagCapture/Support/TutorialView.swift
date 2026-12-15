@@ -26,7 +26,7 @@ struct TutorialView: View {
         Step(
             frame: 134, title: "Screen flash",
             explanation: "The screen lights up eight frames later. At 240 fps that’s about 33 ms. LagCapture estimates the timing between frames for each press.",
-            action: "Open Game Mode demo", icon: "play.fill"),
+            action: "Open demo", icon: "play.fill"),
     ]
 
     @State private var index = 0
@@ -92,10 +92,8 @@ struct TutorialView: View {
                     Text("Detection Settings lets you adjust the boxes or timing. Reprocess replaces the results and clears corrections after confirmation.")
                 }
                 DisclosureGroup("Compare and share") {
-                    Text(
-                        "Try Standard and Game Mode under Import Video. Analyze both. In Runs, tap Select, choose Standard first, then Game Mode and tap Compare. The first run is the baseline."
-                    )
-                    Text("Compare two to six runs. Export CSV includes one row per press. Check original videos for audio and location information before sharing.")
+                    Text("In Runs, tap Select, choose two to six runs and tap Compare. The first run you select is the baseline.")
+                    Text("Export CSV includes one row per press. Check original videos for audio and location information before sharing.")
                 }
             }
         }
