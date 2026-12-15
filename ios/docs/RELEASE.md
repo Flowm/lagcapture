@@ -36,13 +36,17 @@ the version folder and update `MARKETING_VERSION`. Omitted fields stay unchanged
 make metadata-upload DRY_RUN=1 ASC_READ_ONLY=1
 ```
 
-The upload validates the text before previewing remote changes. `make metadata-download`
-backs up local files under `build/` and refreshes app info and the selected
-version. Other versions stay intact. A draft without version text leaves
-all local files unchanged. Both downloads prefer the newest active draft,
-including one in review, then the live version. Validation, uploads and
-release checks default to `MARKETING_VERSION`. Use `VERSION=1.0` to select
-a specific release. The offline script tests run with `make check`.
+Both downloads prefer the newest active draft, including one in review,
+then the live version. Validation, uploads and release checks default to
+`MARKETING_VERSION`. Set `VERSION=1.0` to select a specific release.
+
+- `make metadata-download` refreshes app info and the selected version.
+- `make screenshots-download` saves Apple’s copies by display size under
+  `screenshots/app-store/ios/<version>/`.
+
+Empty downloads leave local files intact. Replacements keep a backup in
+`build/previous-metadata.*/` or `build/previous-app-store.*/`. Both survive
+`make clean`. The offline script tests run with `make check`.
 
 ## Screenshots
 
@@ -62,7 +66,6 @@ make screenshots-upload DRY_RUN=1 ASC_READ_ONLY=1
   with `make screenshots RESULT=build/capture.xcresult`.
 - After changing [demo timing or artwork](../LagCaptureKit/Sources/GenerateFixtures/DemoMovies.swift),
   run `make demos`, `make test-kit` and `make screenshots` in order.
-- Use `make screenshots-download` to refresh `screenshots/app-store/`.
 
 `make listing-check` validates the local listing text and both screenshot sets
 offline. Each upload also validates its own files before contacting the Store.

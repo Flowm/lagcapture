@@ -15,6 +15,20 @@ trap 'rm -rf "$stage"' EXIT
 
 editable=PREPARE_FOR_SUBMISSION,DEVELOPER_REJECTED,REJECTED,METADATA_REJECTED,INVALID_BINARY
 
+# Keep local edits recoverable, even if installing the staged download fails.
+install_download() {
+    local source=$1 destination=$2 backup=
+    if [[ -d "$destination" ]]; then
+        backup=$(mktemp -d "build/previous-$3.XXXXXX")
+        mv "$destination" "$backup/"
+        echo "Previous $destination saved in $backup/"
+    fi
+    if ! mv "$source" "$destination"; then
+        if [[ -n "$backup" ]]; then mv "$backup/${destination##*/}" "$destination"; fi
+        fail "Could not install $destination"
+    fi
+}
+
 editable_version() {
     asc versions list --platform IOS --version "$version" \
         --state "$editable" --output json |
@@ -66,46 +80,49 @@ case "$1" in
         target=$(download_version)
         check_version "$target"
         asc metadata pull --platform IOS --version "$target" --dir "$stage/pull"
-        mkdir "$stage/metadata"
-        mv "$stage/pull/app-info" "$stage/metadata/app-info"
         # asc omits version/ entirely on a new app with no description yet.
-        if [[ -d "$stage/pull/version" ]]; then
-            mv "$stage/pull/version" "$stage/metadata/ios"
-        fi
         shopt -s nullglob
-        for file in "$stage"/metadata/{app-info,ios/*}/*.json; do
-            jq . "$file" > "$stage/formatted"
-            mv "$stage/formatted" "$file"
-        done
-        localizations=("$stage/metadata/ios/$target/"*.json)
+        localizations=("$stage/pull/version/$target/"*.json)
         if (( ${#localizations[@]} == 0 )); then
             empty=$(mktemp -d build/empty-listing.XXXXXX)
-            mv "$stage/metadata" "$empty/"
-            echo "No remote version text yet. Saved app info in $empty/metadata and kept the local draft."
+            mv "$stage/pull" "$empty/"
+            echo "No remote version text yet. Saved the pull in $empty/ and kept the local draft."
             exit 0
         fi
+        [[ -s "$stage/pull/app-info/en-US.json" && -s "$stage/pull/version/$target/en-US.json" ]] ||
+            fail "Incomplete en-US metadata for iOS $target"
+        for file in "$stage/pull/app-info/"*.json "${localizations[@]}"; do
+            jq -e 'select(type == "object" and length > 0)' "$file" > "$stage/formatted"
+            mv "$stage/formatted" "$file"
+        done
+        mkdir -p "$stage/metadata/ios"
+        mv "$stage/pull/app-info" "$stage/metadata/"
+        mv "$stage/pull/version/$target" "$stage/metadata/ios/"
         # asc pulls one version. Preserve the others without reformatting them.
         for previous in metadata/ios/*; do
             [[ "${previous##*/}" == "$target" ]] || cp -Rp "$previous" "$stage/metadata/ios/"
         done
-        # Keep the previous app info and draft recoverable.
-        if [[ -d metadata ]]; then
-            backup=$(mktemp -d build/previous-metadata.XXXXXX)
-            mv metadata "$backup/"
-            echo "Previous listing saved in $backup/metadata"
-        fi
-        mv "$stage/metadata" metadata
+        install_download "$stage/metadata" metadata metadata
         ;;
     screenshots-download)
         target=$(download_version)
         check_version "$target"
         localizations=$(asc localizations list --platform IOS --version "$target" --locale en-US --output json)
-        id=$(jq -er '.data[0].id' <<< "$localizations")
+        id=$(jq -er '.data | select(length == 1) | .[0].id | strings | select(length > 0)' <<< "$localizations") ||
+            fail "Expected one en-US localization for iOS $target"
         mkdir "$stage/download"
         asc screenshots download --version-localization "$id" --output-dir "$stage/download"
-        mkdir -p screenshots
-        rm -rf screenshots/app-store
-        mv "$stage/download" screenshots/app-store
+        shopt -s nullglob
+        files=("$stage/download/"*/*)
+        if (( ${#files[@]} == 0 )); then
+            echo "No screenshots for iOS $target. Kept previous downloads."
+            exit 0
+        fi
+        for file in "${files[@]}"; do
+            [[ -f "$file" && -s "$file" ]] || fail "Invalid screenshot $file"
+        done
+        mkdir -p screenshots/app-store/ios
+        install_download "$stage/download" "screenshots/app-store/ios/$target" app-store
         ;;
     screenshots-validate|screenshots-upload)
         # Stage only the complete captioned sets, never raw shots or past downloads.

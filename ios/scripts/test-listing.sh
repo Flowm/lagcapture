@@ -9,7 +9,7 @@ cp Config/App.xcconfig "$work/ios/Config/"
 cp scripts/{listing,screenshots,shots}.sh "$work/ios/scripts/"
 cd "$work/ios"
 export PATH="$PWD:$PATH" ASC_APP_ID=test
-unset VERSION
+unset VERSION DOWNLOAD
 
 cat > asc <<'STUB'
 #!/bin/bash
@@ -23,10 +23,18 @@ case "$1 $2" in
         if [[ ! -f empty-draft ]]; then
             mkdir -p "$8/version/$6"
             echo '{"description":"Updated"}' > "$8/version/$6/en-US.json"
+            if [[ -f invalid-draft ]]; then echo '{}' > "$8/version/$6/en-US.json"; fi
         fi
         ;;
     "localizations list") jq -n --arg id "$6" '{data:[{id:$id}]}' ;;
-    "screenshots download") echo "$4" > "$6/version" ;;
+    "screenshots download")
+        mkdir -p "$6/IPHONE_61"
+        case "${DOWNLOAD:-}" in
+            empty) ;;
+            truncated) touch "$6/IPHONE_61/1_frame.png" ;;
+            *) echo "$4" > "$6/IPHONE_61/1_frame.png" ;;
+        esac
+        ;;
     "screenshots upload")
         [[ "$4" == "draft" && "$*" == *" --replace --dry-run "* ]]
         echo "${10}" >> uploads
@@ -54,10 +62,35 @@ scripts/listing.sh metadata-download
 cmp saved.json metadata/ios/1.0/en-US.json
 test -f metadata/ios/2.0/en-US.json
 scripts/listing.sh screenshots-download
-test "$(cat screenshots/app-store/version)" = 2.0
+frame=IPHONE_61/1_frame.png
+test "$(cat "screenshots/app-store/ios/2.0/$frame")" = 2.0
+VERSION=1.0 scripts/listing.sh screenshots-download
+test "$(cat "screenshots/app-store/ios/1.0/$frame")" = 1.0
+echo original > "screenshots/app-store/ios/2.0/$frame"
+DOWNLOAD=empty scripts/listing.sh screenshots-download
+if DOWNLOAD=truncated scripts/listing.sh screenshots-download 2>/dev/null; then exit 1; fi
+test "$(cat "screenshots/app-store/ios/2.0/$frame")" = original
+scripts/listing.sh screenshots-download
+test "$(cat build/previous-app-store.*/2.0/"$frame")" = original
+test "$(cat "screenshots/app-store/ios/2.0/$frame")" = 2.0
+test "$(cat "screenshots/app-store/ios/1.0/$frame")" = 1.0
+
+# Simulate an interrupted replacement after the old files have been backed up.
+cat > mv <<'STUB'
+#!/bin/bash
+if [[ "$1" == build/listing.*/download ]]; then exit 1; fi
+exec /bin/mv "$@"
+STUB
+chmod +x mv
+echo restore > "screenshots/app-store/ios/2.0/$frame"
+if scripts/listing.sh screenshots-download 2>/dev/null; then exit 1; fi
+test "$(cat "screenshots/app-store/ios/2.0/$frame")" = restore
 
 cp original.json metadata/ios/2.0/en-US.json
 VERSION=1.0 scripts/listing.sh metadata-download
+cmp original.json metadata/ios/2.0/en-US.json
+touch invalid-draft
+if scripts/listing.sh metadata-download 2>/dev/null; then exit 1; fi
 cmp original.json metadata/ios/2.0/en-US.json
 touch empty-draft
 scripts/listing.sh metadata-download
