@@ -58,7 +58,7 @@ test runs only the numeric traces and synthetic patterns.
 
 ```sh
 LAGCAPTURE_REFERENCE_DIR=/path/to/lagcapture-reference \
-  swift test -c release --package-path ios/LagCaptureKit --filter recordedCalibrationEdges
+  swift test -c release -Xswiftc -enable-testing --package-path ios/LagCaptureKit --filter recordedCalibrationEdges
 ```
 
 The following measurements and coverage counts were taken with revision 6.
@@ -87,7 +87,7 @@ actuation with a ten-refresh delay. Run both with the original exports.
 
 ```sh
 LAGCAPTURE_REFERENCE_DIR=/path/to/lagcapture-reference \
-  swift test -c release --package-path ios/LagCaptureKit --filter recordedPortraitCalibration
+  swift test -c release -Xswiftc -enable-testing --package-path ios/LagCaptureKit --filter recordedPortraitCalibration
 ```
 
 The test checks Auto-detect and matches each accepted Input and Response
@@ -152,7 +152,7 @@ from the repository root with the path to that directory.
 
 ```sh
 LAGCAPTURE_REFERENCE_DIR=/path/to/lagcapture-reference \
-  swift test -c release --package-path ios/LagCaptureKit --filter recordedRegionDiscovery
+  swift test -c release -Xswiftc -enable-testing --package-path ios/LagCaptureKit --filter recordedRegionDiscovery
 ```
 
 The check compares each measured Response against independently sampled

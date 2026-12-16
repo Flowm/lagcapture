@@ -6,8 +6,11 @@ the offline listing, stimulus and package tests, then builds the unsigned
 simulator app and UI tests. Use `make format` to apply the formatting rules.
 
 Use `make test-kit` for package tests, `make test-ios` for UI tests or
-`make test` for both. `make run` launches LagCapture on an iPhone 18 Pro
-simulator by default. Select another with `DEVICE` and `RUNTIME` or `UDID`.
+`make test` for both. `make test-kit` builds with optimizations because
+the video tests are slow in debug builds. To also run debug-only code and
+assertions, run `swift test --package-path LagCaptureKit`. `make run`
+launches LagCapture on an iPhone 18 Pro simulator by default. Select
+another with `DEVICE` and `RUNTIME` or `UDID`.
 Use `make logs` to stream the app’s log.
 
 UI tests use an isolated library. The Debug camera always sends the whole

@@ -9,7 +9,7 @@ Run the checks without the movies. Set `LAGCAPTURE_REFERENCE_DIR` as in
 the fixture instructions to include the originals.
 
 ```sh
-swift test -c release --package-path ios/LagCaptureKit --filter recordedCalibration
+swift test -c release -Xswiftc -enable-testing --package-path ios/LagCaptureKit --filter recordedCalibration
 ```
 
 ## What was requested
