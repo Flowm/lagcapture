@@ -9,7 +9,7 @@
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
     <key>PrivacyPolicyURL</key>
-    <string>https://satvis.space/data/privacy</string>
+    <string>https://github.com/Flowm/lagcapture/blob/main/PRIVACY.md</string>
     <key>UIFileSharingEnabled</key>
     <true/>
 </dict>
