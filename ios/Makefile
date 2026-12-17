@@ -19,6 +19,8 @@ APP = $(DERIVED_DATA)/Build/Products/Debug-iphonesimulator/LagCapture.app
 XCODEBUILD = xcodebuild -project LagCapture.xcodeproj -scheme LagCapture \
 	-derivedDataPath $(DERIVED_DATA) -destination "$(DESTINATION)" CODE_SIGNING_ALLOWED=NO
 SOURCES = LagCapture LagCaptureUITests scripts LagCaptureKit/Package.swift LagCaptureKit/Sources LagCaptureKit/Tests
+# Debug builds make the video tests too slow for CI. The tests use @testable imports.
+KIT_TEST = swift test -c release -Xswiftc -enable-testing --package-path LagCaptureKit $(KIT_PARALLEL)
 
 # An inherited or command-line ASC_APP_ID must never select another app.
 override ASC_APP_ID := 6846917104
@@ -59,6 +61,8 @@ clean: ## Clear caches, keeping screenshots and backups
 	rm -rf build/DerivedData LagCaptureKit/.build
 
 check: override DESTINATION = generic/platform=iOS Simulator
+# Parallel video tests stall on the virtualized CI runner. Serial runs finish.
+check: override KIT_PARALLEL = --no-parallel
 check: lint test-kit ## Run CI checks without booting a simulator
 	bash scripts/test-listing.sh
 	node --test ../stimulus/calibration.test.mjs
@@ -71,7 +75,7 @@ test test-ios:
 	$(XCODEBUILD) test
 
 test-kit: ## Run the package tests on macOS
-	swift test --package-path LagCaptureKit
+	$(KIT_TEST)
 
 #@ App Store
 screenshots: ## Capture and caption App Store screenshots | SHOTS RESULT RUNTIME
@@ -104,4 +108,4 @@ demos: ## Regenerate the two bundled recordings
 	    mv "$$dir"/*.mov LagCapture/Resources/; rmdir "$$dir"
 
 test-calibration: ## Check iPhone recordings in ../Fixtures/real
-	LAGCAPTURE_REQUIRE_CALIBRATION=1 swift test -c release --package-path LagCaptureKit --filter realCalibrationRecordings
+	LAGCAPTURE_REQUIRE_CALIBRATION=1 $(KIT_TEST) --filter realCalibrationRecordings
